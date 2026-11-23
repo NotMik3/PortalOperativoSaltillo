@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import * as XLSX from 'xlsx';
 import {
   Download,
@@ -10,11 +10,13 @@ import {
   History,
   Clock,
   Upload,
+  Store,
 } from 'lucide-react';
 import FileUploader from './components/FileUploader';
 import ConfigPanel from './components/ConfigPanel';
 import ReportTable from './components/ReportTable';
 import HistoryPanel from './components/HistoryPanel';
+import StoresTab from './components/StoresTab';
 import {
   DEFAULT_CONFIG,
   DEFAULT_COMMENTS_CATALOG,
@@ -22,14 +24,18 @@ import {
   parseBaseRecords,
   runLneAnalysis,
 } from './utils/lneProcessor';
+import { parseStoresWorkbook } from './utils/storesProcessor';
 import { exportLneWorkbook } from './utils/excelExporter';
 import { detectShiftFromRecords, getShiftFromDate } from './utils/shiftUtils';
 
 const CONFIG_STORAGE_KEY = 'lne_cedis_saltillo_config_v2';
 const HISTORY_STORAGE_KEY = 'lne_cedis_saltillo_history_v2';
+const STORES_STORAGE_KEY = 'lne_cedis_saltillo_stores_v2';
 const MAX_HISTORY_ITEMS = 25;
 
 export default function App() {
+  const excelInputRef = useRef(null);
+
   const [config, setConfig] = useState(() => {
     try {
       const saved = localStorage.getItem(CONFIG_STORAGE_KEY);
@@ -57,6 +63,21 @@ export default function App() {
     }
   });
 
+  const [storesData, setStoresData] = useState(() => {
+    try {
+      const saved = localStorage.getItem(STORES_STORAGE_KEY);
+      if (!saved) return { closedStores: [], openingsStores: [], sourceFile: '' };
+      const parsed = JSON.parse(saved);
+      return {
+        closedStores: Array.isArray(parsed.closedStores) ? parsed.closedStores : [],
+        openingsStores: Array.isArray(parsed.openingsStores) ? parsed.openingsStores : [],
+        sourceFile: parsed.sourceFile || '',
+      };
+    } catch {
+      return { closedStores: [], openingsStores: [], sourceFile: '' };
+    }
+  });
+
   const [activeHistoryId, setActiveHistoryId] = useState(null);
   const [baseRecords, setBaseRecords] = useState(null);
   const [fileName, setFileName] = useState('');
@@ -81,6 +102,14 @@ export default function App() {
     }
   }, [history]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORES_STORAGE_KEY, JSON.stringify(storesData));
+    } catch {
+      // Ignorar si excede cuota
+    }
+  }, [storesData]);
+
   const syncReportsToHistory = (entryId, updatedReports) => {
     if (!entryId) return;
     setHistory((prev) =>
@@ -95,52 +124,91 @@ export default function App() {
     reader.onload = (evt) => {
       try {
         const data = new Uint8Array(evt.target.result);
-        const workbook = XLSX.read(data, { type: 'array' });
+        const workbook = XLSX.read(data, { type: 'array', cellDates: true });
 
-        const extractedConfig = extractConfigFromWorkbook(workbook);
-        const activeConfig = extractedConfig
-          ? {
-              ...config,
-              ...extractedConfig,
-            }
-          : config;
+        // Intenta cargar hojas de Tiendas Cerradas y Aperturas si existen en el Excel
+        const hasStoresSheets =
+          Boolean(workbook.Sheets['TIENDAS CERRADAS']) || Boolean(workbook.Sheets['APERTURAS']);
 
-        if (extractedConfig) {
-          setConfig(activeConfig);
+        if (hasStoresSheets) {
+          const parsedStores = parseStoresWorkbook(workbook);
+          setStoresData({
+            ...parsedStores,
+            sourceFile: file.name,
+          });
         }
 
-        const { records } = parseBaseRecords(workbook);
-        const detectedShift = detectShiftFromRecords(records);
-        const generated = runLneAnalysis(records, activeConfig);
+        // Si el archivo contiene hoja de CancelacionPiezas o es archivo LNE
+        const hasLneSheet =
+          Boolean(workbook.Sheets['CancelacionPiezas']) || !hasStoresSheets;
 
-        const newEntryId = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-        const newHistoryEntry = {
-          id: newEntryId,
-          fileName: file.name,
-          uploadedAt: new Date().toISOString(),
-          shift: detectedShift,
-          reports: generated,
-        };
+        if (hasLneSheet) {
+          const extractedConfig = extractConfigFromWorkbook(workbook);
+          const activeConfig = extractedConfig
+            ? {
+                ...config,
+                ...extractedConfig,
+              }
+            : config;
 
-        setBaseRecords(records);
-        setFileName(file.name);
-        setActiveShift(detectedShift);
-        setReports(generated);
-        setActiveHistoryId(newEntryId);
-        setHistory((prev) => [newHistoryEntry, ...prev].slice(0, MAX_HISTORY_ITEMS));
+          if (extractedConfig) {
+            setConfig(activeConfig);
+          }
 
-        const hasAnyAisle =
-          activeConfig.piezas.length > 0 ||
-          activeConfig.refri.length > 0 ||
-          activeConfig.cajas.length > 0;
+          const { records } = parseBaseRecords(workbook);
+          const detectedShift = detectShiftFromRecords(records);
+          const generated = runLneAnalysis(records, activeConfig);
 
-        setActiveTab(hasAnyAisle ? 'piezas' : 'config');
+          const newEntryId = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+          const newHistoryEntry = {
+            id: newEntryId,
+            fileName: file.name,
+            uploadedAt: new Date().toISOString(),
+            shift: detectedShift,
+            reports: generated,
+          };
+
+          setBaseRecords(records);
+          setFileName(file.name);
+          setActiveShift(detectedShift);
+          setReports(generated);
+          setActiveHistoryId(newEntryId);
+          setHistory((prev) => [newHistoryEntry, ...prev].slice(0, MAX_HISTORY_ITEMS));
+
+          const hasAnyAisle =
+            activeConfig.piezas.length > 0 ||
+            activeConfig.refri.length > 0 ||
+            activeConfig.cajas.length > 0;
+
+          setActiveTab(hasAnyAisle ? 'piezas' : 'config');
+        } else {
+          setActiveTab('tiendas');
+        }
       } catch (err) {
         setError(err.message || 'No se pudo leer el archivo Excel.');
       }
     };
 
     reader.readAsArrayBuffer(file);
+  };
+
+  const handleUpdateStoreComment = (subTab, rowId, newComment) => {
+    setStoresData((prev) => {
+      if (subTab === 'cerradas') {
+        return {
+          ...prev,
+          closedStores: prev.closedStores.map((row) =>
+            row.id === rowId ? { ...row, comentario: newComment } : row
+          ),
+        };
+      }
+      return {
+        ...prev,
+        openingsStores: prev.openingsStores.map((row) =>
+          row.id === rowId ? { ...row, comentario: newComment } : row
+        ),
+      };
+    });
   };
 
   const handleSaveConfig = (newConfig) => {
@@ -240,8 +308,23 @@ export default function App() {
     }
   };
 
+  const totalStoresCount = storesData.closedStores.length + storesData.openingsStores.length;
+
   return (
     <div className="min-h-screen flex flex-col">
+      <input
+        ref={excelInputRef}
+        type="file"
+        accept=".xlsx,.xls,.xlsm"
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files?.[0]) {
+            handleFileLoaded(e.target.files[0]);
+            e.target.value = '';
+          }
+        }}
+      />
+
       <header className="bg-oxxoRed text-white shadow-md">
         <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
@@ -282,6 +365,19 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveTab('tiendas')}
+              className={`inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-lg transition ${
+                activeTab === 'tiendas'
+                  ? 'bg-oxxoYellow text-slate-900'
+                  : 'bg-white/15 hover:bg-white/25 text-white'
+              }`}
+            >
+              <Store className="w-4 h-4" />
+              Tiendas Cerradas y Aperturas ({totalStoresCount})
+            </button>
+
             <button
               type="button"
               onClick={() => setActiveTab('history')}
@@ -377,6 +473,16 @@ export default function App() {
           </div>
         )}
 
+        {activeTab === 'tiendas' && (
+          <StoresTab
+            closedStores={storesData.closedStores}
+            openingsStores={storesData.openingsStores}
+            onUpdateComment={handleUpdateStoreComment}
+            onReloadExcelClick={() => excelInputRef.current?.click()}
+            fileName={storesData.sourceFile}
+          />
+        )}
+
         {activeTab === 'history' && (
           <HistoryPanel
             history={history}
@@ -395,7 +501,7 @@ export default function App() {
           />
         )}
 
-        {!reports && activeTab !== 'config' && activeTab !== 'history' && (
+        {!reports && activeTab !== 'config' && activeTab !== 'history' && activeTab !== 'tiendas' && (
           <FileUploader
             onFileLoaded={handleFileLoaded}
             error={error}
