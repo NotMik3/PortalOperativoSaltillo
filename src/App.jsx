@@ -621,12 +621,16 @@ export default function App() {
       { key: 'piezas', label: 'Piezas' },
       { key: 'refri', label: 'Refri' },
     ];
+    const isAllTurns = Boolean(activeShift?.isGeneral);
+    const shiftKey = activeShift?.id || '1er Turno';
 
     return areas.map((ar) => {
       const surtido = productionData
-        ? (productionData.shiftTotals?.['1er Turno']?.[ar.key] || 0) +
-          (productionData.shiftTotals?.['2do Turno']?.[ar.key] || 0) +
-          (productionData.shiftTotals?.['3er Turno']?.[ar.key] || 0)
+        ? isAllTurns
+          ? (productionData.shiftTotals?.['1er Turno']?.[ar.key] || 0) +
+            (productionData.shiftTotals?.['2do Turno']?.[ar.key] || 0) +
+            (productionData.shiftTotals?.['3er Turno']?.[ar.key] || 0)
+          : productionData.shiftTotals?.[shiftKey]?.[ar.key] || 0
         : 0;
       const demanda = productionData?.demand?.[ar.key] || 0;
       const restante = demanda - surtido;
@@ -642,7 +646,7 @@ export default function App() {
         restantePct,
       };
     });
-  }, [productionData]);
+  }, [productionData, activeShift]);
 
   // Faltante operativo en Dashboard: acumulado de los 3 turnos + turno elegido
   const dashboardFaltanteInfo = useMemo(() => {
@@ -715,24 +719,24 @@ export default function App() {
     const blinkClass = matched.blink ? 'animate-pulse' : '';
     const colorMap = {
       emerald: {
-        textClass: `text-emerald-400 ${blinkClass}`,
-        boxClass: 'bg-oxxoDark text-emerald-400 ring-2 ring-emerald-500/50',
+        textClass: 'text-emerald-600 dark:text-emerald-400',
+        boxClass: `bg-emerald-50 dark:bg-emerald-950/50 border-emerald-500 ring-2 ring-emerald-500/40 ${blinkClass}`,
       },
       amber: {
-        textClass: `text-amber-300 ${blinkClass}`,
-        boxClass: 'bg-oxxoDark text-amber-300 ring-2 ring-amber-400/50',
+        textClass: 'text-amber-600 dark:text-amber-300',
+        boxClass: `bg-amber-50 dark:bg-amber-950/50 border-amber-500 ring-2 ring-amber-400/40 ${blinkClass}`,
       },
       red: {
-        textClass: `text-red-400 ${blinkClass}`,
-        boxClass: 'bg-oxxoDark text-red-400 ring-2 ring-red-500/50',
+        textClass: 'text-red-600 dark:text-red-400',
+        boxClass: `bg-red-50 dark:bg-red-950/50 border-red-500 ring-2 ring-red-500/40 ${blinkClass}`,
       },
       sky: {
-        textClass: `text-sky-300 ${blinkClass}`,
-        boxClass: 'bg-oxxoDark text-sky-300 ring-2 ring-sky-400/50',
+        textClass: 'text-sky-600 dark:text-sky-300',
+        boxClass: `bg-sky-50 dark:bg-sky-950/50 border-sky-500 ring-2 ring-sky-400/40 ${blinkClass}`,
       },
       purple: {
-        textClass: `text-purple-300 ${blinkClass}`,
-        boxClass: 'bg-oxxoDark text-purple-300 ring-2 ring-purple-400/50',
+        textClass: 'text-purple-600 dark:text-purple-300',
+        boxClass: `bg-purple-50 dark:bg-purple-950/50 border-purple-500 ring-2 ring-purple-400/40 ${blinkClass}`,
       },
     };
 
@@ -1009,26 +1013,32 @@ export default function App() {
             <section className="space-y-6">
 
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 items-start">
-                {/* 1. Demanda total destacada + restante sutil con color parpadeante configurable */}
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-5 items-start">
+                {/* 1. Demanda más grande, actualizada por turno o General, cuadro completo parpadea según color elegido */}
                 <div
                   onClick={() => setSidebarTab('produccion')}
-                  className="cursor-pointer rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm hover:border-oxxoRed transition space-y-3"
+                  className={`lg:col-span-2 cursor-pointer rounded-2xl border-2 p-6 shadow-md hover:border-oxxoRed transition space-y-4 ${demandDynamicStyle.boxClass}`}
                 >
-                  <div className={`rounded-xl px-3.5 py-3 text-center transition ${demandDynamicStyle.boxClass}`}>
-                    <div className={`text-4xl font-black tracking-tight ${demandDynamicStyle.textClass}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                      {activeShift?.isGeneral ? 'General' : activeShift?.shortLabel || 'Turno'}
+                    </span>
+                  </div>
+
+                  <div className="rounded-xl bg-white/85 dark:bg-slate-900/85 px-4 py-4 text-center border border-slate-200/80 dark:border-slate-800">
+                    <div className={`text-5xl font-black tracking-tight ${demandDynamicStyle.textClass}`}>
                       {demandTotalNumber.toLocaleString('es-MX')}
                     </div>
-                    <div className="text-[11px] font-medium opacity-75 mt-0.5">
+                    <div className="text-xs font-semibold text-slate-600 dark:text-slate-300 mt-1">
                       Restante: {demandRestanteNumber.toLocaleString('es-MX')}
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2 pt-1">
+                  <div className="grid grid-cols-3 gap-3 pt-1">
                     {dashboardAreaBreakdown.map((ar) => (
                       <div
                         key={ar.key}
-                        className="rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800 p-2 flex flex-col items-center text-center space-y-1"
+                        className="rounded-xl bg-white/80 dark:bg-slate-950/80 border border-slate-200/80 dark:border-slate-800 p-2.5 flex flex-col items-center text-center space-y-1"
                       >
                         <PastelPieChart
                           value={ar.surtido}
@@ -1036,25 +1046,25 @@ export default function App() {
                           label={ar.label}
                           primaryColor="#16a34a"
                           secondaryColor="#94a3b8"
-                          size={62}
-                          strokeWidth={8}
+                          size={72}
+                          strokeWidth={9}
                         />
-                        <div className="text-[10px] font-extrabold text-emerald-600 leading-tight">
+                        <div className="text-[11px] font-extrabold text-emerald-600 leading-tight">
                           {ar.surtido.toLocaleString('es-MX')} ({ar.surtidoPct}%)
                         </div>
-                        <div className="text-[9px] font-semibold text-slate-500 dark:text-slate-400 leading-tight">
+                        <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 leading-tight">
                           Rest: {ar.restante.toLocaleString('es-MX')} ({ar.restantePct}%)
                         </div>
                       </div>
                     ))}
                   </div>
 
-                  <p className="text-[10px] text-slate-400 pt-1">
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 pt-1">
                     {formatLastUpdated(productionUpdatedAt)}
                   </p>
                 </div>
 
-                {/* 2. Tiendas cerradas: total + enlistado en el mismo cuadro */}
+                {/* 2. Tiendas cerradas: total + enlistado con punto rojo parpadeante en cada una */}
                 <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden flex flex-col">
                   <div
                     onClick={() => setSidebarTab('tiendas')}
@@ -1081,11 +1091,12 @@ export default function App() {
                           key={st.id}
                           className="px-3.5 py-2 flex items-center justify-between gap-2 hover:bg-slate-50 dark:hover:bg-slate-800/50"
                         >
-                          <div className="truncate">
-                            <span className="font-mono font-bold text-slate-800 dark:text-slate-100 mr-1.5">
+                          <div className="flex items-center gap-2 truncate">
+                            <span className="w-2.5 h-2.5 rounded-full bg-red-600 animate-pulse shrink-0" />
+                            <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
                               {st.retek || '—'}
                             </span>
-                            <span className="text-slate-600 dark:text-slate-300">
+                            <span className="text-slate-600 dark:text-slate-300 truncate">
                               {st.tienda || '—'}
                             </span>
                           </div>
@@ -1098,7 +1109,7 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* 3. Aperturas pendientes: total + enlistado con días faltantes en el mismo cuadro */}
+                {/* 3. Aperturas pendientes: total + enlistado con botón amarillo parpadeante en cada una */}
                 <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden flex flex-col">
                   <div
                     onClick={() => setSidebarTab('tiendas')}
@@ -1133,11 +1144,15 @@ export default function App() {
                               {op.tienda || '—'}
                             </span>
                           </div>
-                          <span className="font-mono text-[11px] font-bold text-amber-700 dark:text-amber-300 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setSidebarTab('tiendas')}
+                            className="px-2 py-0.5 rounded bg-yellow-400 text-slate-900 font-mono text-[10px] font-extrabold animate-pulse shrink-0"
+                          >
                             {typeof op.diasRestantesEntrega === 'number'
                               ? `${op.diasRestantesEntrega}d`
-                              : '—'}
-                          </span>
+                              : 'Abrir'}
+                          </button>
                         </div>
                       ))
                     )}
