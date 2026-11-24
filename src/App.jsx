@@ -19,6 +19,7 @@ import {
   Users,
   AlertTriangle,
   Beer,
+  DoorOpen,
   Award,
   UserCheck,
   ListChecks,
