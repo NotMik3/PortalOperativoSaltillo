@@ -1498,96 +1498,7 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* 2. Tiendas cerradas con mayor amplitud para evitar compresión */}
-                <div className="xl:col-span-2 py-1.5 space-y-2">
-                  <div
-                    onClick={() => setSidebarTab('tiendas')}
-                    className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
-                  >
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      <Store className="w-3.5 h-3.5 text-oxxoRed shrink-0" />
-                      Tiendas Cerradas
-                    </span>
-                    <div className="text-3xl font-extrabold text-oxxoRed mt-0.5">
-                      {closedCount}
-                    </div>
-                    <p className="text-[10px] text-slate-400">
-                      {formatLastUpdated(storesUpdatedAt)}
-                    </p>
-                  </div>
-                  <div className="overflow-y-auto max-h-60 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
-                    {storesData.closedStores.length === 0 ? (
-                      <div className="py-3 text-slate-400">Sin tiendas cerradas.</div>
-                    ) : (
-                      storesData.closedStores.map((st) => (
-                        <div key={st.id} className="py-2 flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 truncate">
-                            <span className="w-2.5 h-2.5 rounded-full bg-red-600 shrink-0" />
-                            <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
-                              {st.retek || '—'}
-                            </span>
-                            <span className="text-slate-600 dark:text-slate-300 truncate">
-                              {st.tienda || '—'}
-                            </span>
-                          </div>
-                          <span className="text-[10px] text-slate-400 shrink-0">
-                            {st.fechaAviso || ''}
-                          </span>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
-
-                {/* 3. Aperturas pendientes con botón amarillo y texto parpadeante */}
-                <div className="xl:col-span-2 py-1.5 space-y-2">
-                  <div
-                    onClick={() => setSidebarTab('tiendas')}
-                    className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
-                  >
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      <DoorOpen className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      Aperturas Pendientes
-                    </span>
-                    <div className="text-3xl font-extrabold text-emerald-600 mt-0.5">
-                      {pendingOpenings.length}
-                    </div>
-                    <p className="text-[10px] text-slate-400">
-                      {formatLastUpdated(storesUpdatedAt)}
-                    </p>
-                  </div>
-                  <div className="overflow-y-auto max-h-60 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
-                    {pendingOpenings.length === 0 ? (
-                      <div className="py-3 text-slate-400">Sin aperturas pendientes.</div>
-                    ) : (
-                      pendingOpenings.map((op) => (
-                        <div key={op.id} className="py-2 flex items-center justify-between gap-2">
-                          <div className="truncate">
-                            <span className="font-mono font-bold text-slate-800 dark:text-slate-100 mr-1.5">
-                              {op.retek || '—'}
-                            </span>
-                            <span className="text-slate-600 dark:text-slate-300">
-                              {op.tienda || '—'}
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => setSidebarTab('tiendas')}
-                            className="px-2 py-0.5 rounded bg-yellow-400 text-slate-900 font-mono text-[10px] font-extrabold shrink-0"
-                          >
-                            <span className="animate-pulse">
-                              {typeof op.diasRestantesEntrega === 'number'
-                                ? `${op.diasRestantesEntrega}d`
-                                : 'Abrir'}
-                            </span>
-                          </button>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
-
-                {/* 4 & 5. Faltante operativo (con TOP 3 usuario y TOP 3 ítems) + Tiendas de SAL300 sin cerveza */}
+                {/* 2. Faltante operativo */}
                 <div className="xl:col-span-2 py-1.5 space-y-5">
                   <div
                     onClick={() => setSidebarTab('faltante')}
@@ -1671,6 +1582,98 @@ export default function App() {
                     <p className="text-[10px] text-slate-400 pt-1">
                       {formatLastUpdated(dashboardFaltanteInfo.updatedAt)}
                     </p>
+                  </div>
+                </div>
+
+                {/* 3. Tiendas cerradas */}
+                <div className="xl:col-span-2 py-1.5 space-y-2">
+                  <div
+                    onClick={() => setSidebarTab('tiendas')}
+                    className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
+                  >
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <Store className="w-3.5 h-3.5 text-oxxoRed shrink-0" />
+                      Tiendas Cerradas
+                    </span>
+                    <div className="text-3xl font-extrabold text-oxxoRed mt-0.5">
+                      {closedCount}
+                    </div>
+                    <p className="text-[10px] text-slate-400">
+                      {formatLastUpdated(storesUpdatedAt)}
+                    </p>
+                  </div>
+                  <div className="overflow-y-auto max-h-60 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
+                    {storesData.closedStores.length === 0 ? (
+                      <div className="py-3 text-slate-400">Sin tiendas cerradas.</div>
+                    ) : (
+                      storesData.closedStores.map((st) => (
+                        <div key={st.id} className="py-2 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 truncate">
+                            <span className="w-2.5 h-2.5 rounded-full bg-red-600 shrink-0" />
+                            <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
+                              {st.retek || '—'}
+                            </span>
+                            <span className="text-slate-600 dark:text-slate-300 truncate">
+                              {st.tienda || '—'}
+                            </span>
+                          </div>
+                          <span className="text-[10px] text-slate-400 shrink-0">
+                            {st.fechaAviso || ''}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+
+                {/* 4. A la derecha del todo una debajo de la otra: Aperturas Pendientes, Tiendas SAL300 sin cerveza y Tiendas TOP FNE */}
+                <div className="xl:col-span-2 py-1.5 space-y-5">
+                  {/* Aperturas Pendientes */}
+                  <div className="space-y-2 pb-4 border-b border-slate-200/80 dark:border-slate-800/80">
+                    <div
+                      onClick={() => setSidebarTab('tiendas')}
+                      className="cursor-pointer pb-2 border-b border-slate-200/60 dark:border-slate-800/60"
+                    >
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        <DoorOpen className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        Aperturas Pendientes
+                      </span>
+                      <div className="text-3xl font-extrabold text-emerald-600 mt-0.5">
+                        {pendingOpenings.length}
+                      </div>
+                      <p className="text-[10px] text-slate-400">
+                        {formatLastUpdated(storesUpdatedAt)}
+                      </p>
+                    </div>
+                    <div className="overflow-y-auto max-h-48 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
+                      {pendingOpenings.length === 0 ? (
+                        <div className="py-2 text-slate-400">Sin aperturas pendientes.</div>
+                      ) : (
+                        pendingOpenings.map((op) => (
+                          <div key={op.id} className="py-2 flex items-center justify-between gap-2">
+                            <div className="truncate">
+                              <span className="font-mono font-bold text-slate-800 dark:text-slate-100 mr-1.5">
+                                {op.retek || '—'}
+                              </span>
+                              <span className="text-slate-600 dark:text-slate-300">
+                                {op.tienda || '—'}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setSidebarTab('tiendas')}
+                              className="px-2 py-0.5 rounded bg-yellow-400 text-slate-900 font-mono text-[10px] font-extrabold shrink-0"
+                            >
+                              <span className="animate-pulse">
+                                {typeof op.diasRestantesEntrega === 'number'
+                                  ? `${op.diasRestantesEntrega}d`
+                                  : 'Abrir'}
+                              </span>
+                            </button>
+                          </div>
+                        ))
+                      )}
+                    </div>
                   </div>
 
                   {/* Tiendas de SAL300 sin cerveza */}
@@ -1905,6 +1908,7 @@ export default function App() {
                 )
               }
               storesCommentsCatalog={config.storesCommentsCatalog}
+              fneCommentsCatalog={config.fneCommentsCatalog}
               onUpdateComment={handleUpdateStoreComment}
               onFileLoaded={handleStoresFileLoaded}
               error={storesError}

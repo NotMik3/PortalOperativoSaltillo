@@ -88,6 +88,7 @@ export default function ConfigPanel({
   const [userChartComment, setUserChartComment] = useState('');
   const [commentsText, setCommentsText] = useState('');
   const [storesCommentsText, setStoresCommentsText] = useState('');
+  const [fneCommentsText, setFneCommentsText] = useState('');
   const [localAvanceRules, setLocalAvanceRules] = useState(
     Array.isArray(avanceRules) && avanceRules.length > 0
       ? avanceRules
@@ -130,6 +131,9 @@ export default function ConfigPanel({
     setStoresCommentsText(
       (config.storesCommentsCatalog || DEFAULT_STORES_COMMENTS_CATALOG).join('\n')
     );
+    setFneCommentsText(
+      (config.fneCommentsCatalog || DEFAULT_STORES_COMMENTS_CATALOG).join('\n')
+    );
   }, [config]);
 
   const parseLines = (text) =>
@@ -152,6 +156,7 @@ export default function ConfigPanel({
     e.preventDefault();
     const parsedComments = parseLines(commentsText);
     const parsedStoresComments = parseLines(storesCommentsText);
+    const parsedFneComments = parseLines(fneCommentsText);
     onSaveConfig({
       piezas: parseLines(piezasText),
       refri: parseLines(refriText),
@@ -164,6 +169,10 @@ export default function ConfigPanel({
       storesCommentsCatalog:
         parsedStoresComments.length > 0
           ? parsedStoresComments
+          : DEFAULT_STORES_COMMENTS_CATALOG,
+      fneCommentsCatalog:
+        parsedFneComments.length > 0
+          ? parsedFneComments
           : DEFAULT_STORES_COMMENTS_CATALOG,
     });
     if (onUpdateAvanceRules) {
@@ -918,25 +927,47 @@ export default function ConfigPanel({
 
       {/* 5. Seguimiento a tiendas */}
       {activeConfigTab === 'tiendas' && (
-        <div className="max-w-xl space-y-3">
-          <label className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-            <MessageSquarePlus className="w-4 h-4 text-oxxoRed" />
-            Comentarios Homologados para Tiendas Cerradas y Aperturas
-          </label>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Estas opciones aparecerán como sugerencias rápidas al editar comentarios en la tabla y
-            alimentarán los filtros y gráficas.
-          </p>
-          <textarea
-            rows={9}
-            value={storesCommentsText}
-            onChange={(e) => setStoresCommentsText(e.target.value)}
-            placeholder="Un comentario homologado por línea..."
-            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 p-3 text-xs focus:outline-none focus:ring-2 focus:ring-oxxoRed"
-          />
-          <p className="text-[11px] text-slate-400">
-            {parseLines(storesCommentsText).length} comentarios homologados configurados
-          </p>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl">
+          <div className="space-y-3">
+            <label className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+              <MessageSquarePlus className="w-4 h-4 text-oxxoRed" />
+              Comentarios Homologados para Tiendas Cerradas y Aperturas
+            </label>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Estas opciones aparecerán como sugerencias rápidas al editar comentarios en la tabla y
+              alimentarán los filtros y gráficas.
+            </p>
+            <textarea
+              rows={9}
+              value={storesCommentsText}
+              onChange={(e) => setStoresCommentsText(e.target.value)}
+              placeholder="Un comentario homologado por línea..."
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 p-3 text-xs focus:outline-none focus:ring-2 focus:ring-oxxoRed"
+            />
+            <p className="text-[11px] text-slate-400">
+              {parseLines(storesCommentsText).length} comentarios homologados configurados
+            </p>
+          </div>
+
+          <div className="space-y-3">
+            <label className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+              <MessageSquarePlus className="w-4 h-4 text-oxxoRed" />
+              Comentarios Homologados Tiendas Auditadas FNE
+            </label>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Opciones homologadas para elegir en tiendas auditadas de TOP FNE.
+            </p>
+            <textarea
+              rows={9}
+              value={fneCommentsText}
+              onChange={(e) => setFneCommentsText(e.target.value)}
+              placeholder="Un comentario homologado para tiendas auditadas FNE por línea..."
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 p-3 text-xs focus:outline-none focus:ring-2 focus:ring-oxxoRed"
+            />
+            <p className="text-[11px] text-slate-400">
+              {parseLines(fneCommentsText).length} comentarios homologados FNE configurados
+            </p>
+          </div>
         </div>
       )}
     </form>

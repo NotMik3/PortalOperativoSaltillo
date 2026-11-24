@@ -45,6 +45,7 @@ export default function StoresTab({
   onDeleteTopFneStore,
   onUpdateTopFneStore,
   storesCommentsCatalog = DEFAULT_STORES_COMMENTS_CATALOG,
+  fneCommentsCatalog = DEFAULT_STORES_COMMENTS_CATALOG,
   onUpdateComment,
   onFileLoaded,
   error = '',
@@ -138,12 +139,16 @@ export default function StoresTab({
       : topFneStores;
 
   const allCommentOptions = useMemo(() => {
-    const set = new Set(storesCommentsCatalog);
+    const baseCatalog =
+      subTab === 'top_fne'
+        ? [...(fneCommentsCatalog || []), ...(storesCommentsCatalog || [])]
+        : storesCommentsCatalog || [];
+    const set = new Set(baseCatalog);
     activeRows.forEach((r) => {
       if (r.comentario) set.add(r.comentario);
     });
     return Array.from(set);
-  }, [storesCommentsCatalog, activeRows]);
+  }, [storesCommentsCatalog, fneCommentsCatalog, activeRows, subTab]);
 
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase();
