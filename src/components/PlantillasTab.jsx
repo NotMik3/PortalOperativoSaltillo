@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 
 export const WORK_AREAS = ['Cajas', 'Secos', 'Refri'];
+export const TRIPULACION_SHIFTS = ['1er Turno', '2do Turno', '3er Turno'];
 
 export const DEFAULT_TEAMS_BY_AREA = {
   Cajas: ['Alimentacion', 'Surtido'],
@@ -28,6 +29,7 @@ export const DEFAULT_STAFF = [
     id: 'st-1',
     nombre: 'Carlos Mendoza',
     nomina: '10482',
+    turno: '1er Turno',
     area: 'Secos',
     equipo: 'Surtido',
     asistencia: 'ASISTIO',
@@ -37,6 +39,7 @@ export const DEFAULT_STAFF = [
     id: 'st-2',
     nombre: 'Ana Torres',
     nomina: '10519',
+    turno: '1er Turno',
     area: 'Secos',
     equipo: 'Alimentacion',
     asistencia: 'ASISTIO',
@@ -46,6 +49,7 @@ export const DEFAULT_STAFF = [
     id: 'st-3',
     nombre: 'Luis Herrera',
     nomina: '10604',
+    turno: '2do Turno',
     area: 'Cajas',
     equipo: 'Surtido',
     asistencia: 'FALTA',
@@ -58,6 +62,8 @@ const ATTENDANCE_OPTIONS = ['ASISTIO', 'FALTA', 'INCAPACIDAD', 'VACACIONES', 'DE
 export default function PlantillasTab({
   activeArea = 'Secos',
   onSelectArea,
+  activeTurno = '1er Turno',
+  onSelectTurno,
   teamsByArea = DEFAULT_TEAMS_BY_AREA,
   onUpdateTeamsByArea,
   staff = DEFAULT_STAFF,
@@ -65,6 +71,8 @@ export default function PlantillasTab({
   onUpdateStaff,
   onDeleteStaff,
 }) {
+  const currentTurno = TRIPULACION_SHIFTS.includes(activeTurno) ? activeTurno : '1er Turno';
+
   const currentAreaTeams = useMemo(
     () => (Array.isArray(teamsByArea?.[activeArea]) ? teamsByArea[activeArea] : []),
     [teamsByArea, activeArea]
@@ -83,9 +91,14 @@ export default function PlantillasTab({
   const [minimizedTeamBox, setMinimizedTeamBox] = useState(false);
   const [minimizedStaffBox, setMinimizedStaffBox] = useState(false);
 
+  const turnoStaff = useMemo(
+    () => staff.filter((m) => (m.turno || '1er Turno') === currentTurno),
+    [staff, currentTurno]
+  );
+
   const areaStaff = useMemo(
-    () => staff.filter((m) => (m.area || 'Secos') === activeArea),
-    [staff, activeArea]
+    () => turnoStaff.filter((m) => (m.area || 'Secos') === activeArea),
+    [turnoStaff, activeArea]
   );
 
   const handleCreateTeam = (e) => {
@@ -114,7 +127,11 @@ export default function PlantillasTab({
     });
     if (onUpdateStaff) {
       staff.forEach((m) => {
-        if ((m.area || 'Secos') === activeArea && m.equipo === oldName) {
+        if (
+          (m.turno || '1er Turno') === currentTurno &&
+          (m.area || 'Secos') === activeArea &&
+          m.equipo === oldName
+        ) {
           onUpdateStaff(m.id, { equipo: clean });
         }
       });
@@ -145,6 +162,7 @@ export default function PlantillasTab({
         id: `st-${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         nombre: newName.trim() || 'Sin nombre',
         nomina: newNomina.trim() || '—',
+        turno: currentTurno,
         area: activeArea,
         equipo: newEquipo || currentAreaTeams[0] || 'Surtido',
         asistencia: 'ASISTIO',
@@ -196,6 +214,44 @@ export default function PlantillasTab({
     };
   }, [areaStaff]);
 
+  const dashboardLikeSummaryByArea = useMemo(() => {
+    const activeMembers = turnoStaff.filter((m) => m.asistencia === 'ASISTIO');
+    const getEffectiveTeam = (m) => {
+      const flex = String(m.flexibilidad || '').trim();
+      if (flex.includes(' - ')) return flex.split(' - ').slice(1).join(' - ').trim();
+      return flex || String(m.equipo || '').trim();
+    };
+
+    return WORK_AREAS.map((ar) => {
+      const eqs = Array.isArray(teamsByArea?.[ar]) ? teamsByArea[ar] : [];
+      const surtName = eqs.find((t) => String(t).toLowerCase().includes('surtido')) || 'Surtido';
+      const surtidores = activeMembers.filter(
+        (m) => (m.area || 'Secos') === ar && getEffectiveTeam(m) === surtName
+      ).length;
+      const miembrosArea = turnoStaff.filter((m) => (m.area || 'Secos') === ar);
+      const presentes = miembrosArea.filter((m) => m.asistencia === 'ASISTIO').length;
+      const pct = miembrosArea.length > 0 ? ((presentes / miembrosArea.length) * 100).toFixed(0) : '0';
+      const completo = miembrosArea.length > 0 && presentes === miembrosArea.length;
+      const ausentesList = miembrosArea.filter((m) => m.asistencia !== 'ASISTIO');
+      const otrosEquipos = eqs
+        .filter((t) => t !== surtName)
+        .map((t) => ({
+          equipo: t,
+          count: activeMembers.filter(
+            (m) => (m.area || 'Secos') === ar && getEffectiveTeam(m) === t
+          ).length,
+        }));
+      return {
+        area: ar,
+        surtidores,
+        pct,
+        completo,
+        ausentesList,
+        otrosEquipos,
+      };
+    });
+  }, [turnoStaff, teamsByArea]);
+
   const flexTeamOptions = useMemo(() => {
     const targetArea = newFlexArea || activeArea;
     return Array.isArray(teamsByArea?.[targetArea]) ? teamsByArea[targetArea] : [];
@@ -203,37 +259,60 @@ export default function PlantillasTab({
 
   return (
     <div className="space-y-5">
-      {/* Subcarpetas por área de trabajo: Cajas, Secos, Refri */}
-      <div className="flex flex-wrap items-center gap-2">
-        {WORK_AREAS.map((ar) => {
-          const isAct = activeArea === ar;
-          return (
-            <button
-              key={ar}
-              type="button"
-              onClick={() => {
-                onSelectArea && onSelectArea(ar);
-                const nextTeams = teamsByArea?.[ar] || [];
-                setNewEquipo(nextTeams[0] || '');
-                setTeamFilter('TODOS');
-              }}
-              className={`px-4 py-2 rounded-lg text-xs font-extrabold uppercase tracking-wide transition ${
-                isAct
-                  ? 'bg-oxxoRed text-white shadow-sm'
-                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800 hover:border-oxxoRed'
-              }`}
-            >
-              {ar}
-            </button>
-          );
-        })}
+      {/* Selector de 3 tripulaciones (3 turnos) + Subcarpetas por área (Cajas, Secos, Refri) */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3 shadow-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          {TRIPULACION_SHIFTS.map((tr) => {
+            const isTrAct = currentTurno === tr;
+            const trCount = staff.filter((m) => (m.turno || '1er Turno') === tr).length;
+            return (
+              <button
+                key={`trip-${tr}`}
+                type="button"
+                onClick={() => onSelectTurno && onSelectTurno(tr)}
+                className={`px-3.5 py-2 rounded-lg text-xs font-extrabold uppercase tracking-wide transition ${
+                  isTrAct
+                    ? 'bg-oxxoYellow text-slate-900 shadow-sm'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                Tripulación {tr} ({trCount})
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {WORK_AREAS.map((ar) => {
+            const isAct = activeArea === ar;
+            return (
+              <button
+                key={ar}
+                type="button"
+                onClick={() => {
+                  onSelectArea && onSelectArea(ar);
+                  const nextTeams = teamsByArea?.[ar] || [];
+                  setNewEquipo(nextTeams[0] || '');
+                  setTeamFilter('TODOS');
+                }}
+                className={`px-4 py-2 rounded-lg text-xs font-extrabold uppercase tracking-wide transition ${
+                  isAct
+                    ? 'bg-oxxoRed text-white shadow-sm'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:border-oxxoRed'
+                }`}
+              >
+                {ar}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Resumen de pase de lista del área */}
+      {/* Resumen superior de pase de lista de la tripulación y área */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
           <div className="flex items-center justify-between text-xs font-bold uppercase text-slate-500 dark:text-slate-400">
-            <span>Plantilla {activeArea}</span>
+            <span>{currentTurno} · {activeArea}</span>
             <Users className="w-4 h-4 text-oxxoRed" />
           </div>
           <div className="text-2xl font-black text-slate-900 dark:text-white mt-1">
@@ -287,7 +366,7 @@ export default function PlantillasTab({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
             <Briefcase className="w-4 h-4 text-oxxoRed" />
-            Agregar equipo de trabajo · {activeArea}
+            Equipos de trabajo · {activeArea} ({currentTurno})
           </div>
           <button
             type="button"
@@ -406,12 +485,12 @@ export default function PlantillasTab({
         )}
       </div>
 
-      {/* Agregar personal (minimizables) */}
+      {/* Agregar personal a la tripulación activa (minimizables) */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-            Agregar personal · {activeArea}
+            Agregar personal · {currentTurno} · {activeArea}
           </div>
           <button
             type="button"
@@ -500,179 +579,214 @@ export default function PlantillasTab({
         )}
       </div>
 
-      {/* Pase de lista interactivo + Resumen lateral derecho */}
+      {/* Pase de lista interactivo + Resumen lateral derecho estilo Dashboard */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-      <div className="lg:col-span-8 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-        <div className="bg-oxxoRed text-white px-5 py-3 flex flex-wrap items-center justify-between gap-3">
-          <span className="text-xs font-extrabold uppercase tracking-wider">
-            Pase de lista · {activeArea} ({filteredStaff.length} integrantes)
-          </span>
-          <select
-            value={teamFilter}
-            onChange={(e) => setTeamFilter(e.target.value)}
-            className="bg-white text-slate-900 rounded-lg px-3 py-1.5 text-xs font-bold focus:outline-none"
-          >
-            <option value="TODOS">Todos los equipos de {activeArea}</option>
-            {currentAreaTeams.map((t) => (
-              <option key={`flt-${t}`} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-        </div>
+        <div className="lg:col-span-8 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div className="bg-oxxoRed text-white px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs font-extrabold uppercase tracking-wider">
+              Pase de lista · {currentTurno} · {activeArea} ({filteredStaff.length} integrantes)
+            </span>
+            <select
+              value={teamFilter}
+              onChange={(e) => setTeamFilter(e.target.value)}
+              className="bg-white text-slate-900 rounded-lg px-3 py-1.5 text-xs font-bold focus:outline-none"
+            >
+              <option value="TODOS">Todos los equipos de {activeArea}</option>
+              {currentAreaTeams.map((t) => (
+                <option key={`flt-${t}`} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
-              <tr>
-                <th className="py-2.5 px-3 font-bold">Nómina</th>
-                <th className="py-2.5 px-3 font-bold">Nombre</th>
-                <th className="py-2.5 px-3 font-bold">Equipo</th>
-                <th className="py-2.5 px-3 font-bold">Asistencia</th>
-                <th className="py-2.5 px-3 font-bold">Flexibilidad</th>
-                <th className="py-2.5 px-3 font-bold text-center">Acción</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-              {filteredStaff.length === 0 ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
                 <tr>
-                  <td colSpan={6} className="py-8 text-center text-slate-400">
-                    Sin personal registrado en {activeArea}.
-                  </td>
+                  <th className="py-2.5 px-3 font-bold">Nómina</th>
+                  <th className="py-2.5 px-3 font-bold">Nombre</th>
+                  <th className="py-2.5 px-3 font-bold">Equipo</th>
+                  <th className="py-2.5 px-3 font-bold">Asistencia</th>
+                  <th className="py-2.5 px-3 font-bold">Flexibilidad</th>
+                  <th className="py-2.5 px-3 font-bold text-center">Acción</th>
                 </tr>
-              ) : (
-                filteredStaff.map((member) => (
-                  <tr
-                    key={member.id}
-                    className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition"
-                  >
-                    <td className="py-2 px-3 font-mono font-bold text-slate-800 dark:text-slate-100">
-                      {member.nomina}
-                    </td>
-                    <td className="py-2 px-3 font-semibold text-slate-800 dark:text-slate-100">
-                      {member.nombre}
-                    </td>
-                    <td className="py-2 px-3">
-                      <select
-                        value={member.equipo}
-                        onChange={(e) =>
-                          onUpdateStaff &&
-                          onUpdateStaff(member.id, { equipo: e.target.value })
-                        }
-                        className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold"
-                      >
-                        {currentAreaTeams.map((t) => (
-                          <option key={`m-eq-${t}`} value={t}>
-                            {t}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="py-2 px-3">
-                      <select
-                        value={member.asistencia || 'ASISTIO'}
-                        onChange={(e) =>
-                          onUpdateStaff &&
-                          onUpdateStaff(member.id, { asistencia: e.target.value })
-                        }
-                        className={`px-2.5 py-1 rounded border text-xs font-extrabold ${
-                          member.asistencia === 'ASISTIO'
-                            ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
-                            : 'border-red-300 bg-red-50 text-red-800'
-                        }`}
-                      >
-                        {ATTENDANCE_OPTIONS.map((opt) => (
-                          <option key={opt} value={opt}>
-                            {opt}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="py-2 px-3">
-                      <select
-                        value={member.flexibilidad || ''}
-                        onChange={(e) =>
-                          onUpdateStaff &&
-                          onUpdateStaff(member.id, { flexibilidad: e.target.value })
-                        }
-                        className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
-                      >
-                        <option value="">Sin flexibilidad</option>
-                        {allFlexChoices.map((opt) => (
-                          <option key={`row-fl-${member.id}-${opt}`} value={opt}>
-                            {opt}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="py-2 px-3 text-center">
-                      <button
-                        type="button"
-                        onClick={() => onDeleteStaff && onDeleteStaff(member.id)}
-                        title="Eliminar integrante"
-                        className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 rounded transition"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                {filteredStaff.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-8 text-center text-slate-400">
+                      Sin personal registrado en {currentTurno} · {activeArea}.
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                ) : (
+                  filteredStaff.map((member) => (
+                    <tr
+                      key={member.id}
+                      className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition"
+                    >
+                      <td className="py-2 px-3 font-mono font-bold text-slate-800 dark:text-slate-100">
+                        {member.nomina}
+                      </td>
+                      <td className="py-2 px-3 font-semibold text-slate-800 dark:text-slate-100">
+                        {member.nombre}
+                      </td>
+                      <td className="py-2 px-3">
+                        <select
+                          value={member.equipo}
+                          onChange={(e) =>
+                            onUpdateStaff &&
+                            onUpdateStaff(member.id, { equipo: e.target.value })
+                          }
+                          className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold"
+                        >
+                          {currentAreaTeams.map((t) => (
+                            <option key={`m-eq-${t}`} value={t}>
+                              {t}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="py-2 px-3">
+                        <select
+                          value={member.asistencia || 'ASISTIO'}
+                          onChange={(e) =>
+                            onUpdateStaff &&
+                            onUpdateStaff(member.id, { asistencia: e.target.value })
+                          }
+                          className={`px-2.5 py-1 rounded border text-xs font-extrabold ${
+                            member.asistencia === 'ASISTIO'
+                              ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                              : 'border-red-300 bg-red-50 text-red-800'
+                          }`}
+                        >
+                          {ATTENDANCE_OPTIONS.map((opt) => (
+                            <option key={opt} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="py-2 px-3">
+                        <select
+                          value={member.flexibilidad || ''}
+                          onChange={(e) =>
+                            onUpdateStaff &&
+                            onUpdateStaff(member.id, { flexibilidad: e.target.value })
+                          }
+                          className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                        >
+                          <option value="">Sin flexibilidad</option>
+                          {allFlexChoices.map((opt) => (
+                            <option key={`row-fl-${member.id}-${opt}`} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="py-2 px-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => onDeleteStaff && onDeleteStaff(member.id)}
+                          title="Eliminar integrante"
+                          className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 rounded transition"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
 
-      {/* Resumen a la derecha: asistencia, flexibilidades, ausentismos, vacaciones, etc. */}
-      <aside className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-        <div className="bg-oxxoDark text-white px-4 py-3 flex items-center justify-between">
-          <span className="text-xs font-extrabold uppercase tracking-wider">
-            Resumen · {activeArea}
-          </span>
-          <span className="text-[11px] font-bold text-oxxoYellow">
-            {summaryCounts.pctAsistencia}% Asist.
-          </span>
-        </div>
-
-        <div className="p-4 space-y-3 text-xs">
-          <div className="flex items-center justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
-            <span className="font-semibold text-slate-600 dark:text-slate-300">Asistencia (Asistió)</span>
-            <span className="font-black text-emerald-600">
-              {summaryCounts.presentes} / {summaryCounts.total} ({summaryCounts.pctAsistencia}%)
+        {/* Resumen lateral derecho con estilo de Dashboard */}
+        <aside className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div className="bg-oxxoDark text-white px-4 py-3 flex items-center justify-between">
+            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider">
+              <Users className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              Surtidores por área · {currentTurno}
+            </span>
+            <span className="text-[11px] font-bold text-oxxoYellow">
+              {summaryCounts.pctAsistencia}% Asist.
             </span>
           </div>
 
-          <div className="flex items-center justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
-            <span className="font-semibold text-slate-600 dark:text-slate-300">Flexibilidades</span>
-            <span className="font-black text-amber-600">{summaryCounts.flexCount}</span>
-          </div>
+          <div className="p-4 space-y-3 text-xs">
+            {dashboardLikeSummaryByArea.map((arInfo) => (
+              <div
+                key={`dash-sum-${arInfo.area}`}
+                className="py-2 border-b border-slate-200/70 dark:border-slate-800/70 space-y-1.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="font-extrabold text-slate-800 dark:text-slate-100">
+                      {arInfo.area}
+                    </div>
+                    <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                      {arInfo.pct}% asist. ·{' '}
+                      <span className={arInfo.completo ? 'text-emerald-600' : 'text-red-600'}>
+                        {arInfo.completo ? 'Completo' : 'Incompleto'}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="text-3xl font-black text-emerald-600">
+                    {arInfo.surtidores}
+                  </div>
+                </div>
 
-          <div className="flex items-center justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
-            <span className="font-semibold text-slate-600 dark:text-slate-300">Ausentismos totales</span>
-            <span className="font-black text-red-600">{summaryCounts.ausentes}</span>
-          </div>
+                {arInfo.otrosEquipos.map((eq) => (
+                  <div
+                    key={`${arInfo.area}-${eq.equipo}`}
+                    className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-300 pl-2"
+                  >
+                    <span>· {eq.equipo}</span>
+                    <span className="font-bold">{eq.count}</span>
+                  </div>
+                ))}
 
-          <div className="flex items-center justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
-            <span className="text-slate-600 dark:text-slate-300">· Faltas</span>
-            <span className="font-bold text-red-600">{summaryCounts.faltas}</span>
-          </div>
+                {arInfo.ausentesList.length > 0 && (
+                  <div className="space-y-0.5 pl-2 border-l border-red-300">
+                    {arInfo.ausentesList.map((a) => (
+                      <div
+                        key={a.id}
+                        className="flex items-center justify-between text-[11px] text-red-600"
+                      >
+                        <span className="truncate">{a.nombre}</span>
+                        <span className="font-bold">{a.asistencia}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
 
-          <div className="flex items-center justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
-            <span className="text-slate-600 dark:text-slate-300">· Vacaciones</span>
-            <span className="font-bold text-slate-800 dark:text-slate-100">{summaryCounts.vacaciones}</span>
+            <div className="pt-1 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-600 dark:text-slate-300 font-semibold">Flexibilidades</span>
+                <span className="font-extrabold text-amber-600">{summaryCounts.flexCount}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-600 dark:text-slate-300 font-semibold">Ausentismos</span>
+                <span className="font-extrabold text-red-600">{summaryCounts.ausentes}</span>
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                <span>Faltas / Vacaciones</span>
+                <span className="font-bold">
+                  {summaryCounts.faltas} / {summaryCounts.vacaciones}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                <span>Incapacidades / Descansos</span>
+                <span className="font-bold">
+                  {summaryCounts.incapacidades} / {summaryCounts.descansos}
+                </span>
+              </div>
+            </div>
           </div>
-
-          <div className="flex items-center justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
-            <span className="text-slate-600 dark:text-slate-300">· Incapacidades</span>
-            <span className="font-bold text-slate-800 dark:text-slate-100">{summaryCounts.incapacidades}</span>
-          </div>
-
-          <div className="flex items-center justify-between py-1.5">
-            <span className="text-slate-600 dark:text-slate-300">· Descansos</span>
-            <span className="font-bold text-slate-800 dark:text-slate-100">{summaryCounts.descansos}</span>
-          </div>
-        </div>
-      </aside>
+        </aside>
       </div>
     </div>
   );

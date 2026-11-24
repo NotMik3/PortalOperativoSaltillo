@@ -225,6 +225,33 @@ export default function App() {
   });
 
   const [plantillaArea, setPlantillaArea] = useState('Secos');
+  const [plantillaTurno, setPlantillaTurno] = useState('1er Turno');
+  const [manualDemandByShift, setManualDemandByShift] = useState(() => {
+    try {
+      const saved = localStorage.getItem('portal_operaciones_manual_demand_v1');
+      if (!saved) {
+        return {
+          '1er Turno': { cajas: 0, piezas: 0, refri: 0 },
+          '2do Turno': { cajas: 0, piezas: 0, refri: 0 },
+          '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
+        };
+      }
+      const parsed = JSON.parse(saved);
+      return parsed && typeof parsed === 'object'
+        ? parsed
+        : {
+            '1er Turno': { cajas: 0, piezas: 0, refri: 0 },
+            '2do Turno': { cajas: 0, piezas: 0, refri: 0 },
+            '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
+          };
+    } catch {
+      return {
+        '1er Turno': { cajas: 0, piezas: 0, refri: 0 },
+        '2do Turno': { cajas: 0, piezas: 0, refri: 0 },
+        '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
+      };
+    }
+  });
   const [manualGoalsByShift, setManualGoalsByShift] = useState(() => {
     try {
       const saved = localStorage.getItem('portal_operaciones_manual_goals_v1');
@@ -466,6 +493,14 @@ export default function App() {
       // Ignorar
     }
   }, [manualGoalsByShift]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('portal_operaciones_manual_demand_v1', JSON.stringify(manualDemandByShift));
+    } catch {
+      // Ignorar
+    }
+  }, [manualDemandByShift]);
 
   const formatLastUpdated = (isoStr) => {
     if (!isoStr) return 'Sin actualización registrada';
@@ -773,7 +808,16 @@ export default function App() {
             (productionData.shiftTotals?.['3er Turno']?.[ar.key] || 0)
           : productionData.shiftTotals?.[shiftKey]?.[ar.key] || 0
         : 0;
-      const demanda = productionData?.demand?.[ar.key] || 0;
+      const dByShift = manualDemandByShift || {
+        '1er Turno': { cajas: 0, piezas: 0, refri: 0 },
+        '2do Turno': { cajas: 0, piezas: 0, refri: 0 },
+        '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
+      };
+      const demanda = isAllTurns
+        ? (Number(dByShift['1er Turno']?.[ar.key]) || 0) +
+          (Number(dByShift['2do Turno']?.[ar.key]) || 0) +
+          (Number(dByShift['3er Turno']?.[ar.key]) || 0)
+        : Number(dByShift[shiftKey]?.[ar.key]) || 0;
       const restante = demanda - surtido;
       const metaASurtir = isAllTurns
         ? (Number(pByShift['1er Turno']?.[ar.key]) || 0) +
@@ -801,7 +845,7 @@ export default function App() {
         recentRoutes,
       };
     });
-  }, [productionData, activeShift, manualGoalsByShift]);
+  }, [productionData, activeShift, manualGoalsByShift, manualDemandByShift]);
 
   // Faltante operativo en Dashboard: acumulado de los 3 turnos + turno elegido
   const dashboardFaltanteInfo = useMemo(() => {
@@ -1300,15 +1344,55 @@ export default function App() {
                 {/* Columna 1 (3 cols): Demanda + Surtidores por área extendido hasta alinear con Faltante Operativo */}
                 <div className="xl:col-span-3 py-1.5 flex flex-col justify-between space-y-5">
                   <div className="space-y-3 pb-4 border-b border-slate-200/80 dark:border-slate-800/80">
-                    <div
-                      onClick={() => setSidebarTab('produccion')}
-                      className="cursor-pointer text-center space-y-0.5"
-                    >
-                      <div className="text-4xl md:text-5xl font-black tracking-tight text-oxxoRed">
-                        {demandTotalNumber.toLocaleString('es-MX')}
+                    <div className="text-center space-y-2">
+                      <div
+                        onClick={() => setSidebarTab('produccion')}
+                        className="cursor-pointer space-y-0.5"
+                      >
+                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          Demanda manual · {activeShift?.isGeneral ? 'General' : (activeShift?.id || '1er Turno')}
+                        </div>
+                        <div className="text-4xl md:text-5xl font-black tracking-tight text-oxxoRed">
+                          {demandTotalNumber.toLocaleString('es-MX')}
+                        </div>
+                        <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                          Restante: {demandRestanteNumber.toLocaleString('es-MX')}
+                        </div>
                       </div>
-                      <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                        Restante: {demandRestanteNumber.toLocaleString('es-MX')}
+
+                      <div className="grid grid-cols-3 gap-1.5 pt-1 text-left">
+                        {[
+                          { key: 'cajas', label: 'Cajas' },
+                          { key: 'piezas', label: 'Piezas' },
+                          { key: 'refri', label: 'Refri' },
+                        ].map((dItem) => {
+                          const targetTr = activeShift?.isGeneral ? '1er Turno' : (activeShift?.id || '1er Turno');
+                          const valNum = manualDemandByShift?.[targetTr]?.[dItem.key] ?? 0;
+                          return (
+                            <div key={`md-${dItem.key}`} className="space-y-0.5">
+                              <label className="block text-[9px] font-bold uppercase text-slate-500 dark:text-slate-400">
+                                {dItem.label}
+                              </label>
+                              <input
+                                type="number"
+                                min="0"
+                                step="1"
+                                value={valNum}
+                                onChange={(e) => {
+                                  const n = Math.max(0, Number(e.target.value) || 0);
+                                  setManualDemandByShift((prev) => ({
+                                    ...prev,
+                                    [targetTr]: {
+                                      ...(prev?.[targetTr] || { cajas: 0, piezas: 0, refri: 0 }),
+                                      [dItem.key]: n,
+                                    },
+                                  }));
+                                }}
+                                className="w-full px-1.5 py-1 text-[11px] font-mono font-bold rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
+                              />
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
 
@@ -1943,6 +2027,8 @@ export default function App() {
             <PlantillasTab
               activeArea={plantillaArea}
               onSelectArea={setPlantillaArea}
+              activeTurno={plantillaTurno}
+              onSelectTurno={setPlantillaTurno}
               teamsByArea={teamsByArea}
               onUpdateTeamsByArea={setTeamsByArea}
               staff={staffList}
