@@ -157,6 +157,17 @@ export default function PlantillasTab({
     setNewFlexTeam('');
   };
 
+  const allFlexChoices = useMemo(() => {
+    const list = [];
+    WORK_AREAS.forEach((ar) => {
+      const eqs = Array.isArray(teamsByArea?.[ar]) ? teamsByArea[ar] : [];
+      eqs.forEach((eq) => {
+        list.push(`${ar} - ${eq}`);
+      });
+    });
+    return list;
+  }, [teamsByArea]);
+
   const filteredStaff = useMemo(() => {
     if (teamFilter === 'TODOS') return areaStaff;
     return areaStaff.filter((m) => m.equipo === teamFilter);
@@ -563,16 +574,21 @@ export default function PlantillasTab({
                       </select>
                     </td>
                     <td className="py-2 px-3">
-                      <input
-                        type="text"
+                      <select
                         value={member.flexibilidad || ''}
                         onChange={(e) =>
                           onUpdateStaff &&
                           onUpdateStaff(member.id, { flexibilidad: e.target.value })
                         }
-                        placeholder="Sin flexibilidad"
-                        className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs w-40"
-                      />
+                        className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                      >
+                        <option value="">Sin flexibilidad</option>
+                        {allFlexChoices.map((opt) => (
+                          <option key={`row-fl-${member.id}-${opt}`} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
                     </td>
                     <td className="py-2 px-3 text-center">
                       <button
