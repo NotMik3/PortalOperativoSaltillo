@@ -17,6 +17,7 @@ export const DEFAULT_CONFIG = {
   uda5: [],
   posibleUda: [],
   chartableComments: [],
+  userChartComment: '',
   commentsCatalog: DEFAULT_COMMENTS_CATALOG,
 };
 
@@ -135,27 +136,27 @@ function aggregateReport(filteredRows, { includeUda = false, sortDescending = tr
       ? `${row.item}||${row.producto}||${row.pivote}||${row.paqexist}||${row.uda}`
       : `${row.item}||${row.producto}||${row.pivote}||${row.paqexist}`;
 
+    const uKey = String(row.usuario || 'Sin usuario').trim() || 'Sin usuario';
     if (map.has(key)) {
       const existing = map.get(key);
       existing.sumaTotal += 1;
-      if (row.usuario && !existing.users.includes(row.usuario)) {
-        existing.users.push(row.usuario);
+      if (!existing.users.includes(uKey)) {
+        existing.users.push(uKey);
       }
-      if (row.usuario) {
-        existing.userLines[row.usuario] = (existing.userLines[row.usuario] || 0) + 1;
-      }
+      existing.userLines[uKey] = (existing.userLines[uKey] || 0) + 1;
+      existing.rawRecords.push({ usuario: uKey, lines: 1 });
     } else {
-      const uMap = {};
-      if (row.usuario) uMap[row.usuario] = 1;
+      const uMap = { [uKey]: 1 };
       map.set(key, {
         id: key,
         item: row.item,
         producto: row.producto,
         pivote: row.pivote,
         paqexist: row.paqexist,
-        usuario: row.usuario || 'Sin usuario',
-        users: row.usuario ? [row.usuario] : [],
+        usuario: uKey,
+        users: [uKey],
         userLines: uMap,
+        rawRecords: [{ usuario: uKey, lines: 1 }],
         ...(includeUda ? { uda: row.uda } : {}),
         sumaTotal: 1,
         comentario: '',

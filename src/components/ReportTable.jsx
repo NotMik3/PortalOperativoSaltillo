@@ -33,6 +33,7 @@ export default function ReportTable({
   includeUda = false,
   commentsCatalog = DEFAULT_COMMENTS_CATALOG,
   chartableComments = [],
+  userChartComment = '',
   onUpdateComment,
   onBulkUpdateComments,
   activeArea = 'piezas',
@@ -200,54 +201,54 @@ export default function ReportTable({
     return Array.from(set);
   }, [commentsCatalog, rows]);
 
-  // Gráfica configurada desde Configuración ("chartableComments"):
-  // Si incluye "operacion", grafica usuarios y la suma total de líneas que hicieron;
-  // para otros comentarios elegidos, grafica la suma total de líneas con ese comentario.
-  const configuredChartSeries = useMemo(() => {
+  // 1. Gráfica por usuario dependiendo del comentario elegido en Configuración (`userChartComment`)
+  const userChartSeries = useMemo(() => {
+    const targetComm = String(userChartComment || '').trim().toLowerCase();
+    if (!targetComm) return [];
+
+    const userMap = new Map();
+    for (const r of rows) {
+      if (String(r.comentario || '').trim().toLowerCase() !== targetComm) continue;
+      if (Array.isArray(r.rawRecords) && r.rawRecords.length > 0) {
+        for (const rec of r.rawRecords) {
+          const uName = String(rec.usuario || 'Sin usuario').trim() || 'Sin usuario';
+          userMap.set(uName, (userMap.get(uName) || 0) + (Number(rec.lines) || 1));
+        }
+      } else if (r.userLines && Object.keys(r.userLines).length > 0) {
+        for (const [uName, cnt] of Object.entries(r.userLines)) {
+          userMap.set(uName, (userMap.get(uName) || 0) + (Number(cnt) || 0));
+        }
+      } else {
+        const uName = String(r.usuario || 'Sin usuario').trim() || 'Sin usuario';
+        userMap.set(uName, (userMap.get(uName) || 0) + (Number(r.sumaTotal) || 0));
+      }
+    }
+
+    const entries = Array.from(userMap.entries()).sort((a, b) => b[1] - a[1]);
+    const totalForComm = entries.reduce((acc, [, v]) => acc + v, 0);
+
+    return entries.map(([uName, val]) => ({
+      id: `user-${uName}`,
+      label: uName,
+      value: val,
+      pct: totalForComm > 0 ? ((val / totalForComm) * 100).toFixed(1) : '0.0',
+    }));
+  }, [userChartComment, rows]);
+
+  const maxUserSeriesVal = useMemo(() => {
+    if (userChartSeries.length === 0) return 1;
+    return Math.max(...userChartSeries.map((s) => s.value), 1);
+  }, [userChartSeries]);
+
+  // 2. Gráfica general: suma total de líneas del ítem dependiendo del comentario elegido en Configuración
+  const generalChartSeries = useMemo(() => {
     const chosen = Array.isArray(chartableComments) ? chartableComments : [];
     if (chosen.length === 0) return [];
 
-    const series = [];
-    for (const rawOpt of chosen) {
-      const opt = String(rawOpt || '').trim();
-      if (!opt) continue;
-
-      const normOpt = opt
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '');
-
-      if (normOpt === 'operacion') {
-        const userMap = new Map();
-        for (const r of rows) {
-          const rowCommNorm = String(r.comentario || '')
-            .trim()
-            .toLowerCase()
-            .normalize('NFD')
-            .replace(/[\u0300-\u036f]/g, '');
-          const isOpRow = rowCommNorm === 'operacion';
-          const linesVal = Number(r.sumaTotal) || 0;
-          if (r.userLines && Object.keys(r.userLines).length > 0) {
-            for (const [uName, uCount] of Object.entries(r.userLines)) {
-              const weight = isOpRow ? linesVal : Number(uCount) || 0;
-              userMap.set(uName, (userMap.get(uName) || 0) + weight);
-            }
-          } else if (r.usuario) {
-            userMap.set(r.usuario, (userMap.get(r.usuario) || 0) + linesVal);
-          }
-        }
-        const entries = Array.from(userMap.entries()).sort((a, b) => b[1] - a[1]);
-        const sumUsers = entries.reduce((acc, [, v]) => acc + v, 0);
-        for (const [uName, val] of entries) {
-          const pct = sumUsers > 0 ? ((val / sumUsers) * 100).toFixed(1) : '0.0';
-          series.push({
-            id: `op-${uName}`,
-            label: `${uName} (Operación)`,
-            value: val,
-            pct,
-          });
-        }
-      } else {
+    return chosen
+      .map((rawOpt) => String(rawOpt || '').trim())
+      .filter(Boolean)
+      .map((opt) => {
         const val = rows
           .filter((r) => String(r.comentario || '').trim().toLowerCase() === opt.toLowerCase())
           .reduce((acc, r) => acc + (Number(r.sumaTotal) || 0), 0);
@@ -255,22 +256,19 @@ export default function ReportTable({
           totalEliminatedLines > 0
             ? ((val / totalEliminatedLines) * 100).toFixed(1)
             : '0.0';
-        series.push({
-          id: `c-${opt}`,
+        return {
+          id: `gen-${opt}`,
           label: opt,
           value: val,
           pct,
-        });
-      }
-    }
-
-    return series;
+        };
+      });
   }, [chartableComments, rows, totalEliminatedLines]);
 
-  const maxChartSeriesVal = useMemo(() => {
-    if (configuredChartSeries.length === 0) return 1;
-    return Math.max(...configuredChartSeries.map((s) => s.value), 1);
-  }, [configuredChartSeries]);
+  const maxGeneralSeriesVal = useMemo(() => {
+    if (generalChartSeries.length === 0) return 1;
+    return Math.max(...generalChartSeries.map((s) => s.value), 1);
+  }, [generalChartSeries]);
 
   const maxImpactedVal = useMemo(() => {
     if (impactedItems.length === 0) return 1;
@@ -739,63 +737,107 @@ export default function ReportTable({
 
         </div>
 
-        {/* Columna derecha: Gráfica por selección + Ítems que impactaron */}
+        {/* 3 gráficas diferentes: 1) Gráfica por usuario, 2) Gráfica general, 3) Gráfico de ítems que más impactaron */}
         {showSummary && (
           <div className="lg:col-span-4 space-y-4">
+            {/* 1. Gráfica por usuario */}
             <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
               <div className="bg-oxxoDark text-white px-4 py-2.5 flex items-center justify-between text-xs font-bold">
                 <span className="flex items-center gap-2">
                   <BarChart3 className="w-4 h-4 text-oxxoYellow" />
-                  Gráfica por Selección
+                  Gráfica por usuario
                 </span>
-                <span className="text-[11px] font-normal text-slate-300">
-                  Total líneas: {totalEliminatedLines.toLocaleString('es-MX')}
+                <span className="text-[11px] font-normal text-slate-300 truncate max-w-[140px]">
+                  {userChartComment || 'Sin comentario'}
                 </span>
               </div>
-
-              <div className="p-4 space-y-4">
-                {configuredChartSeries.length === 0 ? (
-                  <div className="text-center py-6 text-xs text-slate-400">
-                    Elige en <strong>Configuración → Faltante operativo</strong> qué comentarios graficar.
+              <div className="p-4 space-y-3">
+                {userChartSeries.length === 0 ? (
+                  <div className="text-center py-4 text-xs text-slate-400">
+                    Elige en <strong>Configuración → Faltante operativo</strong> qué comentario graficar por usuario.
                   </div>
                 ) : (
-                  <div className="space-y-3">
-                    {configuredChartSeries.map((sItem, idx) => {
-                      const widthPct = Math.round((sItem.value / maxChartSeriesVal) * 100);
-                      const barColor = BAR_COLORS[idx % BAR_COLORS.length];
-
-                      return (
-                        <div key={sItem.id} className="space-y-1">
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-semibold text-slate-700 dark:text-slate-200 truncate pr-2">
-                              {sItem.label}
+                  userChartSeries.map((uItem, idx) => {
+                    const widthPct = Math.round((uItem.value / maxUserSeriesVal) * 100);
+                    const barColor = BAR_COLORS[idx % BAR_COLORS.length];
+                    return (
+                      <div key={uItem.id} className="space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-semibold text-slate-700 dark:text-slate-200 truncate pr-2">
+                            {uItem.label}
+                          </span>
+                          <span className="font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                            {uItem.value.toLocaleString('es-MX')}{' '}
+                            <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                              ({uItem.pct}%)
                             </span>
-                            <span className="font-bold text-slate-900 dark:text-white whitespace-nowrap">
-                              {sItem.value.toLocaleString('es-MX')}{' '}
-                              <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
-                                ({sItem.pct}%)
-                              </span>
-                            </span>
-                          </div>
-                          <div className="w-full h-3 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                            <div
-                              className={`h-full ${barColor} rounded-full transition-all duration-300`}
-                              style={{ width: `${Math.max(widthPct, 5)}%` }}
-                            />
-                          </div>
+                          </span>
                         </div>
-                      );
-                    })}
-                  </div>
+                        <div className="w-full h-3 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full ${barColor} rounded-full transition-all duration-300`}
+                            style={{ width: `${Math.max(widthPct, 5)}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })
                 )}
               </div>
             </div>
 
+            {/* 2. Gráfica general (suma del total del ítem dependiendo el comentario) */}
+            <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
+              <div className="bg-oxxoDark text-white px-4 py-2.5 flex items-center justify-between text-xs font-bold">
+                <span className="flex items-center gap-2">
+                  <BarChart3 className="w-4 h-4 text-oxxoYellow" />
+                  Gráfica general
+                </span>
+                <span className="text-[11px] font-normal text-slate-300">
+                  Total: {totalEliminatedLines.toLocaleString('es-MX')}
+                </span>
+              </div>
+              <div className="p-4 space-y-3">
+                {generalChartSeries.length === 0 ? (
+                  <div className="text-center py-4 text-xs text-slate-400">
+                    Elige en <strong>Configuración → Faltante operativo</strong> los comentarios a graficar.
+                  </div>
+                ) : (
+                  generalChartSeries.map((gItem, idx) => {
+                    const widthPct = Math.round((gItem.value / maxGeneralSeriesVal) * 100);
+                    const barColor = BAR_COLORS[idx % BAR_COLORS.length];
+                    return (
+                      <div key={gItem.id} className="space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-semibold text-slate-700 dark:text-slate-200 truncate pr-2">
+                            {gItem.label}
+                          </span>
+                          <span className="font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                            {gItem.value.toLocaleString('es-MX')}{' '}
+                            <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                              ({gItem.pct}%)
+                            </span>
+                          </span>
+                        </div>
+                        <div className="w-full h-3 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full ${barColor} rounded-full transition-all duration-300`}
+                            style={{ width: `${Math.max(widthPct, 5)}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            {/* 3. Gráfico de ítems que más impactaron */}
             <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
               <div className="bg-oxxoDark text-white px-4 py-2.5 flex items-center justify-between text-xs font-bold">
                 <span className="flex items-center gap-2">
                   <ListChecks className="w-4 h-4 text-oxxoYellow" />
-                  Ítems que impactaron ({impactedItems.length})
+                  Gráfico de ítems que más impactaron
                 </span>
               </div>
               <div className="p-4 space-y-2.5 max-h-64 overflow-y-auto">
@@ -805,7 +847,7 @@ export default function ReportTable({
                   </div>
                 ) : (
                   impactedItems.map((it) => {
-                    const barPct = Math.min(Math.max(Number(it.pct) || 0, 4), 100);
+                    const relPct = Math.round((it.totalLineas / maxImpactedVal) * 100);
                     return (
                       <div
                         key={it.item}
@@ -823,7 +865,7 @@ export default function ReportTable({
                         <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                           <div
                             className="h-full bg-oxxoRed rounded-full transition-all duration-300"
-                            style={{ width: `${barPct}%` }}
+                            style={{ width: `${Math.max(relPct, 5)}%` }}
                           />
                         </div>
                       </div>

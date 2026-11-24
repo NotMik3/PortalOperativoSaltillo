@@ -85,6 +85,7 @@ export default function ConfigPanel({
   const [uda5Text, setUda5Text] = useState('');
   const [posibleUdaText, setPosibleUdaText] = useState('');
   const [chartableComments, setChartableComments] = useState([]);
+  const [userChartComment, setUserChartComment] = useState('');
   const [commentsText, setCommentsText] = useState('');
   const [storesCommentsText, setStoresCommentsText] = useState('');
   const [localAvanceRules, setLocalAvanceRules] = useState(
@@ -123,7 +124,8 @@ export default function ConfigPanel({
     setCajasText((config.cajas || []).join('\n'));
     setUda5Text((config.uda5 || []).join('\n'));
     setPosibleUdaText((config.posibleUda || []).join('\n'));
-    setChartableComments([]);
+    setChartableComments(Array.isArray(config.chartableComments) ? config.chartableComments : []);
+    setUserChartComment(config.userChartComment || '');
     setCommentsText((config.commentsCatalog || DEFAULT_COMMENTS_CATALOG).join('\n'));
     setStoresCommentsText(
       (config.storesCommentsCatalog || DEFAULT_STORES_COMMENTS_CATALOG).join('\n')
@@ -157,6 +159,7 @@ export default function ConfigPanel({
       uda5: parseLines(uda5Text),
       posibleUda: parseLines(posibleUdaText),
       chartableComments,
+      userChartComment,
       commentsCatalog: parsedComments.length > 0 ? parsedComments : DEFAULT_COMMENTS_CATALOG,
       storesCommentsCatalog:
         parsedStoresComments.length > 0
@@ -742,6 +745,27 @@ export default function ConfigPanel({
                 </button>
               );
             })}
+          </div>
+        </div>
+
+        {/* Elegir qué comentario graficar por usuario dependiendo el comentario */}
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 p-4 space-y-2.5">
+          <div className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+            Comentario a graficar por usuario
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={userChartComment}
+              onChange={(e) => setUserChartComment(e.target.value)}
+              className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 font-semibold focus:outline-none focus:border-oxxoRed"
+            >
+              <option value="">-- Elegir comentario para gráfica por usuario --</option>
+              {parseLines(commentsText).map((optName) => (
+                <option key={optName} value={optName}>
+                  {optName}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
         </div>
