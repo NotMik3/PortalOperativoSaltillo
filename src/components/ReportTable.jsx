@@ -37,6 +37,7 @@ export default function ReportTable({
   onSelectArea,
   counts = { piezas: 0, refri: 0, cajas: 0 },
   onReloadExcelClick,
+  onRefreshFromDiskClick,
   onExportExcelClick,
   isGeneralShift = false,
 }) {
@@ -440,6 +441,18 @@ export default function ReportTable({
               {showSummary ? 'Ocultar Gráfica' : 'Ver Gráfica'}
             </button>
 
+            {onRefreshFromDiskClick && (
+              <button
+                type="button"
+                onClick={onRefreshFromDiskClick}
+                title="Releer archivo desde su última ubicación"
+                className="inline-flex items-center gap-1.5 bg-oxxoYellow text-slate-900 hover:opacity-90 text-xs font-extrabold px-3 py-2 rounded-lg transition shadow-sm"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Refresh
+              </button>
+            )}
+
             {onReloadExcelClick && (
               <button
                 type="button"
@@ -447,7 +460,7 @@ export default function ReportTable({
                 className="inline-flex items-center gap-1.5 bg-white text-oxxoRed hover:bg-red-50 text-xs font-bold px-3 py-2 rounded-lg transition shadow-sm"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
-                Actualizar Excel
+                Cambiar Excel
               </button>
             )}
 

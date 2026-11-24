@@ -20,6 +20,8 @@ export default function ProductionTab({
   manualGoalsByShift = null,
   onUpdateManualGoals,
   onFileLoaded,
+  onPickWithHandle,
+  onRefreshFromDisk,
   error = '',
   fileName = '',
 }) {
@@ -200,7 +202,7 @@ export default function ProductionTab({
               setDragging(false);
               handleFiles(e.dataTransfer.files);
             }}
-            onClick={() => inputRef.current?.click()}
+            onClick={() => (onPickWithHandle ? onPickWithHandle(inputRef) : inputRef.current?.click())}
             className={`cursor-pointer border-2 border-dashed rounded-xl p-10 text-center transition ${
               dragging
                 ? 'border-oxxoRed bg-red-50/70 dark:bg-red-950/30'
@@ -443,13 +445,25 @@ export default function ProductionTab({
                   {showSummary ? 'Ocultar Gráficas' : 'Ver Gráficas'}
                 </button>
 
+                {onRefreshFromDisk && (
+                  <button
+                    type="button"
+                    onClick={() => onRefreshFromDisk(inputRef)}
+                    title="Releer archivo desde su última ubicación"
+                    className="inline-flex items-center gap-1.5 bg-oxxoYellow text-slate-900 hover:opacity-90 text-xs font-extrabold px-3 py-2 rounded-lg transition shadow-sm"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    Refresh
+                  </button>
+                )}
+
                 <button
                   type="button"
-                  onClick={() => inputRef.current?.click()}
+                  onClick={() => (onPickWithHandle ? onPickWithHandle(inputRef) : inputRef.current?.click())}
                   className="inline-flex items-center gap-1.5 bg-white text-oxxoRed hover:bg-red-50 text-xs font-bold px-3 py-2 rounded-lg transition shadow-sm"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
-                  Actualizar Excel
+                  Cambiar Excel
                 </button>
               </div>
             </div>

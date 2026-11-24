@@ -23,7 +23,13 @@ import {
   Award,
   UserCheck,
   ListChecks,
+  RefreshCw,
 } from 'lucide-react';
+import {
+  pickExcelWithHandle,
+  readFileFromSavedHandle,
+  supportsFileSystemAccess,
+} from './utils/fileHandleStore';
 import FileUploader from './components/FileUploader';
 import ConfigPanel, { DEFAULT_CEDIS_LIST, DEFAULT_AVANCE_RULES } from './components/ConfigPanel';
 import ReportTable from './components/ReportTable';
@@ -335,6 +341,8 @@ export default function App() {
     }
   });
   const [productionError, setProductionError] = useState('');
+  const [refreshingAll, setRefreshingAll] = useState(false);
+  const [refreshNotice, setRefreshNotice] = useState('');
 
   const [sidebarTab, setSidebarTab] = useState('dashboard'); // 'dashboard' | 'faltante' | 'tiendas' | 'produccion' | 'config'
   const [configInitialSection, setConfigInitialSection] = useState('cedis');
@@ -578,8 +586,15 @@ export default function App() {
     );
   };
 
-  const handleFileLoaded = async (file) => {
-    if (!file) return;
+  const showTempRefreshNotice = (msg) => {
+    setRefreshNotice(msg);
+    setTimeout(() => {
+      setRefreshNotice((prev) => (prev === msg ? '' : prev));
+    }, 3200);
+  };
+
+  const handleFileLoaded = async (file, { silentSwitch = false } = {}) => {
+    if (!file) return false;
     setError('');
     try {
       const arrayBuffer = await file.arrayBuffer();
@@ -602,6 +617,17 @@ export default function App() {
       const detectedShift = detectShiftFromRecords(records, shiftsConfig);
       const generated = runLneAnalysis(records, activeConfig);
 
+      // Conservar comentarios asignados previamente si coincide el ítem
+      if (reports) {
+        const keepComments = (oldList = [], newList = []) => {
+          const map = new Map(oldList.map((r) => [r.id, r.comentario]));
+          return newList.map((r) => ({ ...r, comentario: map.get(r.id) || r.comentario || '' }));
+        };
+        generated.piezas = keepComments(reports.piezas, generated.piezas);
+        generated.refri = keepComments(reports.refri, generated.refri);
+        generated.cajas = keepComments(reports.cajas, generated.cajas);
+      }
+
       const newEntryId = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
       const newHistoryEntry = {
         id: newEntryId,
@@ -620,17 +646,50 @@ export default function App() {
       setActiveHistoryId(newEntryId);
       setHistory((prev) => [newHistoryEntry, ...prev].slice(0, MAX_HISTORY_ITEMS));
 
-      setSidebarTab('faltante');
-      setLneSubTab('piezas');
+      if (!silentSwitch) {
+        setSidebarTab('faltante');
+        setLneSubTab('piezas');
+      }
+      return true;
     } catch (err) {
       setError(err?.message || 'No se pudo leer el archivo Excel.');
-      setSidebarTab('faltante');
-      setLneSubTab('piezas');
+      if (!silentSwitch) {
+        setSidebarTab('faltante');
+        setLneSubTab('piezas');
+      }
+      return false;
     }
   };
 
+  const handleSelectLneExcelWithHandle = async () => {
+    if (supportsFileSystemAccess()) {
+      try {
+        const picked = await pickExcelWithHandle('lne_excel');
+        if (picked?.file) {
+          await handleFileLoaded(picked.file);
+          showTempRefreshNotice(`Ruta vinculada: ${picked.file.name}`);
+        }
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+    lneFileInputRef.current?.click();
+  };
+
+  const handleRefreshLneFromDisk = async () => {
+    const savedFile = await readFileFromSavedHandle('lne_excel');
+    if (savedFile) {
+      const ok = await handleFileLoaded(savedFile, { silentSwitch: true });
+      if (ok) showTempRefreshNotice(`Faltante actualizado (${savedFile.name})`);
+      return ok;
+    }
+    await handleSelectLneExcelWithHandle();
+    return false;
+  };
+
   const handleProductionFileLoaded = async (file) => {
-    if (!file) return;
+    if (!file) return false;
     setProductionError('');
     try {
       const arrayBuffer = await file.arrayBuffer();
@@ -640,15 +699,46 @@ export default function App() {
       setProductionData(parsed);
       setProductionFileName(file.name);
       setProductionUpdatedAt(nowIso);
+      return true;
     } catch (err) {
       setProductionError(
         err?.message || 'No se pudo leer el archivo de Plan de producción.'
       );
+      return false;
     }
   };
 
+  const handleSelectProductionExcelWithHandle = async (fallbackInputRef) => {
+    if (supportsFileSystemAccess()) {
+      try {
+        const picked = await pickExcelWithHandle('production_excel');
+        if (picked?.file) {
+          await handleProductionFileLoaded(picked.file);
+          showTempRefreshNotice(`Ruta vinculada: ${picked.file.name}`);
+        }
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+    if (fallbackInputRef?.current) fallbackInputRef.current.click();
+  };
+
+  const handleRefreshProductionFromDisk = async (fallbackInputRef) => {
+    const savedFile = await readFileFromSavedHandle('production_excel');
+    if (savedFile) {
+      const ok = await handleProductionFileLoaded(savedFile);
+      if (ok) showTempRefreshNotice(`Producción actualizada (${savedFile.name})`);
+      return ok;
+    }
+    if (fallbackInputRef) {
+      await handleSelectProductionExcelWithHandle(fallbackInputRef);
+    }
+    return false;
+  };
+
   const handleStoresFileLoaded = async (file) => {
-    if (!file) return;
+    if (!file) return false;
     setStoresError('');
     try {
       const arrayBuffer = await file.arrayBuffer();
@@ -661,10 +751,73 @@ export default function App() {
         sourceFile: file.name,
       });
       setStoresUpdatedAt(nowIso);
+      return true;
     } catch (err) {
       setStoresError(
         err?.message || "No se pudieron leer las hojas 'TIENDAS CERRADAS' / 'APERTURAS'."
       );
+      return false;
+    }
+  };
+
+  const handleSelectStoresExcelWithHandle = async (fallbackInputRef) => {
+    if (supportsFileSystemAccess()) {
+      try {
+        const picked = await pickExcelWithHandle('stores_excel');
+        if (picked?.file) {
+          await handleStoresFileLoaded(picked.file);
+          showTempRefreshNotice(`Ruta vinculada: ${picked.file.name}`);
+        }
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+    if (fallbackInputRef?.current) fallbackInputRef.current.click();
+  };
+
+  const handleRefreshStoresFromDisk = async (fallbackInputRef) => {
+    const savedFile = await readFileFromSavedHandle('stores_excel');
+    if (savedFile) {
+      const ok = await handleStoresFileLoaded(savedFile);
+      if (ok) showTempRefreshNotice(`Tiendas actualizadas (${savedFile.name})`);
+      return ok;
+    }
+    if (fallbackInputRef) {
+      await handleSelectStoresExcelWithHandle(fallbackInputRef);
+    }
+    return false;
+  };
+
+  const handleRefreshAllFromDisk = async () => {
+    setRefreshingAll(true);
+    try {
+      let updatedCount = 0;
+      const fProd = await readFileFromSavedHandle('production_excel');
+      if (fProd && (await handleProductionFileLoaded(fProd))) updatedCount += 1;
+
+      const fLne = await readFileFromSavedHandle('lne_excel');
+      if (fLne && (await handleFileLoaded(fLne, { silentSwitch: true }))) updatedCount += 1;
+
+      const fStores = await readFileFromSavedHandle('stores_excel');
+      if (fStores && (await handleStoresFileLoaded(fStores))) updatedCount += 1;
+
+      if (updatedCount > 0) {
+        showTempRefreshNotice(
+          `Refresh completado: ${updatedCount} ${updatedCount === 1 ? 'archivo actualizado' : 'archivos actualizados'} desde su ubicación`
+        );
+      } else {
+        // Si aún no hay ubicaciones guardadas, vincula según la pestaña activa
+        if (sidebarTab === 'produccion') {
+          await handleSelectProductionExcelWithHandle(null);
+        } else if (sidebarTab === 'tiendas') {
+          await handleSelectStoresExcelWithHandle(null);
+        } else {
+          await handleSelectLneExcelWithHandle();
+        }
+      }
+    } finally {
+      setRefreshingAll(false);
     }
   };
 
@@ -1160,6 +1313,23 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {refreshNotice && (
+              <span className="text-[11px] font-bold bg-emerald-600 text-white px-2.5 py-1.5 rounded-lg shadow-sm">
+                {refreshNotice}
+              </span>
+            )}
+
+            <button
+              type="button"
+              onClick={handleRefreshAllFromDisk}
+              disabled={refreshingAll}
+              title="Actualizar archivos Excel desde las ubicaciones guardadas"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-extrabold bg-oxxoYellow text-slate-900 hover:opacity-90 transition shadow-sm disabled:opacity-60"
+            >
+              <RefreshCw className={`w-4 h-4 ${refreshingAll ? 'animate-spin' : ''}`} />
+              <span>{refreshingAll ? 'Actualizando...' : 'Refresh'}</span>
+            </button>
+
             <button
               type="button"
               onClick={() => setDarkMode((prev) => !prev)}
@@ -2126,6 +2296,7 @@ export default function App() {
               {!effectiveReports && lneSubTab !== 'history' && (
                 <FileUploader
                   onFileLoaded={handleFileLoaded}
+                  onPickWithHandle={handleSelectLneExcelWithHandle}
                   error={error}
                   historyCount={history.length}
                   onOpenHistory={() => setLneSubTab('history')}
@@ -2149,10 +2320,6 @@ export default function App() {
                   userChartComment={config.userChartComment || ''}
                   uda5List={config.uda5 || []}
                   posibleUdaList={config.posibleUda || []}
-                  uda5List={config.uda5 || []}
-                  posibleUdaList={config.posibleUda || []}
-                  uda5List={config.uda5 || []}
-                  posibleUdaList={config.posibleUda || []}
                   onUpdateComment={(id, val) => handleUpdateComment('piezas', id, val)}
                   onBulkUpdateComments={(ids, val) => handleBulkUpdateComments('piezas', ids, val)}
                   activeArea="piezas"
@@ -2162,7 +2329,8 @@ export default function App() {
                     refri: effectiveReports.refri.length,
                     cajas: effectiveReports.cajas.length,
                   }}
-                  onReloadExcelClick={() => lneFileInputRef.current?.click()}
+                  onReloadExcelClick={handleSelectLneExcelWithHandle}
+                  onRefreshFromDiskClick={handleRefreshLneFromDisk}
                   onExportExcelClick={() =>
                     exportLneWorkbook(effectiveReports, activeShift.label)
                   }
@@ -2187,7 +2355,8 @@ export default function App() {
                     refri: effectiveReports.refri.length,
                     cajas: effectiveReports.cajas.length,
                   }}
-                  onReloadExcelClick={() => lneFileInputRef.current?.click()}
+                  onReloadExcelClick={handleSelectLneExcelWithHandle}
+                  onRefreshFromDiskClick={handleRefreshLneFromDisk}
                   onExportExcelClick={() =>
                     exportLneWorkbook(effectiveReports, activeShift.label)
                   }
@@ -2212,7 +2381,8 @@ export default function App() {
                     refri: effectiveReports.refri.length,
                     cajas: effectiveReports.cajas.length,
                   }}
-                  onReloadExcelClick={() => lneFileInputRef.current?.click()}
+                  onReloadExcelClick={handleSelectLneExcelWithHandle}
+                  onRefreshFromDiskClick={handleRefreshLneFromDisk}
                   onExportExcelClick={() =>
                     exportLneWorkbook(effectiveReports, activeShift.label)
                   }
@@ -2251,6 +2421,8 @@ export default function App() {
               fneCommentsCatalog={config.fneCommentsCatalog}
               onUpdateComment={handleUpdateStoreComment}
               onFileLoaded={handleStoresFileLoaded}
+              onPickWithHandle={handleSelectStoresExcelWithHandle}
+              onRefreshFromDisk={handleRefreshStoresFromDisk}
               error={storesError}
               fileName={storesData.sourceFile}
             />
@@ -2264,6 +2436,8 @@ export default function App() {
               manualGoalsByShift={manualGoalsByShift}
               onUpdateManualGoals={setManualGoalsByShift}
               onFileLoaded={handleProductionFileLoaded}
+              onPickWithHandle={handleSelectProductionExcelWithHandle}
+              onRefreshFromDisk={handleRefreshProductionFromDisk}
               error={productionError}
               fileName={productionFileName}
             />

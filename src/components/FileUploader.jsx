@@ -4,6 +4,7 @@ import { getShiftFromDate } from '../utils/shiftUtils';
 
 export default function FileUploader({
   onFileLoaded,
+  onPickWithHandle,
   error,
   historyCount,
   onOpenHistory,
@@ -51,7 +52,7 @@ export default function FileUploader({
           setDragging(false);
           handleFiles(e.dataTransfer.files);
         }}
-        onClick={() => inputRef.current?.click()}
+        onClick={() => (onPickWithHandle ? onPickWithHandle() : inputRef.current?.click())}
         className={`cursor-pointer border-2 border-dashed rounded-xl p-10 text-center transition ${
           dragging
             ? 'border-oxxoRed bg-red-50/70 dark:bg-red-950/30'
