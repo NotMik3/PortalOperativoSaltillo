@@ -21,6 +21,7 @@ import ReportTable from './components/ReportTable';
 import HistoryPanel from './components/HistoryPanel';
 import StoresTab from './components/StoresTab';
 import ProductionTab from './components/ProductionTab';
+import PastelPieChart from './components/PastelPieChart';
 import {
   DEFAULT_CONFIG,
   DEFAULT_COMMENTS_CATALOG,
@@ -601,8 +602,17 @@ export default function App() {
       { key: 'piezas', label: 'Piezas' },
       { key: 'refri', label: 'Refri' },
     ];
+    const isAllTurns = Boolean(activeShift?.isGeneral);
+    const shiftKey = activeShift?.id || '1er Turno';
+
     return areas.map((ar) => {
-      const surtido = productionData?.areaTotals?.[ar.key] || 0;
+      const surtido = productionData
+        ? isAllTurns
+          ? (productionData.shiftTotals?.['1er Turno']?.[ar.key] || 0) +
+            (productionData.shiftTotals?.['2do Turno']?.[ar.key] || 0) +
+            (productionData.shiftTotals?.['3er Turno']?.[ar.key] || 0)
+          : productionData.shiftTotals?.[shiftKey]?.[ar.key] || 0
+        : 0;
       const demanda = productionData?.demand?.[ar.key] || 0;
       const restante = demanda - surtido;
       const surtidoPct = demanda > 0 ? ((surtido / demanda) * 100).toFixed(1) : '0.0';
@@ -617,7 +627,7 @@ export default function App() {
         restantePct,
       };
     });
-  }, [productionData]);
+  }, [productionData, activeShift]);
 
   // Faltante operativo en Dashboard: muestra el último actualizado por turno a menos que elija General
   const dashboardFaltanteInfo = useMemo(() => {
@@ -935,18 +945,21 @@ export default function App() {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 items-start">
-                {/* 1. Demanda diaria: énfasis en demanda total + gráficas por área con surtido (%) y restante (%) siguiendo la paleta */}
+                {/* 1. Demanda diaria: énfasis en demanda total + gráficas en pastel por área actualizadas por turno o General */}
                 <div
                   onClick={() => setSidebarTab('produccion')}
-                  className="cursor-pointer rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm hover:border-oxxoRed transition space-y-3"
+                  className="cursor-pointer rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm hover:border-oxxoRed transition space-y-3"
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-1">
                     <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
                       Demanda diaria
                     </span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                      {activeShift?.isGeneral ? 'General' : activeShift?.shortLabel || 'Turno'}
+                    </span>
                   </div>
 
-                  <div className="rounded-lg bg-oxxoDark text-white px-3 py-2 flex items-baseline justify-between">
+                  <div className="rounded-xl bg-oxxoDark text-white px-3.5 py-2.5 flex items-baseline justify-between">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-oxxoYellow">
                       Demanda Total
                     </span>
@@ -957,45 +970,27 @@ export default function App() {
                     </span>
                   </div>
 
-                  <div className="space-y-2.5">
-                    {dashboardAreaBreakdown.map((ar) => {
-                      const surtidoWidth = Math.min(
-                        Math.max(Number(ar.surtidoPct) || 0, ar.surtido > 0 ? 4 : 0),
-                        100
-                      );
-                      const restanteWidth = Math.min(
-                        Math.max(Number(ar.restantePct) || 0, ar.restante > 0 ? 4 : 0),
-                        100
-                      );
-                      return (
-                        <div key={ar.key} className="space-y-1 text-xs">
-                          <div className="flex items-center justify-between font-bold text-slate-800 dark:text-slate-100">
-                            <span>{ar.label}</span>
-                            <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                              Dem: {ar.demanda.toLocaleString('es-MX')}
-                            </span>
-                          </div>
-                          <div className="w-full h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden flex">
-                            <div
-                              className="h-full bg-oxxoRed transition-all duration-300"
-                              style={{ width: `${surtidoWidth}%` }}
-                            />
-                            <div
-                              className="h-full bg-oxxoYellow transition-all duration-300"
-                              style={{ width: `${restanteWidth}%` }}
-                            />
-                          </div>
-                          <div className="flex items-center justify-between text-[10px]">
-                            <span className="font-bold text-oxxoRed">
-                              Surtido: {ar.surtido.toLocaleString('es-MX')} ({ar.surtidoPct}%)
-                            </span>
-                            <span className="font-bold text-slate-700 dark:text-slate-300">
-                              Restante: {ar.restante.toLocaleString('es-MX')} ({ar.restantePct}%)
-                            </span>
-                          </div>
+                  <div className="grid grid-cols-3 gap-2 pt-1">
+                    {dashboardAreaBreakdown.map((ar) => (
+                      <div
+                        key={ar.key}
+                        className="rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800 p-2 flex flex-col items-center text-center space-y-1"
+                      >
+                        <PastelPieChart
+                          value={ar.surtido}
+                          total={ar.demanda}
+                          label={ar.label}
+                          size={62}
+                          strokeWidth={8}
+                        />
+                        <div className="text-[10px] font-extrabold text-oxxoRed leading-tight">
+                          {ar.surtido.toLocaleString('es-MX')} ({ar.surtidoPct}%)
                         </div>
-                      );
-                    })}
+                        <div className="text-[9px] font-semibold text-slate-600 dark:text-slate-400 leading-tight">
+                          Rest: {ar.restante.toLocaleString('es-MX')} ({ar.restantePct}%)
+                        </div>
+                      </div>
+                    ))}
                   </div>
 
                   <p className="text-[10px] text-slate-400 pt-1">

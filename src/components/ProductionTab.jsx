@@ -6,11 +6,12 @@ import {
   Search,
   RefreshCw,
   Factory,
-  BarChart3,
+  PieChart as PieChartIcon,
   Filter,
   XCircle,
   Navigation,
 } from 'lucide-react';
+import PastelPieChart from './PastelPieChart';
 
 export default function ProductionTab({
   productionData = null,
@@ -21,10 +22,9 @@ export default function ProductionTab({
   const inputRef = useRef(null);
   const [dragging, setDragging] = useState(false);
   const [search, setSearch] = useState('');
-  const [shiftFilter, setShiftFilter] = useState('TODOS');
+  const [shiftFilter, setShiftFilter] = useState('General');
   const [showSummary, setShowSummary] = useState(true);
   const [showColumnFilters, setShowColumnFilters] = useState(true);
-  const [hoveredBarId, setHoveredBarId] = useState(null);
   const [colFilters, setColFilters] = useState({
     ruta: '',
     cajas: '',
@@ -43,13 +43,13 @@ export default function ProductionTab({
 
   const clearAllFilters = () => {
     setSearch('');
-    setShiftFilter('TODOS');
+    setShiftFilter('General');
     setColFilters({ ruta: '', cajas: '', piezas: '', refri: '' });
   };
 
   const hasActiveFilters =
     search.trim() !== '' ||
-    shiftFilter !== 'TODOS' ||
+    (shiftFilter !== 'General' && shiftFilter !== 'TODOS') ||
     Object.values(colFilters).some((v) => v.trim() !== '');
 
   const routes = productionData?.routes || [];
@@ -90,34 +90,25 @@ export default function ProductionTab({
     });
   }, [routes, search, shiftFilter, colFilters]);
 
-  // Gráfica sencilla y dinámica: 3 áreas (Cajas, Piezas, Refri) con su % vs demanda
-  // Si se elige un turno específico, muestra lo realizado en ese turno; si se elige General/TODOS, muestra el acumulado de los 3 turnos
-  const areaBars = useMemo(() => {
+  // Gráfica en pastel dinámica por área según el turno seleccionado o General
+  const areaPies = useMemo(() => {
     const isAllTurns = shiftFilter === 'General' || shiftFilter === 'TODOS';
     const areasMeta = [
-      { key: 'cajas', label: 'Cajas', dem: demand.cajas || 0, color: 'bg-oxxoRed' },
-      { key: 'piezas', label: 'Piezas', dem: demand.piezas || 0, color: 'bg-oxxoYellow' },
-      { key: 'refri', label: 'Refri', dem: demand.refri || 0, color: 'bg-sky-500' },
+      { key: 'cajas', label: 'Cajas', dem: demand.cajas || 0 },
+      { key: 'piezas', label: 'Piezas', dem: demand.piezas || 0 },
+      { key: 'refri', label: 'Refri', dem: demand.refri || 0 },
     ];
 
     return areasMeta.map((ar) => {
-      let realizado = 0;
-      if (isAllTurns) {
-        realizado =
-          (shiftTotals['1er Turno']?.[ar.key] || 0) +
+      const realizado = isAllTurns
+        ? (shiftTotals['1er Turno']?.[ar.key] || 0) +
           (shiftTotals['2do Turno']?.[ar.key] || 0) +
-          (shiftTotals['3er Turno']?.[ar.key] || 0);
-      } else {
-        realizado = shiftTotals[shiftFilter]?.[ar.key] || 0;
-      }
+          (shiftTotals['3er Turno']?.[ar.key] || 0)
+        : shiftTotals[shiftFilter]?.[ar.key] || 0;
 
       const restante = ar.dem - realizado;
-      const pctRaw = ar.dem > 0 ? (realizado / ar.dem) * 100 : 0;
-      const pctRestanteRaw = ar.dem > 0 ? (restante / ar.dem) * 100 : 0;
-      const pctDisplay = pctRaw.toFixed(1);
-      const pctRestanteDisplay = pctRestanteRaw.toFixed(1);
-      const barWidth = Math.min(Math.max(pctRaw, realizado > 0 ? 4 : 0), 100);
-      const barRestanteWidth = Math.min(Math.max(pctRestanteRaw, restante > 0 ? 4 : 0), 100);
+      const pctSurtido = ar.dem > 0 ? ((realizado / ar.dem) * 100).toFixed(1) : '0.0';
+      const pctRestante = ar.dem > 0 ? ((restante / ar.dem) * 100).toFixed(1) : '0.0';
 
       return {
         key: ar.key,
@@ -125,11 +116,8 @@ export default function ProductionTab({
         realizado,
         restante,
         demanda: ar.dem,
-        pctDisplay,
-        pctRestanteDisplay,
-        barWidth,
-        barRestanteWidth,
-        color: ar.color,
+        pctSurtido,
+        pctRestante,
       };
     });
   }, [shiftFilter, shiftTotals, demand]);
@@ -261,7 +249,7 @@ export default function ProductionTab({
             })}
           </div>
 
-          {/* Ruta en seguimiento sin badge "Ruta actual: MCV324..." */}
+          {/* Ruta en seguimiento */}
           <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 space-y-3">
             <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
               <Navigation className="w-4 h-4 text-oxxoRed" />
@@ -344,8 +332,8 @@ export default function ProductionTab({
                   onClick={() => setShowSummary((prev) => !prev)}
                   className="inline-flex items-center gap-1.5 bg-white/15 hover:bg-white/25 text-white border border-white/40 text-xs font-bold px-3 py-2 rounded-lg transition"
                 >
-                  <BarChart3 className="w-4 h-4" />
-                  {showSummary ? 'Ocultar Gráfica' : 'Ver Gráfica'}
+                  <PieChartIcon className="w-4 h-4" />
+                  {showSummary ? 'Ocultar Gráficas' : 'Ver Gráficas'}
                 </button>
 
                 <button
@@ -397,7 +385,7 @@ export default function ProductionTab({
             </div>
           )}
 
-          {/* Tabla + Gráfica dinámica y sencilla por área vs demanda */}
+          {/* Tabla + Gráficas en pastel por área vs demanda */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
             <div
               className={`${
@@ -493,64 +481,32 @@ export default function ProductionTab({
               <div className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
                 <div className="bg-oxxoDark text-white px-4 py-2.5 flex items-center justify-between text-xs font-bold">
                   <span className="flex items-center gap-2">
-                    <BarChart3 className="w-4 h-4 text-oxxoYellow" />
-                    Avance por Área vs Demanda ({shiftFilter === 'TODOS' ? 'General' : shiftFilter})
+                    <PieChartIcon className="w-4 h-4 text-oxxoYellow" />
+                    Gráficas en Pastel ({shiftFilter === 'TODOS' ? 'General' : shiftFilter})
                   </span>
                 </div>
 
-                <div className="p-5 space-y-5">
-                  {areaBars.map((bar) => {
-                    const isHovered = hoveredBarId === bar.key;
-                    return (
-                      <div
-                        key={bar.key}
-                        onMouseEnter={() => setHoveredBarId(bar.key)}
-                        onMouseLeave={() => setHoveredBarId(null)}
-                        className="space-y-1.5 group cursor-pointer"
-                      >
-                        <div className="flex items-center justify-between text-xs font-bold">
-                          <span className="text-slate-800 dark:text-slate-100">{bar.label}</span>
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-extrabold text-emerald-600">
-                              Surtido {bar.pctDisplay}%
-                            </span>
-                            <span className="text-xs font-extrabold text-oxxoRed">
-                              Restante {bar.pctRestanteDisplay}%
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="space-y-1.5">
-                          <div className="relative w-full h-3.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                            <div
-                              className={`h-full ${bar.color} rounded-full transition-all duration-500 ${
-                                isHovered ? 'brightness-110' : ''
-                              }`}
-                              style={{ width: `${bar.barWidth}%` }}
-                            />
-                          </div>
-                          <div className="relative w-full h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                            <div
-                              className="h-full bg-slate-400 dark:bg-slate-500 rounded-full transition-all duration-500"
-                              style={{ width: `${bar.barRestanteWidth}%` }}
-                            />
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-500 dark:text-slate-400">
-                          <span>
-                            Surtido: <strong className="text-slate-700 dark:text-slate-200">{bar.realizado.toLocaleString('es-MX')}</strong>
-                          </span>
-                          <span>
-                            Restante: <strong className="text-oxxoRed">{bar.restante.toLocaleString('es-MX')}</strong>
-                          </span>
-                          <span>
-                            Demanda: <strong className="text-slate-700 dark:text-slate-200">{bar.demanda.toLocaleString('es-MX')}</strong>
-                          </span>
-                        </div>
+                <div className="p-4 grid grid-cols-3 gap-3 text-center">
+                  {areaPies.map((pie) => (
+                    <div
+                      key={pie.key}
+                      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 p-2.5 flex flex-col items-center space-y-1.5"
+                    >
+                      <PastelPieChart
+                        value={pie.realizado}
+                        total={pie.demanda}
+                        label={pie.label}
+                        size={74}
+                        strokeWidth={10}
+                      />
+                      <div className="text-[10px] font-bold text-oxxoRed">
+                        Surtido: {pie.realizado.toLocaleString('es-MX')} ({pie.pctSurtido}%)
                       </div>
-                    );
-                  })}
+                      <div className="text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                        Restante: {pie.restante.toLocaleString('es-MX')} ({pie.pctRestante}%)
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
             )}
