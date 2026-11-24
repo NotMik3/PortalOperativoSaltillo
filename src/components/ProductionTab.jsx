@@ -24,6 +24,7 @@ export default function ProductionTab({
   const [shiftFilter, setShiftFilter] = useState('TODOS');
   const [showSummary, setShowSummary] = useState(true);
   const [showColumnFilters, setShowColumnFilters] = useState(true);
+  const [hoveredBarId, setHoveredBarId] = useState(null);
   const [colFilters, setColFilters] = useState({
     ruta: '',
     cajas: '',
@@ -89,37 +90,41 @@ export default function ProductionTab({
     });
   }, [routes, search, shiftFilter, colFilters]);
 
-  // Datos graficados: muestra solo el turno elegido (o los 3 turnos si se elige 'General' / 'TODOS')
-  const chartItems = useMemo(() => {
-    const turnsToShow =
-      shiftFilter === 'General' || shiftFilter === 'TODOS'
-        ? ['1er Turno', '2do Turno', '3er Turno']
-        : [shiftFilter];
-
+  // Gráfica sencilla y dinámica: 3 áreas (Cajas, Piezas, Refri) con su % vs demanda
+  // Si se elige un turno específico, muestra lo realizado en ese turno; si se elige General/TODOS, muestra el acumulado de los 3 turnos
+  const areaBars = useMemo(() => {
+    const isAllTurns = shiftFilter === 'General' || shiftFilter === 'TODOS';
     const areasMeta = [
-      { key: 'cajas', label: 'Cajas', dem: demand.cajas || 0 },
-      { key: 'piezas', label: 'Piezas', dem: demand.piezas || 0 },
-      { key: 'refri', label: 'Refri', dem: demand.refri || 0 },
+      { key: 'cajas', label: 'Cajas', dem: demand.cajas || 0, color: 'bg-oxxoRed' },
+      { key: 'piezas', label: 'Piezas', dem: demand.piezas || 0, color: 'bg-oxxoYellow' },
+      { key: 'refri', label: 'Refri', dem: demand.refri || 0, color: 'bg-sky-500' },
     ];
 
-    const entries = [];
-    for (const turnName of turnsToShow) {
-      const tVals = shiftTotals[turnName] || { cajas: 0, piezas: 0, refri: 0 };
-      for (const ar of areasMeta) {
-        const val = tVals[ar.key] || 0;
-        const pct = ar.dem > 0 ? ((val / ar.dem) * 100).toFixed(1) : '0.0';
-        entries.push({
-          id: `${turnName}-${ar.key}`,
-          turno: turnName,
-          area: ar.label,
-          valor: val,
-          demandaArea: ar.dem,
-          pct: Number(pct),
-          pctText: pct,
-        });
+    return areasMeta.map((ar) => {
+      let realizado = 0;
+      if (isAllTurns) {
+        realizado =
+          (shiftTotals['1er Turno']?.[ar.key] || 0) +
+          (shiftTotals['2do Turno']?.[ar.key] || 0) +
+          (shiftTotals['3er Turno']?.[ar.key] || 0);
+      } else {
+        realizado = shiftTotals[shiftFilter]?.[ar.key] || 0;
       }
-    }
-    return entries;
+
+      const pctRaw = ar.dem > 0 ? (realizado / ar.dem) * 100 : 0;
+      const pctDisplay = pctRaw.toFixed(1);
+      const barWidth = Math.min(Math.max(pctRaw, realizado > 0 ? 4 : 0), 100);
+
+      return {
+        key: ar.key,
+        label: ar.label,
+        realizado,
+        demanda: ar.dem,
+        pctDisplay,
+        barWidth,
+        color: ar.color,
+      };
+    });
   }, [shiftFilter, shiftTotals, demand]);
 
   const hasData = routes.length > 0;
@@ -189,7 +194,7 @@ export default function ProductionTab({
         </div>
       ) : (
         <>
-          {/* Tarjetas por Turno: muestra únicamente cuánto hizo cada área en cada turno (sin sumar total general) */}
+          {/* Tarjetas por Turno */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {['1er Turno', '2do Turno', '3er Turno'].map((turnKey, idx) => {
               const t = shiftTotals[turnKey] || { cajas: 0, piezas: 0, refri: 0 };
@@ -249,20 +254,11 @@ export default function ProductionTab({
             })}
           </div>
 
-          {/* Ruta en seguimiento sin texto entre paréntesis */}
+          {/* Ruta en seguimiento sin badge "Ruta actual: MCV324..." */}
           <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
-                <Navigation className="w-4 h-4 text-oxxoRed" />
-                Ruta en seguimiento
-              </div>
-              {lastThree.all.length > 0 && (
-                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                  Ruta actual: {lastThree.all[lastThree.all.length - 1].ruta} (
-                  {lastThree.all[lastThree.all.length - 1].area} ·{' '}
-                  {lastThree.all[lastThree.all.length - 1].turno})
-                </span>
-              )}
+            <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
+              <Navigation className="w-4 h-4 text-oxxoRed" />
+              Ruta en seguimiento
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -394,7 +390,7 @@ export default function ProductionTab({
             </div>
           )}
 
-          {/* Tabla sin "Col G / Col H / Col I" + Gráfica de cada área y su % vs demanda por área */}
+          {/* Tabla + Gráfica dinámica y sencilla por área vs demanda */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
             <div
               className={`${
@@ -491,30 +487,43 @@ export default function ProductionTab({
                 <div className="bg-oxxoDark text-white px-4 py-2.5 flex items-center justify-between text-xs font-bold">
                   <span className="flex items-center gap-2">
                     <BarChart3 className="w-4 h-4 text-oxxoYellow" />
-                    Área y % vs Demanda ({shiftFilter === 'TODOS' ? 'General' : shiftFilter})
+                    Avance por Área vs Demanda ({shiftFilter === 'TODOS' ? 'General' : shiftFilter})
                   </span>
                 </div>
 
-                <div className="p-4 space-y-4">
-                  {chartItems.map((item) => {
-                    const widthPct = Math.min(Math.max(item.pct, 3), 100);
+                <div className="p-5 space-y-5">
+                  {areaBars.map((bar) => {
+                    const isHovered = hoveredBarId === bar.key;
                     return (
-                      <div key={item.id} className="space-y-1">
+                      <div
+                        key={bar.key}
+                        onMouseEnter={() => setHoveredBarId(bar.key)}
+                        onMouseLeave={() => setHoveredBarId(null)}
+                        className="space-y-1.5 group cursor-pointer"
+                      >
                         <div className="flex items-center justify-between text-xs font-bold">
-                          <span className="text-slate-800 dark:text-slate-100">
-                            {item.area} · {item.turno}
+                          <span className="text-slate-800 dark:text-slate-100">{bar.label}</span>
+                          <span className="text-sm font-extrabold text-oxxoRed">
+                            {bar.pctDisplay}%
                           </span>
-                          <span className="text-oxxoRed font-extrabold">{item.pctText}%</span>
                         </div>
-                        <div className="w-full h-3 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+
+                        <div className="relative w-full h-5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                           <div
-                            className="h-full bg-oxxoRed rounded-full transition-all duration-300"
-                            style={{ width: `${widthPct}%` }}
+                            className={`h-full ${bar.color} rounded-full transition-all duration-500 ${
+                              isHovered ? 'brightness-110' : ''
+                            }`}
+                            style={{ width: `${bar.barWidth}%` }}
                           />
                         </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 flex justify-between">
-                          <span>Realizado: {item.valor.toLocaleString('es-MX')}</span>
-                          <span>Demanda área: {item.demandaArea.toLocaleString('es-MX')}</span>
+
+                        <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                          <span>
+                            Surtido: <strong className="text-slate-700 dark:text-slate-200">{bar.realizado.toLocaleString('es-MX')}</strong>
+                          </span>
+                          <span>
+                            Demanda: <strong className="text-slate-700 dark:text-slate-200">{bar.demanda.toLocaleString('es-MX')}</strong>
+                          </span>
                         </div>
                       </div>
                     );
