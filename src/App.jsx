@@ -11,12 +11,14 @@ import {
   ChevronLeft,
   ChevronRight,
   CornerDownRight,
+  Factory,
 } from 'lucide-react';
 import FileUploader from './components/FileUploader';
 import ConfigPanel, { DEFAULT_CEDIS_LIST } from './components/ConfigPanel';
 import ReportTable from './components/ReportTable';
 import HistoryPanel from './components/HistoryPanel';
 import StoresTab from './components/StoresTab';
+import ProductionTab from './components/ProductionTab';
 import {
   DEFAULT_CONFIG,
   DEFAULT_COMMENTS_CATALOG,
@@ -40,6 +42,7 @@ import {
 const CONFIG_STORAGE_KEY = 'lne_cedis_saltillo_config_v2';
 const HISTORY_STORAGE_KEY = 'lne_cedis_saltillo_history_v2';
 const STORES_STORAGE_KEY = 'lne_cedis_saltillo_stores_v2';
+const PRODUCTION_STORAGE_KEY = 'portal_operaciones_production_v1';
 const CEDIS_STORAGE_KEY = 'portal_operaciones_cedis_v1';
 const CEDIS_LIST_STORAGE_KEY = 'portal_operaciones_cedis_list_v1';
 const SHIFTS_STORAGE_KEY = 'portal_operaciones_shifts_v1';
@@ -152,7 +155,27 @@ export default function App() {
     }
   });
 
-  const [sidebarTab, setSidebarTab] = useState('dashboard'); // 'dashboard' | 'faltante' | 'tiendas' | 'config'
+  const [productionData, setProductionData] = useState(() => {
+    try {
+      const saved = localStorage.getItem(PRODUCTION_STORAGE_KEY);
+      if (!saved) return null;
+      return JSON.parse(saved);
+    } catch {
+      return null;
+    }
+  });
+  const [productionFileName, setProductionFileName] = useState(() => {
+    try {
+      const saved = localStorage.getItem(PRODUCTION_STORAGE_KEY);
+      if (!saved) return '';
+      return JSON.parse(saved)?.sourceFile || '';
+    } catch {
+      return '';
+    }
+  });
+  const [productionError, setProductionError] = useState('');
+
+  const [sidebarTab, setSidebarTab] = useState('dashboard'); // 'dashboard' | 'faltante' | 'tiendas' | 'produccion' | 'config'
   const [configInitialSection, setConfigInitialSection] = useState('cedis');
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
 
@@ -249,6 +272,19 @@ export default function App() {
   }, []);
 
   // Títulos superiores de pestaña en MAYÚSCULAS
+  useEffect(() => {
+    try {
+      if (productionData) {
+        localStorage.setItem(
+          PRODUCTION_STORAGE_KEY,
+          JSON.stringify({ ...productionData, sourceFile: productionFileName })
+        );
+      }
+    } catch {
+      // Ignorar
+    }
+  }, [productionData, productionFileName]);
+
   const currentTabTitle =
     sidebarTab === 'dashboard'
       ? 'DASHBOARD'
@@ -256,6 +292,8 @@ export default function App() {
       ? 'FALTANTE OPERATIVO'
       : sidebarTab === 'tiendas'
       ? 'SEGUIMIENTO TIENDAS'
+      : sidebarTab === 'produccion'
+      ? 'PLAN DE PRODUCCION'
       : 'CONFIGURACIÓN';
 
   const displayCedis = (cedisName || 'Saltillo').trim().toUpperCase();
@@ -334,6 +372,22 @@ export default function App() {
       setError(err?.message || 'No se pudo leer el archivo Excel.');
       setSidebarTab('faltante');
       setLneSubTab('piezas');
+    }
+  };
+
+  const handleProductionFileLoaded = async (file) => {
+    if (!file) return;
+    setProductionError('');
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      const workbook = XLSX.read(arrayBuffer, { type: 'array', cellStyles: true });
+      const parsed = parseProductionWorkbook(workbook);
+      setProductionData(parsed);
+      setProductionFileName(file.name);
+    } catch (err) {
+      setProductionError(
+        err?.message || 'No se pudo leer el archivo de Plan de producción.'
+      );
     }
   };
 
@@ -484,6 +538,19 @@ export default function App() {
   const closedCount = storesData.closedStores.length;
   const openingsCount = storesData.openingsStores.length;
   const totalStoresCount = closedCount + openingsCount;
+
+  const prodAvanceTotal = productionData
+    ? (productionData.areaTotals?.cajas || 0) +
+      (productionData.areaTotals?.piezas || 0) +
+      (productionData.areaTotals?.refri || 0)
+    : 0;
+  const prodDemandaTotal = productionData
+    ? (productionData.demand?.cajas || 0) +
+      (productionData.demand?.piezas || 0) +
+      (productionData.demand?.refri || 0)
+    : 0;
+  const prodPct =
+    prodDemandaTotal > 0 ? ((prodAvanceTotal / prodDemandaTotal) * 100).toFixed(1) : '0.0';
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors">
@@ -674,6 +741,29 @@ export default function App() {
                 {sidebarExpanded && <span className="truncate">Seguimiento tiendas</span>}
               </button>
             </div>
+
+              {/* Subcarpeta 3: Plan de produccion */}
+              <button
+                type="button"
+                onClick={() => {
+                  setSidebarTab('produccion');
+                  setSidebarExpanded(false);
+                }}
+                title="PLAN DE PRODUCCION"
+                className={`w-full flex items-center ${
+                  sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
+                } py-2 rounded-lg text-xs font-bold transition ${
+                  sidebarTab === 'produccion'
+                    ? 'bg-oxxoRed text-white shadow-sm'
+                    : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
+                }`}
+              >
+                {sidebarExpanded && (
+                  <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
+                )}
+                <Factory className="w-4 h-4 shrink-0" />
+                {sidebarExpanded && <span className="truncate">Plan de produccion</span>}
+              </button>
           </div>
 
           {/* Botón Configuración abajo en la barra lateral */}
@@ -769,15 +859,18 @@ export default function App() {
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+                <div
+                  onClick={() => setSidebarTab('produccion')}
+                  className="cursor-pointer rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm hover:border-oxxoRed transition"
+                >
                   <span className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">
-                    Total tiendas enlistadas
+                    Plan de produccion ({prodPct}%)
                   </span>
                   <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">
-                    {totalStoresCount}
+                    {prodAvanceTotal.toLocaleString('es-MX')}
                   </div>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                    Reportes LNE guardados: {history.length}
+                    Demanda: {prodDemandaTotal.toLocaleString('es-MX')} · Tiendas: {totalStoresCount}
                   </p>
                 </div>
               </div>
@@ -894,6 +987,16 @@ export default function App() {
               onFileLoaded={handleStoresFileLoaded}
               error={storesError}
               fileName={storesData.sourceFile}
+            />
+          )}
+
+          {/* Vista: PLAN DE PRODUCCION */}
+          {sidebarTab === 'produccion' && (
+            <ProductionTab
+              productionData={productionData}
+              onFileLoaded={handleProductionFileLoaded}
+              error={productionError}
+              fileName={productionFileName}
             />
           )}
 
