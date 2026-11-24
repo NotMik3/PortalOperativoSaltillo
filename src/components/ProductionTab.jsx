@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -16,6 +16,7 @@ import {
 
 export default function ProductionTab({
   productionData = null,
+  activeShift = null,
   onFileLoaded,
   error = '',
   fileName = '',
@@ -23,7 +24,14 @@ export default function ProductionTab({
   const inputRef = useRef(null);
   const [dragging, setDragging] = useState(false);
   const [search, setSearch] = useState('');
-  const [shiftFilter, setShiftFilter] = useState('General');
+  const [shiftFilter, setShiftFilter] = useState(() =>
+    activeShift?.isGeneral ? 'General' : activeShift?.id || 'General'
+  );
+
+  useEffect(() => {
+    if (!activeShift) return;
+    setShiftFilter(activeShift.isGeneral ? 'General' : activeShift.id || 'General');
+  }, [activeShift]);
   const [showSummary, setShowSummary] = useState(true);
   const [trackingMinimized, setTrackingMinimized] = useState(false);
   const [showColumnFilters, setShowColumnFilters] = useState(true);
@@ -509,7 +517,7 @@ export default function ProductionTab({
                   </span>
                 </div>
 
-                <div className="p-4 grid grid-cols-1 gap-2.5">
+                <div className="p-4 grid grid-cols-1 gap-3">
                   {areaPies.map((pie) => {
                     const pctVal =
                       Number(pie.demanda) > 0
@@ -518,15 +526,21 @@ export default function ProductionTab({
                     return (
                       <div
                         key={pie.key}
-                        className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 p-3 flex flex-col space-y-1"
+                        className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 p-3 flex flex-col space-y-1.5"
                       >
                         <div className="flex items-baseline justify-between gap-2">
                           <span className="text-xs font-extrabold uppercase tracking-wide text-slate-700 dark:text-slate-200">
                             {pie.label}
                           </span>
-                          <span className="text-xl font-black text-emerald-600">
+                          <span className="text-lg font-black text-emerald-600">
                             {pctVal.toFixed(0)}%
                           </span>
+                        </div>
+                        <div className="relative h-2 w-full rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-oxxoYellow transition-all duration-500"
+                            style={{ width: `${pctVal}%` }}
+                          />
                         </div>
                         <div className="flex items-center justify-between text-[11px] font-bold text-emerald-600">
                           <span>Surtido: {pie.realizado.toLocaleString('es-MX')}</span>

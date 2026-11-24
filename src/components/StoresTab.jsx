@@ -1,6 +1,10 @@
 import React, { useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
+import React, { useMemo, useRef, useState } from 'react';
 import {
+  Beer,
+  Plus,
+  Trash2,
   Store,
   DoorOpen,
   Search,
@@ -32,6 +36,10 @@ const BAR_COLORS = [
 export default function StoresTab({
   closedStores = [],
   openingsStores = [],
+  beerStores = [],
+  onAddBeerStore,
+  onDeleteBeerStore,
+  onUpdateBeerStore,
   storesCommentsCatalog = DEFAULT_STORES_COMMENTS_CATALOG,
   onUpdateComment,
   onFileLoaded,
@@ -41,7 +49,11 @@ export default function StoresTab({
   const inputRef = useRef(null);
   const [dragging, setDragging] = useState(false);
 
-  const [subTab, setSubTab] = useState('cerradas'); // 'cerradas' | 'aperturas'
+  const [subTab, setSubTab] = useState('cerradas'); // 'cerradas' | 'aperturas' | 'cerveza'
+  const [beerRetek, setBeerRetek] = useState('');
+  const [beerDescripcion, setBeerDescripcion] = useState('');
+  const [beerEstatus, setBeerEstatus] = useState('');
+  const [beerComentario, setBeerComentario] = useState('');
   const [search, setSearch] = useState('');
   const [notificadorFilter, setNotificadorFilter] = useState('TODOS');
   const [showSummary, setShowSummary] = useState(true);
@@ -108,7 +120,12 @@ export default function StoresTab({
     return { closedCount, openCount };
   }, [notificadorFilter, closedStores, openingsStores]);
 
-  const activeRows = subTab === 'cerradas' ? closedStores : openingsStores;
+  const activeRows =
+    subTab === 'cerradas'
+      ? closedStores
+      : subTab === 'aperturas'
+      ? openingsStores
+      : beerStores;
 
   const allCommentOptions = useMemo(() => {
     const set = new Set(storesCommentsCatalog);
@@ -231,8 +248,10 @@ export default function StoresTab({
     XLSX.writeFile(wb, `Tiendas_Cerradas_Aperturas_${today}.xlsx`);
   };
 
-  const hasData = closedStores.length > 0 || openingsStores.length > 0;
-  const totalStoresCount = closedStores.length + openingsStores.length;
+  const hasData =
+    closedStores.length > 0 || openingsStores.length > 0 || beerStores.length > 0;
+  const totalStoresCount =
+    closedStores.length + openingsStores.length + beerStores.length;
 
   return (
     <div className="space-y-5">
@@ -395,6 +414,19 @@ export default function StoresTab({
                   <DoorOpen className="w-4 h-4" />
                   Aperturas ({openingsStores.length})
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => setSubTab('cerveza')}
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition ${
+                    subTab === 'cerveza'
+                      ? 'bg-oxxoYellow text-slate-900 shadow-sm'
+                      : 'bg-white/15 hover:bg-white/25 text-white'
+                  }`}
+                >
+                  <Beer className="w-4 h-4" />
+                  Tiendas con cerveza ({beerStores.length})
+                </button>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -506,6 +538,74 @@ export default function StoresTab({
             </div>
           )}
 
+          {subTab === 'cerveza' && (
+            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
+              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-100">
+                <Beer className="w-4 h-4 text-amber-500" />
+                Agregar tienda con cerveza
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                <input
+                  type="text"
+                  value={beerRetek}
+                  onChange={(e) => setBeerRetek(e.target.value)}
+                  placeholder="Retek"
+                  className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
+                />
+                <input
+                  type="text"
+                  value={beerDescripcion}
+                  onChange={(e) => setBeerDescripcion(e.target.value)}
+                  placeholder="Descripción"
+                  className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
+                />
+                <input
+                  type="text"
+                  value={beerEstatus}
+                  onChange={(e) => setBeerEstatus(e.target.value)}
+                  placeholder="Estatus"
+                  className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
+                />
+                <input
+                  type="text"
+                  list="comments-list-cerveza"
+                  value={beerComentario}
+                  onChange={(e) => setBeerComentario(e.target.value)}
+                  placeholder="Comentario"
+                  className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!beerRetek.trim() && !beerDescripcion.trim()) return;
+                    if (onAddBeerStore) {
+                      onAddBeerStore({
+                        id: `beer-${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                        retek: beerRetek.trim(),
+                        tienda: beerDescripcion.trim(),
+                        estatus: beerEstatus.trim(),
+                        comentario: beerComentario.trim(),
+                      });
+                    }
+                    setBeerRetek('');
+                    setBeerDescripcion('');
+                    setBeerEstatus('');
+                    setBeerComentario('');
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition shadow-sm"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Agregar
+                </button>
+              </div>
+              <datalist id="comments-list-cerveza">
+                {allCommentOptions.map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
+            </div>
+          )}
+
           {/* Tabla + Gráfica por comentario homologado */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
             <div
@@ -517,10 +617,16 @@ export default function StoresTab({
                 <table className="w-full text-left border-collapse text-xs">
                   <thead className="bg-oxxoDark text-white sticky top-0 z-10 select-none">
                     <tr>
-                      <th className="py-2.5 px-3 font-bold whitespace-nowrap">RETEK</th>
-                      <th className="py-2.5 px-3 font-bold">Tienda</th>
-                      <th className="py-2.5 px-3 font-bold whitespace-nowrap">Fecha de aviso</th>
-                      <th className="py-2.5 px-3 font-bold whitespace-nowrap">Notificó</th>
+                      <th className="py-2.5 px-3 font-bold whitespace-nowrap">Retek</th>
+                      <th className="py-2.5 px-3 font-bold">
+                        {subTab === 'cerveza' ? 'Descripción' : 'Tienda'}
+                      </th>
+                      {subTab !== 'cerveza' && (
+                        <>
+                          <th className="py-2.5 px-3 font-bold whitespace-nowrap">Fecha de aviso</th>
+                          <th className="py-2.5 px-3 font-bold whitespace-nowrap">Notificó</th>
+                        </>
+                      )}
                       {subTab === 'aperturas' && (
                         <>
                           <th className="py-2.5 px-3 font-bold whitespace-nowrap">
@@ -532,10 +638,17 @@ export default function StoresTab({
                           <th className="py-2.5 px-3 font-bold whitespace-nowrap">
                             Fecha apertura
                           </th>
-                          <th className="py-2.5 px-3 font-bold whitespace-nowrap">Estatus</th>
                         </>
                       )}
-                      <th className="py-2.5 px-3 font-bold min-w-[230px]">Comentario (editable)</th>
+                      {(subTab === 'aperturas' || subTab === 'cerveza') && (
+                        <th className="py-2.5 px-3 font-bold whitespace-nowrap">Estatus</th>
+                      )}
+                      <th className="py-2.5 px-3 font-bold min-w-[230px]">Comentario</th>
+                      {subTab === 'cerveza' && (
+                        <th className="py-2.5 px-3 font-bold text-center whitespace-nowrap">
+                          Acción
+                        </th>
+                      )}
                     </tr>
 
                     {showColumnFilters && (
@@ -545,7 +658,7 @@ export default function StoresTab({
                             type="text"
                             value={colFilters.retek}
                             onChange={(e) => handleColFilterChange('retek', e.target.value)}
-                            placeholder="RETEK..."
+                            placeholder="Retek..."
                             className="w-full bg-white text-slate-800 rounded px-2 py-1 text-[11px] font-normal focus:outline-none"
                           />
                         </th>
@@ -554,28 +667,32 @@ export default function StoresTab({
                             type="text"
                             value={colFilters.tienda}
                             onChange={(e) => handleColFilterChange('tienda', e.target.value)}
-                            placeholder="Filtrar tienda..."
+                            placeholder={subTab === 'cerveza' ? 'Descripción...' : 'Filtrar tienda...'}
                             className="w-full bg-white text-slate-800 rounded px-2 py-1 text-[11px] font-normal focus:outline-none"
                           />
                         </th>
-                        <th className="p-1.5">
-                          <input
-                            type="text"
-                            value={colFilters.fechaAviso}
-                            onChange={(e) => handleColFilterChange('fechaAviso', e.target.value)}
-                            placeholder="Fecha..."
-                            className="w-full bg-white text-slate-800 rounded px-2 py-1 text-[11px] font-normal focus:outline-none"
-                          />
-                        </th>
-                        <th className="p-1.5">
-                          <input
-                            type="text"
-                            value={colFilters.notifico}
-                            onChange={(e) => handleColFilterChange('notifico', e.target.value)}
-                            placeholder="Notificó..."
-                            className="w-full bg-white text-slate-800 rounded px-2 py-1 text-[11px] font-normal focus:outline-none"
-                          />
-                        </th>
+                        {subTab !== 'cerveza' && (
+                          <>
+                            <th className="p-1.5">
+                              <input
+                                type="text"
+                                value={colFilters.fechaAviso}
+                                onChange={(e) => handleColFilterChange('fechaAviso', e.target.value)}
+                                placeholder="Fecha..."
+                                className="w-full bg-white text-slate-800 rounded px-2 py-1 text-[11px] font-normal focus:outline-none"
+                              />
+                            </th>
+                            <th className="p-1.5">
+                              <input
+                                type="text"
+                                value={colFilters.notifico}
+                                onChange={(e) => handleColFilterChange('notifico', e.target.value)}
+                                placeholder="Notificó..."
+                                className="w-full bg-white text-slate-800 rounded px-2 py-1 text-[11px] font-normal focus:outline-none"
+                              />
+                            </th>
+                          </>
+                        )}
                         {subTab === 'aperturas' && (
                           <>
                             <th className="p-1.5"></th>
@@ -591,16 +708,18 @@ export default function StoresTab({
                                 className="w-full bg-white text-slate-800 rounded px-2 py-1 text-[11px] font-normal focus:outline-none"
                               />
                             </th>
-                            <th className="p-1.5">
-                              <input
-                                type="text"
-                                value={colFilters.estatus}
-                                onChange={(e) => handleColFilterChange('estatus', e.target.value)}
-                                placeholder="Estatus..."
-                                className="w-full bg-white text-slate-800 rounded px-2 py-1 text-[11px] font-normal focus:outline-none"
-                              />
-                            </th>
                           </>
+                        )}
+                        {(subTab === 'aperturas' || subTab === 'cerveza') && (
+                          <th className="p-1.5">
+                            <input
+                              type="text"
+                              value={colFilters.estatus}
+                              onChange={(e) => handleColFilterChange('estatus', e.target.value)}
+                              placeholder="Estatus..."
+                              className="w-full bg-white text-slate-800 rounded px-2 py-1 text-[11px] font-normal focus:outline-none"
+                            />
+                          </th>
                         )}
                         <th className="p-1.5">
                           <select
@@ -617,6 +736,7 @@ export default function StoresTab({
                             ))}
                           </select>
                         </th>
+                        {subTab === 'cerveza' && <th className="p-1.5"></th>}
                       </tr>
                     )}
                   </thead>
@@ -650,12 +770,16 @@ export default function StoresTab({
                                 </span>
                               )}
                             </td>
-                            <td className="py-2 px-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                              {row.fechaAviso || '—'}
-                            </td>
-                            <td className="py-2 px-3 font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
-                              {row.notifico || '—'}
-                            </td>
+                            {subTab !== 'cerveza' && (
+                              <>
+                                <td className="py-2 px-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                                  {row.fechaAviso || '—'}
+                                </td>
+                                <td className="py-2 px-3 font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                                  {row.notifico || '—'}
+                                </td>
+                              </>
+                            )}
                             {subTab === 'aperturas' && (
                               <>
                                 <td className="py-2 px-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">
@@ -681,7 +805,22 @@ export default function StoresTab({
                                 <td className="py-2 px-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">
                                   {row.fechaApertura || '—'}
                                 </td>
-                                <td className="py-2 px-3 whitespace-nowrap">
+                              </>
+                            )}
+                            {(subTab === 'aperturas' || subTab === 'cerveza') && (
+                              <td className="py-1.5 px-3 whitespace-nowrap">
+                                {subTab === 'cerveza' ? (
+                                  <input
+                                    type="text"
+                                    value={row.estatus || ''}
+                                    onChange={(e) =>
+                                      onUpdateBeerStore &&
+                                      onUpdateBeerStore(row.id, { estatus: e.target.value })
+                                    }
+                                    placeholder="Estatus..."
+                                    className="w-28 border border-slate-200 dark:border-slate-700 rounded px-2 py-1 text-xs bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-oxxoRed"
+                                  />
+                                ) : (
                                   <span
                                     className={`inline-block px-2 py-0.5 rounded text-[11px] font-bold ${
                                       String(row.estatus).toUpperCase() === 'ENTREGADA'
@@ -693,8 +832,8 @@ export default function StoresTab({
                                   >
                                     {row.estatus || '—'}
                                   </span>
-                                </td>
-                              </>
+                                )}
+                              </td>
                             )}
                             <td className="py-1.5 px-3">
                               <input
@@ -710,6 +849,18 @@ export default function StoresTab({
                                 }`}
                               />
                             </td>
+                            {subTab === 'cerveza' && (
+                              <td className="py-1.5 px-3 text-center">
+                                <button
+                                  type="button"
+                                  onClick={() => onDeleteBeerStore && onDeleteBeerStore(row.id)}
+                                  title="Quitar tienda"
+                                  className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 rounded transition"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </td>
+                            )}
                           </tr>
                         );
                       })

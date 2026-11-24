@@ -167,6 +167,17 @@ export default function App() {
     }
   });
 
+  const [beerStores, setBeerStores] = useState(() => {
+    try {
+      const saved = localStorage.getItem('portal_operaciones_beer_stores_v1');
+      if (!saved) return [];
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
   const [productionData, setProductionData] = useState(() => {
     try {
       const saved = localStorage.getItem(PRODUCTION_STORAGE_KEY);
@@ -342,6 +353,14 @@ export default function App() {
     }
   }, [storesData, storesUpdatedAt]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem('portal_operaciones_beer_stores_v1', JSON.stringify(beerStores));
+    } catch {
+      // Ignorar
+    }
+  }, [beerStores]);
+
   const formatLastUpdated = (isoStr) => {
     if (!isoStr) return 'Sin actualización registrada';
     const d = new Date(isoStr);
@@ -484,6 +503,12 @@ export default function App() {
   };
 
   const handleUpdateStoreComment = (subTab, rowId, newComment) => {
+    if (subTab === 'cerveza') {
+      setBeerStores((prev) =>
+        prev.map((row) => (row.id === rowId ? { ...row, comentario: newComment } : row))
+      );
+      return;
+    }
     setStoresData((prev) => {
       if (subTab === 'cerradas') {
         return {
@@ -1008,7 +1033,7 @@ export default function App() {
                   className="xl:col-span-2 cursor-pointer py-1.5 space-y-3"
                 >
                   <div className="text-center space-y-0.5">
-                    <div className="text-3xl md:text-4xl font-black tracking-tight text-oxxoRed">
+                    <div className="text-4xl md:text-5xl font-black tracking-tight text-oxxoRed">
                       {demandTotalNumber.toLocaleString('es-MX')}
                     </div>
                     <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
@@ -1016,7 +1041,7 @@ export default function App() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-1 gap-2.5 pt-0.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-1 gap-3 pt-0.5">
                     {dashboardAreaBreakdown.map((ar) => {
                       const areaStyle = getAreaAlertStyle(ar.key, Number(ar.restantePct) || 0);
                       const pctNum =
@@ -1026,16 +1051,25 @@ export default function App() {
                       return (
                         <div
                           key={ar.key}
-                          className="py-2 px-2.5 border-b border-slate-200/70 dark:border-slate-800/70 flex flex-col space-y-1"
+                          className="py-2 px-1 border-b border-slate-200/70 dark:border-slate-800/70 flex flex-col space-y-1.5"
                         >
                           <div className="flex items-baseline justify-between gap-2">
-                            <span className="text-xs font-extrabold uppercase tracking-wide text-slate-700 dark:text-slate-200">
+                            <span className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
                               {ar.label}
                             </span>
-                            <span className="text-xl font-black text-emerald-600">
+                            <span className="text-base font-black text-emerald-600">
                               {pctNum.toFixed(0)}%
                             </span>
                           </div>
+
+                          {/* Indicador lineal tipo Sparkline minimalista y llamativo */}
+                          <div className="relative h-2 w-full rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-oxxoYellow transition-all duration-500"
+                              style={{ width: `${pctNum}%` }}
+                            />
+                          </div>
+
                           <div className="flex items-center justify-between text-[10px] font-bold text-emerald-600 leading-tight">
                             <span>Surt: {ar.surtido.toLocaleString('es-MX')}</span>
                             <span>({ar.surtidoPct}%)</span>
@@ -1185,6 +1219,42 @@ export default function App() {
                     {formatLastUpdated(dashboardFaltanteInfo.updatedAt)}
                   </p>
                 </div>
+
+                {/* 5. Tiendas con cerveza */}
+                <div className="xl:col-span-2 py-1.5 space-y-2">
+                  <div
+                    onClick={() => setSidebarTab('tiendas')}
+                    className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
+                  >
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Tiendas con cerveza
+                    </span>
+                    <div className="text-3xl font-extrabold text-amber-500 mt-0.5">
+                      {beerStores.length}
+                    </div>
+                  </div>
+                  <div className="overflow-y-auto max-h-60 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
+                    {beerStores.length === 0 ? (
+                      <div className="py-3 text-slate-400">Sin tiendas con cerveza.</div>
+                    ) : (
+                      beerStores.map((b) => (
+                        <div key={b.id} className="py-2 flex items-center justify-between gap-2">
+                          <div className="truncate">
+                            <span className="font-mono font-bold text-slate-800 dark:text-slate-100 mr-1.5">
+                              {b.retek || '—'}
+                            </span>
+                            <span className="text-slate-600 dark:text-slate-300">
+                              {b.tienda || '—'}
+                            </span>
+                          </div>
+                          <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300 shrink-0">
+                            {b.estatus || b.comentario || ''}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
               </div>
             </section>
           )}
@@ -1300,6 +1370,16 @@ export default function App() {
             <StoresTab
               closedStores={storesData.closedStores}
               openingsStores={storesData.openingsStores}
+              beerStores={beerStores}
+              onAddBeerStore={(item) => setBeerStores((prev) => [item, ...prev])}
+              onDeleteBeerStore={(id) =>
+                setBeerStores((prev) => prev.filter((item) => item.id !== id))
+              }
+              onUpdateBeerStore={(id, patch) =>
+                setBeerStores((prev) =>
+                  prev.map((item) => (item.id === id ? { ...item, ...patch } : item))
+                )
+              }
               storesCommentsCatalog={config.storesCommentsCatalog}
               onUpdateComment={handleUpdateStoreComment}
               onFileLoaded={handleStoresFileLoaded}
@@ -1312,6 +1392,7 @@ export default function App() {
           {sidebarTab === 'produccion' && (
             <ProductionTab
               productionData={productionData}
+              activeShift={activeShift}
               onFileLoaded={handleProductionFileLoaded}
               error={productionError}
               fileName={productionFileName}
