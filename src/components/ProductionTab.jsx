@@ -17,6 +17,8 @@ import {
 export default function ProductionTab({
   productionData = null,
   activeShift = null,
+  manualGoalsByShift = null,
+  onUpdateManualGoals,
   onFileLoaded,
   error = '',
   fileName = '',
@@ -132,6 +134,33 @@ export default function ProductionTab({
     });
   }, [shiftFilter, shiftTotals, demand]);
 
+  const targetGoalShift =
+    shiftFilter === 'General' || shiftFilter === 'TODOS' ? '1er Turno' : shiftFilter;
+  const currentShiftGoals = (manualGoalsByShift && manualGoalsByShift[targetGoalShift]) || {
+    cajas: 0,
+    piezas: 0,
+    refri: 0,
+  };
+
+  const handleGoalChange = (areaKey, valStr) => {
+    if (!onUpdateManualGoals) return;
+    const num = Math.max(0, Number(valStr) || 0);
+    onUpdateManualGoals((prev) => {
+      const base = prev || {
+        '1er Turno': { cajas: 0, piezas: 0, refri: 0 },
+        '2do Turno': { cajas: 0, piezas: 0, refri: 0 },
+        '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
+      };
+      return {
+        ...base,
+        [targetGoalShift]: {
+          ...(base[targetGoalShift] || { cajas: 0, piezas: 0, refri: 0 }),
+          [areaKey]: num,
+        },
+      };
+    });
+  };
+
   const hasData = routes.length > 0;
 
   return (
@@ -199,6 +228,42 @@ export default function ProductionTab({
         </div>
       ) : (
         <>
+          {/* Metas manuales por área para el Dashboard */}
+          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
+                Metas manuales del Dashboard · {targetGoalShift}
+              </div>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                Se reflejan directamente en las metas de cada área en el Dashboard
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {[
+                { key: 'cajas', label: 'Meta Cajas' },
+                { key: 'piezas', label: 'Meta Piezas' },
+                { key: 'refri', label: 'Meta Refri' },
+              ].map((g) => (
+                <div
+                  key={`goal-${g.key}`}
+                  className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 p-3 space-y-1.5"
+                >
+                  <label className="block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-300">
+                    {g.label}
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={currentShiftGoals[g.key] ?? 0}
+                    onChange={(e) => handleGoalChange(g.key, e.target.value)}
+                    className="w-full px-3 py-1.5 text-sm font-mono font-bold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:border-oxxoRed"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
           {/* Tarjetas por Turno */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {['1er Turno', '2do Turno', '3er Turno'].map((turnKey, idx) => {

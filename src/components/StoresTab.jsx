@@ -376,7 +376,7 @@ export default function StoresTab({
                   }`}
                 >
                   <Beer className="w-4 h-4" />
-                  Tiendas SAL300 sin cerveza ({beerStores.length})
+                  Tiendas SAL300 ({beerStores.length})
                 </button>
 
                 <button
@@ -502,11 +502,11 @@ export default function StoresTab({
             </div>
           )}
 
-          {(subTab === 'cerveza' || subTab === 'top_fne') && (
+          {subTab === 'cerveza' && (
             <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
               <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-100">
                 <Beer className="w-4 h-4 text-amber-500" />
-                Agregar tienda con cerveza
+                Agregar tienda SAL300 sin cerveza
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
                 <input

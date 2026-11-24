@@ -176,10 +176,24 @@ export default function PlantillasTab({
   const summaryCounts = useMemo(() => {
     const total = areaStaff.length;
     const presentes = areaStaff.filter((m) => m.asistencia === 'ASISTIO').length;
+    const faltas = areaStaff.filter((m) => m.asistencia === 'FALTA').length;
+    const incapacidades = areaStaff.filter((m) => m.asistencia === 'INCAPACIDAD').length;
+    const vacaciones = areaStaff.filter((m) => m.asistencia === 'VACACIONES').length;
+    const descansos = areaStaff.filter((m) => m.asistencia === 'DESCANSO').length;
     const ausentes = areaStaff.filter((m) => m.asistencia !== 'ASISTIO').length;
     const flexCount = areaStaff.filter((m) => Boolean(m.flexibilidad)).length;
     const pctAsistencia = total > 0 ? ((presentes / total) * 100).toFixed(0) : '0';
-    return { total, presentes, ausentes, flexCount, pctAsistencia };
+    return {
+      total,
+      presentes,
+      faltas,
+      incapacidades,
+      vacaciones,
+      descansos,
+      ausentes,
+      flexCount,
+      pctAsistencia,
+    };
   }, [areaStaff]);
 
   const flexTeamOptions = useMemo(() => {
@@ -486,8 +500,9 @@ export default function PlantillasTab({
         )}
       </div>
 
-      {/* Pase de lista interactivo por equipo del área */}
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+      {/* Pase de lista interactivo + Resumen lateral derecho */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <div className="lg:col-span-8 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
         <div className="bg-oxxoRed text-white px-5 py-3 flex flex-wrap items-center justify-between gap-3">
           <span className="text-xs font-extrabold uppercase tracking-wider">
             Pase de lista · {activeArea} ({filteredStaff.length} integrantes)
@@ -606,6 +621,58 @@ export default function PlantillasTab({
             </tbody>
           </table>
         </div>
+      </div>
+
+      {/* Resumen a la derecha: asistencia, flexibilidades, ausentismos, vacaciones, etc. */}
+      <aside className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div className="bg-oxxoDark text-white px-4 py-3 flex items-center justify-between">
+          <span className="text-xs font-extrabold uppercase tracking-wider">
+            Resumen · {activeArea}
+          </span>
+          <span className="text-[11px] font-bold text-oxxoYellow">
+            {summaryCounts.pctAsistencia}% Asist.
+          </span>
+        </div>
+
+        <div className="p-4 space-y-3 text-xs">
+          <div className="flex items-center justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+            <span className="font-semibold text-slate-600 dark:text-slate-300">Asistencia (Asistió)</span>
+            <span className="font-black text-emerald-600">
+              {summaryCounts.presentes} / {summaryCounts.total} ({summaryCounts.pctAsistencia}%)
+            </span>
+          </div>
+
+          <div className="flex items-center justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+            <span className="font-semibold text-slate-600 dark:text-slate-300">Flexibilidades</span>
+            <span className="font-black text-amber-600">{summaryCounts.flexCount}</span>
+          </div>
+
+          <div className="flex items-center justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+            <span className="font-semibold text-slate-600 dark:text-slate-300">Ausentismos totales</span>
+            <span className="font-black text-red-600">{summaryCounts.ausentes}</span>
+          </div>
+
+          <div className="flex items-center justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+            <span className="text-slate-600 dark:text-slate-300">· Faltas</span>
+            <span className="font-bold text-red-600">{summaryCounts.faltas}</span>
+          </div>
+
+          <div className="flex items-center justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+            <span className="text-slate-600 dark:text-slate-300">· Vacaciones</span>
+            <span className="font-bold text-slate-800 dark:text-slate-100">{summaryCounts.vacaciones}</span>
+          </div>
+
+          <div className="flex items-center justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+            <span className="text-slate-600 dark:text-slate-300">· Incapacidades</span>
+            <span className="font-bold text-slate-800 dark:text-slate-100">{summaryCounts.incapacidades}</span>
+          </div>
+
+          <div className="flex items-center justify-between py-1.5">
+            <span className="text-slate-600 dark:text-slate-300">· Descansos</span>
+            <span className="font-bold text-slate-800 dark:text-slate-100">{summaryCounts.descansos}</span>
+          </div>
+        </div>
+      </aside>
       </div>
     </div>
   );

@@ -225,6 +225,30 @@ export default function App() {
   });
 
   const [plantillaArea, setPlantillaArea] = useState('Secos');
+  const [manualGoalsByShift, setManualGoalsByShift] = useState(() => {
+    try {
+      const saved = localStorage.getItem('portal_operaciones_manual_goals_v1');
+      if (!saved) {
+        return {
+          '1er Turno': { cajas: 0, piezas: 0, refri: 0 },
+          '2do Turno': { cajas: 0, piezas: 0, refri: 0 },
+          '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
+        };
+      }
+      const parsed = JSON.parse(saved);
+      return parsed && typeof parsed === 'object' ? parsed : {
+        '1er Turno': { cajas: 0, piezas: 0, refri: 0 },
+        '2do Turno': { cajas: 0, piezas: 0, refri: 0 },
+        '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
+      };
+    } catch {
+      return {
+        '1er Turno': { cajas: 0, piezas: 0, refri: 0 },
+        '2do Turno': { cajas: 0, piezas: 0, refri: 0 },
+        '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
+      };
+    }
+  });
   const [showMorePlantillaDash, setShowMorePlantillaDash] = useState(false);
   const [showMoreDemandaDash, setShowMoreDemandaDash] = useState(false);
 
@@ -434,6 +458,14 @@ export default function App() {
       // Ignorar
     }
   }, [staffList]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('portal_operaciones_manual_goals_v1', JSON.stringify(manualGoalsByShift));
+    } catch {
+      // Ignorar
+    }
+  }, [manualGoalsByShift]);
 
   const formatLastUpdated = (isoStr) => {
     if (!isoStr) return 'Sin actualización registrada';
@@ -727,7 +759,7 @@ export default function App() {
     ];
     const isAllTurns = Boolean(activeShift?.isGeneral);
     const shiftKey = activeShift?.id || '1er Turno';
-    const pByShift = productionData?.planByShift || {
+    const pByShift = manualGoalsByShift || {
       '1er Turno': { cajas: 0, piezas: 0, refri: 0 },
       '2do Turno': { cajas: 0, piezas: 0, refri: 0 },
       '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
@@ -744,10 +776,10 @@ export default function App() {
       const demanda = productionData?.demand?.[ar.key] || 0;
       const restante = demanda - surtido;
       const metaASurtir = isAllTurns
-        ? (pByShift['1er Turno']?.[ar.key] || 0) +
-          (pByShift['2do Turno']?.[ar.key] || 0) +
-          (pByShift['3er Turno']?.[ar.key] || 0)
-        : pByShift[shiftKey]?.[ar.key] || 0;
+        ? (Number(pByShift['1er Turno']?.[ar.key]) || 0) +
+          (Number(pByShift['2do Turno']?.[ar.key]) || 0) +
+          (Number(pByShift['3er Turno']?.[ar.key]) || 0)
+        : Number(pByShift[shiftKey]?.[ar.key]) || 0;
       const surtidoPct = demanda > 0 ? ((surtido / demanda) * 100).toFixed(1) : '0.0';
       const restantePct = demanda > 0 ? ((restante / demanda) * 100).toFixed(1) : '0.0';
       const areaLastThree = productionData?.lastThreePainted?.[ar.key] || [];
@@ -769,7 +801,7 @@ export default function App() {
         recentRoutes,
       };
     });
-  }, [productionData, activeShift]);
+  }, [productionData, activeShift, manualGoalsByShift]);
 
   // Faltante operativo en Dashboard: acumulado de los 3 turnos + turno elegido
   const dashboardFaltanteInfo = useMemo(() => {
@@ -1689,7 +1721,7 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Tiendas TOP FNE igual que las tiendas SAL sin cerveza */}
+                  {/* Tiendas TOP FNE */}
                   <div className="space-y-2">
                     <div
                       onClick={() => setSidebarTab('tiendas')}
@@ -1885,6 +1917,8 @@ export default function App() {
             <ProductionTab
               productionData={productionData}
               activeShift={activeShift}
+              manualGoalsByShift={manualGoalsByShift}
+              onUpdateManualGoals={setManualGoalsByShift}
               onFileLoaded={handleProductionFileLoaded}
               error={productionError}
               fileName={productionFileName}
