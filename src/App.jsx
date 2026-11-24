@@ -11,6 +11,7 @@ import {
   Clock,
   Upload,
   Store,
+  LayoutDashboard,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
@@ -33,11 +34,21 @@ import { detectShiftFromRecords, getShiftFromDate } from './utils/shiftUtils';
 const CONFIG_STORAGE_KEY = 'lne_cedis_saltillo_config_v2';
 const HISTORY_STORAGE_KEY = 'lne_cedis_saltillo_history_v2';
 const STORES_STORAGE_KEY = 'lne_cedis_saltillo_stores_v2';
+const CEDIS_STORAGE_KEY = 'portal_operaciones_cedis_v1';
 const MAX_HISTORY_ITEMS = 25;
 
 export default function App() {
   const excelInputRef = useRef(null);
   const collapseTimeoutRef = useRef(null);
+
+  const [cedisName, setCedisName] = useState(() => {
+    try {
+      const saved = localStorage.getItem(CEDIS_STORAGE_KEY);
+      return saved && saved.trim() ? saved.trim() : 'Saltillo';
+    } catch {
+      return 'Saltillo';
+    }
+  });
 
   const [config, setConfig] = useState(() => {
     try {
@@ -81,9 +92,9 @@ export default function App() {
     }
   });
 
-  // Pestaña lateral principal: 'lne' (Pestaña 1) | 'tiendas' (Pestaña 2)
-  const [sidebarTab, setSidebarTab] = useState('lne');
-  // Barra lateral colapsada por defecto (solo iconos) y se expande al pasar el cursor
+  // Pestañas laterales: 'faltante' ("Faltante operativo") | 'tiendas' ("Seguimiento tiendas") | 'dashboard' ("Dashboard")
+  const [sidebarTab, setSidebarTab] = useState('faltante');
+  // Barra lateral colapsada por defecto (solo iconos) y expandida al pasar el cursor
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
 
   const [activeHistoryId, setActiveHistoryId] = useState(null);
@@ -93,6 +104,14 @@ export default function App() {
   const [reports, setReports] = useState(null);
   const [lneSubTab, setLneSubTab] = useState('piezas'); // 'piezas' | 'refri' | 'cajas' | 'history'
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CEDIS_STORAGE_KEY, cedisName);
+    } catch {
+      // Ignorar si localStorage está restringido
+    }
+  }, [cedisName]);
 
   useEffect(() => {
     try {
@@ -125,6 +144,20 @@ export default function App() {
       }
     };
   }, []);
+
+  const currentTabTitle =
+    sidebarTab === 'faltante'
+      ? 'Faltante operativo'
+      : sidebarTab === 'tiendas'
+      ? 'Seguimiento tiendas'
+      : 'Dashboard';
+
+  const displayCedis = (cedisName || 'Saltillo').trim();
+
+  // Actualiza el título de la pestaña del navegador dinámicamente según la pestaña activa y el CEDIS
+  useEffect(() => {
+    document.title = `${currentTabTitle} | Portal operaciones | Cedis ${displayCedis}`;
+  }, [currentTabTitle, displayCedis]);
 
   const handleSidebarMouseEnter = () => {
     if (collapseTimeoutRef.current) {
@@ -206,7 +239,7 @@ export default function App() {
           setActiveHistoryId(newEntryId);
           setHistory((prev) => [newHistoryEntry, ...prev].slice(0, MAX_HISTORY_ITEMS));
 
-          setSidebarTab('lne');
+          setSidebarTab('faltante');
           setLneSubTab('piezas');
         } else {
           setSidebarTab('tiendas');
@@ -292,7 +325,7 @@ export default function App() {
     setReports(entry.reports);
     setActiveHistoryId(entry.id);
     setError('');
-    setSidebarTab('lne');
+    setSidebarTab('faltante');
     setLneSubTab('piezas');
   };
 
@@ -336,7 +369,13 @@ export default function App() {
     }
   };
 
-  const totalStoresCount = storesData.closedStores.length + storesData.openingsStores.length;
+  const piezasCount = reports?.piezas?.length ?? 0;
+  const refriCount = reports?.refri?.length ?? 0;
+  const cajasCount = reports?.cajas?.length ?? 0;
+  const totalFaltanteCount = piezasCount + refriCount + cajasCount;
+  const closedCount = storesData.closedStores.length;
+  const openingsCount = storesData.openingsStores.length;
+  const totalStoresCount = closedCount + openingsCount;
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -362,8 +401,19 @@ export default function App() {
               className="h-10 w-auto rounded shadow-sm bg-white p-0.5"
             />
             <div>
-              <h1 className="text-base md:text-lg font-extrabold tracking-tight leading-tight">
-                Lineas eliminadas | CEDIS SALTILLO
+              <div className="text-[11px] font-bold uppercase tracking-wider text-oxxoYellow">
+                {currentTabTitle}
+              </div>
+              <h1 className="text-base md:text-lg font-extrabold tracking-tight leading-tight flex flex-wrap items-center gap-1.5">
+                <span>Portal operaciones | Cedis</span>
+                <input
+                  type="text"
+                  value={cedisName}
+                  onChange={(e) => setCedisName(e.target.value)}
+                  aria-label="Nombre del CEDIS"
+                  placeholder="CEDIS"
+                  className="bg-white/15 hover:bg-white/25 focus:bg-white focus:text-slate-900 text-white font-extrabold px-2 py-0.5 rounded border border-white/30 focus:outline-none w-32 sm:w-40 text-sm md:text-base transition"
+                />
               </h1>
               <div className="flex flex-wrap items-center gap-2 mt-0.5">
                 <span className="inline-flex items-center gap-1 text-[11px] bg-black/25 text-white px-2 py-0.5 rounded font-semibold">
@@ -396,11 +446,11 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
-                setSidebarTab('lne');
+                setSidebarTab('faltante');
                 setLneSubTab('history');
               }}
               className={`inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-lg transition ${
-                sidebarTab === 'lne' && lneSubTab === 'history'
+                sidebarTab === 'faltante' && lneSubTab === 'history'
                   ? 'bg-oxxoYellow text-slate-900'
                   : 'bg-white/15 hover:bg-white/25 text-white'
               }`}
@@ -409,7 +459,7 @@ export default function App() {
               Histórico ({history.length})
             </button>
 
-            {reports && sidebarTab === 'lne' && (
+            {reports && sidebarTab === 'faltante' && (
               <>
                 <button
                   type="button"
@@ -440,7 +490,7 @@ export default function App() {
           onMouseEnter={handleSidebarMouseEnter}
           onMouseLeave={handleSidebarMouseLeave}
           className={`bg-oxxoDark text-white border-r border-slate-700 shrink-0 transition-all duration-200 flex flex-col justify-between py-4 z-20 ${
-            sidebarExpanded ? 'w-56 px-3' : 'w-14 items-center px-1.5'
+            sidebarExpanded ? 'w-60 px-3' : 'w-14 items-center px-1.5'
           }`}
         >
           <div className="space-y-2 w-full">
@@ -449,7 +499,7 @@ export default function App() {
                 sidebarExpanded ? 'justify-between px-1' : 'justify-center'
               } text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2`}
             >
-              {sidebarExpanded && <span>Pestañas</span>}
+              {sidebarExpanded && <span>Navegación</span>}
               <button
                 type="button"
                 onClick={() => setSidebarExpanded((prev) => !prev)}
@@ -464,35 +514,35 @@ export default function App() {
               </button>
             </div>
 
-            {/* Pestaña 1: Líneas Eliminadas */}
+            {/* Faltante operativo (sin numerar) */}
             <button
               type="button"
               onClick={() => {
-                setSidebarTab('lne');
+                setSidebarTab('faltante');
                 if (lneSubTab === 'history') setLneSubTab('piezas');
                 setSidebarExpanded(false);
               }}
-              title="Pestaña 1: Líneas Eliminadas"
+              title="Faltante operativo"
               className={`w-full flex items-center ${
                 sidebarExpanded ? 'gap-3 px-3' : 'justify-center px-0'
               } py-2.5 rounded-lg text-xs font-bold transition ${
-                sidebarTab === 'lne'
+                sidebarTab === 'faltante'
                   ? 'bg-oxxoRed text-white shadow-sm'
                   : 'text-slate-300 hover:bg-white/10 hover:text-white'
               }`}
             >
               <Layers className="w-4 h-4 shrink-0" />
-              {sidebarExpanded && <span className="truncate">1. Líneas Eliminadas</span>}
+              {sidebarExpanded && <span className="truncate">Faltante operativo</span>}
             </button>
 
-            {/* Pestaña 2: Aperturas y Tiendas Cerradas */}
+            {/* Seguimiento tiendas */}
             <button
               type="button"
               onClick={() => {
                 setSidebarTab('tiendas');
                 setSidebarExpanded(false);
               }}
-              title="Pestaña 2: Tiendas Cerradas y Aperturas"
+              title="Seguimiento tiendas"
               className={`w-full flex items-center ${
                 sidebarExpanded ? 'gap-3 px-3' : 'justify-center px-0'
               } py-2.5 rounded-lg text-xs font-bold transition ${
@@ -502,9 +552,27 @@ export default function App() {
               }`}
             >
               <Store className="w-4 h-4 shrink-0" />
-              {sidebarExpanded && (
-                <span className="truncate">2. Cerradas y Aperturas ({totalStoresCount})</span>
-              )}
+              {sidebarExpanded && <span className="truncate">Seguimiento tiendas</span>}
+            </button>
+
+            {/* Dashboard */}
+            <button
+              type="button"
+              onClick={() => {
+                setSidebarTab('dashboard');
+                setSidebarExpanded(false);
+              }}
+              title="Dashboard"
+              className={`w-full flex items-center ${
+                sidebarExpanded ? 'gap-3 px-3' : 'justify-center px-0'
+              } py-2.5 rounded-lg text-xs font-bold transition ${
+                sidebarTab === 'dashboard'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'text-slate-300 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              <LayoutDashboard className="w-4 h-4 shrink-0" />
+              {sidebarExpanded && <span className="truncate">Dashboard</span>}
             </button>
           </div>
 
@@ -530,7 +598,7 @@ export default function App() {
 
         {/* Contenido principal */}
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-6 space-y-8">
-          {sidebarTab === 'lne' && (
+          {sidebarTab === 'faltante' && (
             <div className="space-y-6">
               {reports && (
                 <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
@@ -596,7 +664,7 @@ export default function App() {
 
               {reports && lneSubTab === 'piezas' && (
                 <ReportTable
-                  title={`LINEAS ELIMINADAS (PIEZAS) • ${activeShift.shortLabel.toUpperCase()}`}
+                  title={`FALTANTE OPERATIVO (PIEZAS) • ${activeShift.shortLabel.toUpperCase()}`}
                   rows={reports.piezas}
                   includeUda={false}
                   commentsCatalog={config.commentsCatalog}
@@ -607,7 +675,7 @@ export default function App() {
 
               {reports && lneSubTab === 'refri' && (
                 <ReportTable
-                  title={`LINEAS ELIMINADAS (REFRI) • ${activeShift.shortLabel.toUpperCase()}`}
+                  title={`FALTANTE OPERATIVO (REFRI) • ${activeShift.shortLabel.toUpperCase()}`}
                   rows={reports.refri}
                   includeUda={true}
                   commentsCatalog={config.commentsCatalog}
@@ -618,7 +686,7 @@ export default function App() {
 
               {reports && lneSubTab === 'cajas' && (
                 <ReportTable
-                  title={`LINEAS ELIMINADAS (CAJAS) • ${activeShift.shortLabel.toUpperCase()}`}
+                  title={`FALTANTE OPERATIVO (CAJAS) • ${activeShift.shortLabel.toUpperCase()}`}
                   rows={reports.cajas}
                   includeUda={false}
                   commentsCatalog={config.commentsCatalog}
@@ -637,6 +705,75 @@ export default function App() {
               onReloadExcelClick={() => excelInputRef.current?.click()}
               fileName={storesData.sourceFile}
             />
+          )}
+
+          {sidebarTab === 'dashboard' && (
+            <section className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                <div>
+                  <h2 className="text-lg font-extrabold text-slate-800">
+                    Dashboard — Indicadores principales
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Portal operaciones | Cedis {displayCedis} · {activeShift.label}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => excelInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-oxxoRed hover:bg-red-700 text-white transition"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  Cargar Excel
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                  <span className="text-[11px] font-bold uppercase text-slate-500">
+                    Faltante operativo (Ítems)
+                  </span>
+                  <div className="text-2xl font-extrabold text-slate-900 mt-1">
+                    {totalFaltanteCount}
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Piezas: {piezasCount} · Refri: {refriCount} · Cajas: {cajasCount}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                  <span className="text-[11px] font-bold uppercase text-slate-500">
+                    Tiendas cerradas
+                  </span>
+                  <div className="text-2xl font-extrabold text-oxxoRed mt-1">
+                    {closedCount}
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-1">Seguimiento tiendas</p>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                  <span className="text-[11px] font-bold uppercase text-slate-500">
+                    Aperturas
+                  </span>
+                  <div className="text-2xl font-extrabold text-emerald-700 mt-1">
+                    {openingsCount}
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-1">Seguimiento tiendas</p>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                  <span className="text-[11px] font-bold uppercase text-slate-500">
+                    Reportes en histórico
+                  </span>
+                  <div className="text-2xl font-extrabold text-slate-900 mt-1">
+                    {history.length}
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Total registros tiendas: {totalStoresCount}
+                  </p>
+                </div>
+              </div>
+            </section>
           )}
 
           {/* Config siempre visible hasta abajo en la vista */}
