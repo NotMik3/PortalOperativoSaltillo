@@ -11,6 +11,8 @@ import {
   Clock,
   Upload,
   Store,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import FileUploader from './components/FileUploader';
 import ConfigPanel from './components/ConfigPanel';
@@ -35,6 +37,7 @@ const MAX_HISTORY_ITEMS = 25;
 
 export default function App() {
   const excelInputRef = useRef(null);
+  const collapseTimeoutRef = useRef(null);
 
   const [config, setConfig] = useState(() => {
     try {
@@ -78,12 +81,17 @@ export default function App() {
     }
   });
 
+  // Pestaña lateral principal: 'lne' (Pestaña 1) | 'tiendas' (Pestaña 2)
+  const [sidebarTab, setSidebarTab] = useState('lne');
+  // Barra lateral colapsada por defecto (solo iconos) y se expande al pasar el cursor
+  const [sidebarExpanded, setSidebarExpanded] = useState(false);
+
   const [activeHistoryId, setActiveHistoryId] = useState(null);
   const [baseRecords, setBaseRecords] = useState(null);
   const [fileName, setFileName] = useState('');
   const [activeShift, setActiveShift] = useState(() => getShiftFromDate(new Date()));
   const [reports, setReports] = useState(null);
-  const [activeTab, setActiveTab] = useState('piezas');
+  const [lneSubTab, setLneSubTab] = useState('piezas'); // 'piezas' | 'refri' | 'cajas' | 'history'
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -110,6 +118,31 @@ export default function App() {
     }
   }, [storesData]);
 
+  useEffect(() => {
+    return () => {
+      if (collapseTimeoutRef.current) {
+        clearTimeout(collapseTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  const handleSidebarMouseEnter = () => {
+    if (collapseTimeoutRef.current) {
+      clearTimeout(collapseTimeoutRef.current);
+      collapseTimeoutRef.current = null;
+    }
+    setSidebarExpanded(true);
+  };
+
+  const handleSidebarMouseLeave = () => {
+    if (collapseTimeoutRef.current) {
+      clearTimeout(collapseTimeoutRef.current);
+    }
+    collapseTimeoutRef.current = setTimeout(() => {
+      setSidebarExpanded(false);
+    }, 220);
+  };
+
   const syncReportsToHistory = (entryId, updatedReports) => {
     if (!entryId) return;
     setHistory((prev) =>
@@ -126,7 +159,6 @@ export default function App() {
         const data = new Uint8Array(evt.target.result);
         const workbook = XLSX.read(data, { type: 'array', cellDates: true });
 
-        // Intenta cargar hojas de Tiendas Cerradas y Aperturas si existen en el Excel
         const hasStoresSheets =
           Boolean(workbook.Sheets['TIENDAS CERRADAS']) || Boolean(workbook.Sheets['APERTURAS']);
 
@@ -138,7 +170,6 @@ export default function App() {
           });
         }
 
-        // Si el archivo contiene hoja de CancelacionPiezas o es archivo LNE
         const hasLneSheet =
           Boolean(workbook.Sheets['CancelacionPiezas']) || !hasStoresSheets;
 
@@ -175,14 +206,10 @@ export default function App() {
           setActiveHistoryId(newEntryId);
           setHistory((prev) => [newHistoryEntry, ...prev].slice(0, MAX_HISTORY_ITEMS));
 
-          const hasAnyAisle =
-            activeConfig.piezas.length > 0 ||
-            activeConfig.refri.length > 0 ||
-            activeConfig.cajas.length > 0;
-
-          setActiveTab(hasAnyAisle ? 'piezas' : 'config');
+          setSidebarTab('lne');
+          setLneSubTab('piezas');
         } else {
-          setActiveTab('tiendas');
+          setSidebarTab('tiendas');
         }
       } catch (err) {
         setError(err.message || 'No se pudo leer el archivo Excel.');
@@ -265,7 +292,8 @@ export default function App() {
     setReports(entry.reports);
     setActiveHistoryId(entry.id);
     setError('');
-    setActiveTab('piezas');
+    setSidebarTab('lne');
+    setLneSubTab('piezas');
   };
 
   const handleDeleteHistoryEntry = (id) => {
@@ -288,7 +316,7 @@ export default function App() {
     setActiveHistoryId(null);
     setActiveShift(getShiftFromDate(new Date()));
     setError('');
-    setActiveTab('piezas');
+    setLneSubTab('piezas');
   };
 
   const shiftOptions = [
@@ -367,22 +395,12 @@ export default function App() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setActiveTab('tiendas')}
+              onClick={() => {
+                setSidebarTab('lne');
+                setLneSubTab('history');
+              }}
               className={`inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-lg transition ${
-                activeTab === 'tiendas'
-                  ? 'bg-oxxoYellow text-slate-900'
-                  : 'bg-white/15 hover:bg-white/25 text-white'
-              }`}
-            >
-              <Store className="w-4 h-4" />
-              Tiendas Cerradas y Aperturas ({totalStoresCount})
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('history')}
-              className={`inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-lg transition ${
-                activeTab === 'history'
+                sidebarTab === 'lne' && lneSubTab === 'history'
                   ? 'bg-oxxoYellow text-slate-900'
                   : 'bg-white/15 hover:bg-white/25 text-white'
               }`}
@@ -391,20 +409,7 @@ export default function App() {
               Histórico ({history.length})
             </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveTab('config')}
-              className={`inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-lg transition ${
-                activeTab === 'config'
-                  ? 'bg-oxxoYellow text-slate-900'
-                  : 'bg-white/15 hover:bg-white/25 text-white'
-              }`}
-            >
-              <Settings className="w-4 h-4" />
-              Config ({config.piezas.length + config.refri.length + config.cajas.length})
-            </button>
-
-            {reports && (
+            {reports && sidebarTab === 'lne' && (
               <>
                 <button
                   type="button"
@@ -429,120 +434,221 @@ export default function App() {
         </div>
       </header>
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-6 space-y-6">
-        {reports && (
-          <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
+      <div className="flex-1 flex relative">
+        {/* Pestañas laterales que se ocultan automáticamente y solo muestran iconos */}
+        <aside
+          onMouseEnter={handleSidebarMouseEnter}
+          onMouseLeave={handleSidebarMouseLeave}
+          className={`bg-oxxoDark text-white border-r border-slate-700 shrink-0 transition-all duration-200 flex flex-col justify-between py-4 z-20 ${
+            sidebarExpanded ? 'w-56 px-3' : 'w-14 items-center px-1.5'
+          }`}
+        >
+          <div className="space-y-2 w-full">
+            <div
+              className={`flex items-center ${
+                sidebarExpanded ? 'justify-between px-1' : 'justify-center'
+              } text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2`}
+            >
+              {sidebarExpanded && <span>Pestañas</span>}
+              <button
+                type="button"
+                onClick={() => setSidebarExpanded((prev) => !prev)}
+                title={sidebarExpanded ? 'Contraer barra' : 'Expandir barra'}
+                className="p-1 rounded hover:bg-white/10 text-slate-300"
+              >
+                {sidebarExpanded ? (
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronRight className="w-3.5 h-3.5" />
+                )}
+              </button>
+            </div>
+
+            {/* Pestaña 1: Líneas Eliminadas */}
             <button
               type="button"
-              onClick={() => setActiveTab('piezas')}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition ${
-                activeTab === 'piezas'
+              onClick={() => {
+                setSidebarTab('lne');
+                if (lneSubTab === 'history') setLneSubTab('piezas');
+                setSidebarExpanded(false);
+              }}
+              title="Pestaña 1: Líneas Eliminadas"
+              className={`w-full flex items-center ${
+                sidebarExpanded ? 'gap-3 px-3' : 'justify-center px-0'
+              } py-2.5 rounded-lg text-xs font-bold transition ${
+                sidebarTab === 'lne'
                   ? 'bg-oxxoRed text-white shadow-sm'
-                  : 'bg-white text-slate-600 hover:bg-slate-200 border border-slate-200'
+                  : 'text-slate-300 hover:bg-white/10 hover:text-white'
               }`}
             >
-              <Layers className="w-4 h-4" />
-              LNE PIEZAS ({reports.piezas.length})
+              <Layers className="w-4 h-4 shrink-0" />
+              {sidebarExpanded && <span className="truncate">1. Líneas Eliminadas</span>}
             </button>
 
+            {/* Pestaña 2: Aperturas y Tiendas Cerradas */}
             <button
               type="button"
-              onClick={() => setActiveTab('refri')}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition ${
-                activeTab === 'refri'
-                  ? 'bg-oxxoRed text-white shadow-sm'
-                  : 'bg-white text-slate-600 hover:bg-slate-200 border border-slate-200'
+              onClick={() => {
+                setSidebarTab('tiendas');
+                setSidebarExpanded(false);
+              }}
+              title="Pestaña 2: Tiendas Cerradas y Aperturas"
+              className={`w-full flex items-center ${
+                sidebarExpanded ? 'gap-3 px-3' : 'justify-center px-0'
+              } py-2.5 rounded-lg text-xs font-bold transition ${
+                sidebarTab === 'tiendas'
+                  ? 'bg-oxxoYellow text-slate-900 shadow-sm'
+                  : 'text-slate-300 hover:bg-white/10 hover:text-white'
               }`}
             >
-              <Snowflake className="w-4 h-4" />
-              LNE REFRI ({reports.refri.length})
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('cajas')}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition ${
-                activeTab === 'cajas'
-                  ? 'bg-oxxoRed text-white shadow-sm'
-                  : 'bg-white text-slate-600 hover:bg-slate-200 border border-slate-200'
-              }`}
-            >
-              <Package className="w-4 h-4" />
-              LNE CAJAS ({reports.cajas.length})
+              <Store className="w-4 h-4 shrink-0" />
+              {sidebarExpanded && (
+                <span className="truncate">2. Cerradas y Aperturas ({totalStoresCount})</span>
+              )}
             </button>
           </div>
-        )}
 
-        {activeTab === 'tiendas' && (
-          <StoresTab
-            closedStores={storesData.closedStores}
-            openingsStores={storesData.openingsStores}
-            onUpdateComment={handleUpdateStoreComment}
-            onReloadExcelClick={() => excelInputRef.current?.click()}
-            fileName={storesData.sourceFile}
-          />
-        )}
+          {/* Acceso rápido abajo en la barra lateral hacia la sección Config al final */}
+          <div className="w-full pt-4 border-t border-slate-700/80">
+            <button
+              type="button"
+              onClick={() => {
+                setSidebarExpanded(false);
+                const el = document.getElementById('config-bottom-section');
+                el?.scrollIntoView({ behavior: 'smooth' });
+              }}
+              title="Ir a Configuración"
+              className={`w-full flex items-center ${
+                sidebarExpanded ? 'gap-3 px-3' : 'justify-center px-0'
+              } py-2 rounded-lg text-xs font-semibold text-slate-300 hover:bg-white/10 hover:text-white transition`}
+            >
+              <Settings className="w-4 h-4 shrink-0 text-oxxoYellow" />
+              {sidebarExpanded && <span className="truncate">Configuración</span>}
+            </button>
+          </div>
+        </aside>
 
-        {activeTab === 'history' && (
-          <HistoryPanel
-            history={history}
-            activeHistoryId={activeHistoryId}
-            onLoadEntry={handleLoadHistoryEntry}
-            onDeleteEntry={handleDeleteHistoryEntry}
-            onClearHistory={handleClearHistory}
-          />
-        )}
+        {/* Contenido principal */}
+        <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-6 space-y-8">
+          {sidebarTab === 'lne' && (
+            <div className="space-y-6">
+              {reports && (
+                <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
+                  <button
+                    type="button"
+                    onClick={() => setLneSubTab('piezas')}
+                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition ${
+                      lneSubTab === 'piezas'
+                        ? 'bg-oxxoRed text-white shadow-sm'
+                        : 'bg-white text-slate-600 hover:bg-slate-200 border border-slate-200'
+                    }`}
+                  >
+                    <Layers className="w-4 h-4" />
+                    LNE PIEZAS ({reports.piezas.length})
+                  </button>
 
-        {activeTab === 'config' && (
-          <ConfigPanel
-            config={config}
-            onSaveConfig={handleSaveConfig}
-            onResetDefaults={() => handleSaveConfig(DEFAULT_CONFIG)}
-          />
-        )}
+                  <button
+                    type="button"
+                    onClick={() => setLneSubTab('refri')}
+                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition ${
+                      lneSubTab === 'refri'
+                        ? 'bg-oxxoRed text-white shadow-sm'
+                        : 'bg-white text-slate-600 hover:bg-slate-200 border border-slate-200'
+                    }`}
+                  >
+                    <Snowflake className="w-4 h-4" />
+                    LNE REFRI ({reports.refri.length})
+                  </button>
 
-        {!reports && activeTab !== 'config' && activeTab !== 'history' && activeTab !== 'tiendas' && (
-          <FileUploader
-            onFileLoaded={handleFileLoaded}
-            error={error}
-            historyCount={history.length}
-            onOpenHistory={() => setActiveTab('history')}
-          />
-        )}
+                  <button
+                    type="button"
+                    onClick={() => setLneSubTab('cajas')}
+                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition ${
+                      lneSubTab === 'cajas'
+                        ? 'bg-oxxoRed text-white shadow-sm'
+                        : 'bg-white text-slate-600 hover:bg-slate-200 border border-slate-200'
+                    }`}
+                  >
+                    <Package className="w-4 h-4" />
+                    LNE CAJAS ({reports.cajas.length})
+                  </button>
+                </div>
+              )}
 
-        {reports && activeTab === 'piezas' && (
-          <ReportTable
-            title={`LINEAS ELIMINADAS (PIEZAS) • ${activeShift.shortLabel.toUpperCase()}`}
-            rows={reports.piezas}
-            includeUda={false}
-            commentsCatalog={config.commentsCatalog}
-            onUpdateComment={(id, val) => handleUpdateComment('piezas', id, val)}
-            onBulkUpdateComments={(ids, val) => handleBulkUpdateComments('piezas', ids, val)}
-          />
-        )}
+              {lneSubTab === 'history' && (
+                <HistoryPanel
+                  history={history}
+                  activeHistoryId={activeHistoryId}
+                  onLoadEntry={handleLoadHistoryEntry}
+                  onDeleteEntry={handleDeleteHistoryEntry}
+                  onClearHistory={handleClearHistory}
+                />
+              )}
 
-        {reports && activeTab === 'refri' && (
-          <ReportTable
-            title={`LINEAS ELIMINADAS (REFRI) • ${activeShift.shortLabel.toUpperCase()}`}
-            rows={reports.refri}
-            includeUda={true}
-            commentsCatalog={config.commentsCatalog}
-            onUpdateComment={(id, val) => handleUpdateComment('refri', id, val)}
-            onBulkUpdateComments={(ids, val) => handleBulkUpdateComments('refri', ids, val)}
-          />
-        )}
+              {!reports && lneSubTab !== 'history' && (
+                <FileUploader
+                  onFileLoaded={handleFileLoaded}
+                  error={error}
+                  historyCount={history.length}
+                  onOpenHistory={() => setLneSubTab('history')}
+                />
+              )}
 
-        {reports && activeTab === 'cajas' && (
-          <ReportTable
-            title={`LINEAS ELIMINADAS (CAJAS) • ${activeShift.shortLabel.toUpperCase()}`}
-            rows={reports.cajas}
-            includeUda={false}
-            commentsCatalog={config.commentsCatalog}
-            onUpdateComment={(id, val) => handleUpdateComment('cajas', id, val)}
-            onBulkUpdateComments={(ids, val) => handleBulkUpdateComments('cajas', ids, val)}
-          />
-        )}
-      </main>
+              {reports && lneSubTab === 'piezas' && (
+                <ReportTable
+                  title={`LINEAS ELIMINADAS (PIEZAS) • ${activeShift.shortLabel.toUpperCase()}`}
+                  rows={reports.piezas}
+                  includeUda={false}
+                  commentsCatalog={config.commentsCatalog}
+                  onUpdateComment={(id, val) => handleUpdateComment('piezas', id, val)}
+                  onBulkUpdateComments={(ids, val) => handleBulkUpdateComments('piezas', ids, val)}
+                />
+              )}
+
+              {reports && lneSubTab === 'refri' && (
+                <ReportTable
+                  title={`LINEAS ELIMINADAS (REFRI) • ${activeShift.shortLabel.toUpperCase()}`}
+                  rows={reports.refri}
+                  includeUda={true}
+                  commentsCatalog={config.commentsCatalog}
+                  onUpdateComment={(id, val) => handleUpdateComment('refri', id, val)}
+                  onBulkUpdateComments={(ids, val) => handleBulkUpdateComments('refri', ids, val)}
+                />
+              )}
+
+              {reports && lneSubTab === 'cajas' && (
+                <ReportTable
+                  title={`LINEAS ELIMINADAS (CAJAS) • ${activeShift.shortLabel.toUpperCase()}`}
+                  rows={reports.cajas}
+                  includeUda={false}
+                  commentsCatalog={config.commentsCatalog}
+                  onUpdateComment={(id, val) => handleUpdateComment('cajas', id, val)}
+                  onBulkUpdateComments={(ids, val) => handleBulkUpdateComments('cajas', ids, val)}
+                />
+              )}
+            </div>
+          )}
+
+          {sidebarTab === 'tiendas' && (
+            <StoresTab
+              closedStores={storesData.closedStores}
+              openingsStores={storesData.openingsStores}
+              onUpdateComment={handleUpdateStoreComment}
+              onReloadExcelClick={() => excelInputRef.current?.click()}
+              fileName={storesData.sourceFile}
+            />
+          )}
+
+          {/* Config siempre visible hasta abajo en la vista */}
+          <section id="config-bottom-section" className="pt-2">
+            <ConfigPanel
+              config={config}
+              onSaveConfig={handleSaveConfig}
+              onResetDefaults={() => handleSaveConfig(DEFAULT_CONFIG)}
+            />
+          </section>
+        </main>
+      </div>
     </div>
   );
 }
