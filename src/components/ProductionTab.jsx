@@ -13,7 +13,6 @@ import {
   XCircle,
   Navigation,
 } from 'lucide-react';
-import PastelPieChart from './PastelPieChart';
 
 export default function ProductionTab({
   productionData = null,
@@ -510,27 +509,36 @@ export default function ProductionTab({
                   </span>
                 </div>
 
-                <div className="p-4 grid grid-cols-3 gap-3 text-center">
-                  {areaPies.map((pie) => (
-                    <div
-                      key={pie.key}
-                      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 p-2.5 flex flex-col items-center space-y-1.5"
-                    >
-                      <PastelPieChart
-                        value={pie.realizado}
-                        total={pie.demanda}
-                        label={pie.label}
-                        size={74}
-                        strokeWidth={10}
-                      />
-                      <div className="text-[10px] font-bold text-emerald-600">
-                        Surtido: {pie.realizado.toLocaleString('es-MX')} ({pie.pctSurtido}%)
+                <div className="p-4 grid grid-cols-1 gap-2.5">
+                  {areaPies.map((pie) => {
+                    const pctVal =
+                      Number(pie.demanda) > 0
+                        ? Math.min(100, Math.max(0, (Number(pie.realizado) / Number(pie.demanda)) * 100))
+                        : 0;
+                    return (
+                      <div
+                        key={pie.key}
+                        className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 p-3 flex flex-col space-y-1"
+                      >
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="text-xs font-extrabold uppercase tracking-wide text-slate-700 dark:text-slate-200">
+                            {pie.label}
+                          </span>
+                          <span className="text-xl font-black text-emerald-600">
+                            {pctVal.toFixed(0)}%
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] font-bold text-emerald-600">
+                          <span>Surtido: {pie.realizado.toLocaleString('es-MX')}</span>
+                          <span>({pie.pctSurtido}%)</span>
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                          <span>Restante: {pie.restante.toLocaleString('es-MX')}</span>
+                          <span>({pie.pctRestante}%)</span>
+                        </div>
                       </div>
-                      <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-                        Restante: {pie.restante.toLocaleString('es-MX')} ({pie.pctRestante}%)
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}

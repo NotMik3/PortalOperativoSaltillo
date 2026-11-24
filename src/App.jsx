@@ -21,7 +21,6 @@ import ReportTable from './components/ReportTable';
 import HistoryPanel from './components/HistoryPanel';
 import StoresTab from './components/StoresTab';
 import ProductionTab from './components/ProductionTab';
-import PastelPieChart from './components/PastelPieChart';
 import {
   DEFAULT_CONFIG,
   DEFAULT_COMMENTS_CATALOG,
@@ -1002,11 +1001,11 @@ export default function App() {
             <section className="space-y-6">
 
 
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-6 gap-6 items-start">
-                {/* 1. Indicador de avance/demanda más compacto y minimalista; solo el texto parpadea */}
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-8 gap-6 items-start">
+                {/* 1. Indicador de avance/demanda con tarjetas compactas de avance */}
                 <div
                   onClick={() => setSidebarTab('produccion')}
-                  className="xl:col-span-3 cursor-pointer py-1.5 space-y-3.5"
+                  className="xl:col-span-2 cursor-pointer py-1.5 space-y-3"
                 >
                   <div className="text-center space-y-0.5">
                     <div className="text-3xl md:text-4xl font-black tracking-tight text-oxxoRed">
@@ -1017,37 +1016,42 @@ export default function App() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-3 pt-0.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-1 gap-2.5 pt-0.5">
                     {dashboardAreaBreakdown.map((ar) => {
                       const areaStyle = getAreaAlertStyle(ar.key, Number(ar.restantePct) || 0);
+                      const pctNum =
+                        Number(ar.demanda) > 0
+                          ? Math.min(100, Math.max(0, (Number(ar.surtido) / Number(ar.demanda)) * 100))
+                          : 0;
                       return (
                         <div
                           key={ar.key}
-                          className="py-1.5 px-1 flex flex-col items-center text-center space-y-1"
+                          className="py-2 px-2.5 border-b border-slate-200/70 dark:border-slate-800/70 flex flex-col space-y-1"
                         >
-                          <PastelPieChart
-                            value={ar.surtido}
-                            total={ar.demanda}
-                            label={ar.label}
-                            primaryColor="#16a34a"
-                            secondaryColor="#94a3b8"
-                            size={60}
-                            strokeWidth={8}
-                          />
-                          <div className="text-[10px] font-bold text-emerald-600 leading-tight">
-                            {ar.surtido.toLocaleString('es-MX')} ({ar.surtidoPct}%)
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="text-xs font-extrabold uppercase tracking-wide text-slate-700 dark:text-slate-200">
+                              {ar.label}
+                            </span>
+                            <span className="text-xl font-black text-emerald-600">
+                              {pctNum.toFixed(0)}%
+                            </span>
                           </div>
-                          <div className={`text-[10px] font-semibold leading-tight ${areaStyle.textClass}`}>
-                            Rest: {ar.restante.toLocaleString('es-MX')} ({ar.restantePct}%)
+                          <div className="flex items-center justify-between text-[10px] font-bold text-emerald-600 leading-tight">
+                            <span>Surt: {ar.surtido.toLocaleString('es-MX')}</span>
+                            <span>({ar.surtidoPct}%)</span>
                           </div>
-                          <div className="text-[10px] font-mono font-bold text-slate-700 dark:text-slate-200 leading-tight">
-                            Ruta: {ar.currentRoute}
+                          <div className={`flex items-center justify-between text-[10px] font-semibold leading-tight ${areaStyle.textClass}`}>
+                            <span>Rest: {ar.restante.toLocaleString('es-MX')}</span>
+                            <span>({ar.restantePct}%)</span>
                           </div>
-                          {ar.recentRoutes?.length > 0 && (
-                            <div className="text-[9px] text-slate-400 leading-tight truncate max-w-full">
-                              Últ. 3: {ar.recentRoutes.join(' · ')}
-                            </div>
-                          )}
+                          <div className="flex items-center justify-between text-[10px] font-mono font-bold text-slate-700 dark:text-slate-200 leading-tight">
+                            <span>Ruta: {ar.currentRoute}</span>
+                            {ar.recentRoutes?.length > 0 && (
+                              <span className="text-[9px] font-sans font-normal text-slate-400 truncate max-w-[110px]">
+                                {ar.recentRoutes.join(' · ')}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       );
                     })}
@@ -1058,8 +1062,8 @@ export default function App() {
                   </p>
                 </div>
 
-                {/* 2. Tiendas cerradas con punto rojo fijo y texto de tienda/retek */}
-                <div className="xl:col-span-1 py-1.5 space-y-2">
+                {/* 2. Tiendas cerradas con mayor amplitud para evitar compresión */}
+                <div className="xl:col-span-2 py-1.5 space-y-2">
                   <div
                     onClick={() => setSidebarTab('tiendas')}
                     className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
@@ -1099,7 +1103,7 @@ export default function App() {
                 </div>
 
                 {/* 3. Aperturas pendientes con botón amarillo y texto parpadeante */}
-                <div className="xl:col-span-1 py-1.5 space-y-2">
+                <div className="xl:col-span-2 py-1.5 space-y-2">
                   <div
                     onClick={() => setSidebarTab('tiendas')}
                     className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
@@ -1148,7 +1152,7 @@ export default function App() {
                 {/* 4. Faltante operativo minimalista sin etiqueta de turno redundante */}
                 <div
                   onClick={() => setSidebarTab('faltante')}
-                  className="xl:col-span-1 cursor-pointer py-1.5 flex flex-col justify-between space-y-2"
+                  className="xl:col-span-2 cursor-pointer py-1.5 flex flex-col justify-between space-y-2"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
