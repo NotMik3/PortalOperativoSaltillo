@@ -12,6 +12,8 @@ import {
   ChevronRight,
   CornerDownRight,
   Factory,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import FileUploader from './components/FileUploader';
 import ConfigPanel, { DEFAULT_CEDIS_LIST } from './components/ConfigPanel';
@@ -812,6 +814,25 @@ export default function App() {
                   </p>
                 </div>
 
+                <button
+                  type="button"
+                  onClick={() => setDarkMode((prev) => !prev)}
+                  title={darkMode ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+                  aria-label="Cambiar modo oscuro o claro"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-oxxoRed hover:text-oxxoRed transition"
+                >
+                  {darkMode ? (
+                    <>
+                      <Sun className="w-3.5 h-3.5 text-oxxoYellow" />
+                      <span>Claro</span>
+                    </>
+                  ) : (
+                    <>
+                      <Moon className="w-3.5 h-3.5 text-slate-600" />
+                      <span>Oscuro</span>
+                    </>
+                  )}
+                </button>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

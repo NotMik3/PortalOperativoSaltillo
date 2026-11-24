@@ -7,32 +7,22 @@ function normalizeHexColor(rgb) {
   return hex;
 }
 
-function detectShiftFromCell(cell) {
+/**
+ * Clasifica estrictamente solo los tres códigos RGB indicados:
+ * - Amarillo: RGB(255, 255, 0) -> FFFF00 -> 1er Turno
+ * - Verde:    RGB(0, 255, 0)   -> 00FF00 -> 2do Turno
+ * - Azul:     RGB(0, 176, 240) -> 00B0F0 -> 3er Turno
+ * Cualquier otro color no cuenta.
+ */
+function detectExactShiftFromCell(cell) {
   if (!cell || !cell.s) return null;
   const fg = cell.s.fgColor;
-  if (!fg) return null;
+  if (!fg || fg.type !== 'rgb' || !fg.rgb) return null;
 
   const hex = normalizeHexColor(fg.rgb);
-  // Amarillo -> 1er turno
-  if (hex === 'FFFF00' || hex === 'FFF200' || hex === 'FFE699' || hex === 'FFD966') {
-    return '1er Turno';
-  }
-  // Verde -> 2do turno
-  if (hex === '00FF00' || hex === '92D050' || hex === 'C6E0B4' || hex === 'A9D08E') {
-    return '2do Turno';
-  }
-  // Azul -> 3er turno
-  if (
-    hex === '00B0F0' ||
-    hex === '0070C0' ||
-    hex === '8EA9DB' ||
-    hex === 'B4C6E7' ||
-    fg.theme === 8 ||
-    fg.theme === 9
-  ) {
-    return '3er Turno';
-  }
-
+  if (hex === 'FFFF00') return '1er Turno';
+  if (hex === '00FF00') return '2do Turno';
+  if (hex === '00B0F0') return '3er Turno';
   return null;
 }
 
@@ -59,20 +49,18 @@ function classifyAreaHeader(text) {
 }
 
 function detectTableColumns(ws, range) {
-  // Busca una fila de encabezados (filas 0..12) donde aparezca 'Ruta' junto con al menos un área
   for (let r = range.s.r; r <= Math.min(range.e.r, 12); r++) {
     let foundRuta = null;
     let foundCajas = null;
     let foundPiezas = null;
     let foundRefri = null;
 
-    // Prioriza el bloque principal de la tabla (columnas A..L -> índices 0..11)
     const maxSearchCol = Math.min(range.e.c, 11);
     for (let c = range.s.c; c <= maxSearchCol; c++) {
       const cell = ws[XLSX.utils.encode_cell({ r, c })];
       if (!cell || cell.v === null || cell.v === undefined) continue;
       const kind = classifyAreaHeader(cell.v);
-      if (kind === 'ruta') foundRuta = c; // Toma el 'Ruta' más a la derecha dentro del bloque principal (ej. Col E)
+      if (kind === 'ruta') foundRuta = c;
       if (kind === 'cajas' && foundRuta !== null && c > foundRuta && foundCajas === null) {
         foundCajas = c;
       }
@@ -99,7 +87,6 @@ function detectTableColumns(ws, range) {
     }
   }
 
-  // Respaldo estándar: E (4), G (6), H (7), I (8)
   return {
     headerRow: 2,
     startRow: 3,
@@ -126,7 +113,6 @@ function extractDemandFromSheet(ws, ref) {
       label: String(labelCell?.v || 'Demanda'),
     };
 
-    // Revisa si arriba (1 o 2 filas arriba) hay encabezados de área (Cajas, Secos/Piezas, Refri)
     const mappedCols = {};
     for (let dr = 1; dr <= 3; dr++) {
       if (r - dr < range.s.r) break;
@@ -161,7 +147,6 @@ function extractDemandFromSheet(ws, ref) {
     return null;
   };
 
-  // 1. Revisar N6 primero (fila índice 5, col índice 13)
   if (range.e.r >= 5 && range.e.c >= 13) {
     const n6Cell = ws['N6'];
     if (n6Cell && String(n6Cell.v || '').trim().toLowerCase().includes('demanda')) {
@@ -170,7 +155,6 @@ function extractDemandFromSheet(ws, ref) {
     }
   }
 
-  // 2. Buscar dinámicamente cualquier celda que diga "Demanda" en la hoja
   let fallbackMatch = null;
   for (let r = range.s.r; r <= range.e.r; r++) {
     for (let c = range.s.c; c <= range.e.c; c++) {
@@ -206,7 +190,7 @@ export function parseProductionWorkbook(workbook) {
   }
 
   const range = XLSX.utils.decode_range(ref);
-  const cols = detectTableColumns(preferredSheet, ref ? range : range);
+  const cols = detectTableColumns(preferredSheet, range);
   const demand = extractDemandFromSheet(preferredSheet, ref);
 
   const routes = [];
@@ -216,10 +200,17 @@ export function parseProductionWorkbook(workbook) {
     '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
   };
 
-  const areaTotals = {
+  const realizedTotals = {
     cajas: 0,
     piezas: 0,
     refri: 0,
+  };
+
+  const paintedHistory = {
+    cajas: [],
+    piezas: [],
+    refri: [],
+    all: [],
   };
 
   for (let r = cols.startRow; r <= range.e.r; r++) {
@@ -231,42 +222,90 @@ export function parseProductionWorkbook(workbook) {
     const piezasCell = preferredSheet[XLSX.utils.encode_cell({ r, c: cols.piezasCol })];
     const refriCell = preferredSheet[XLSX.utils.encode_cell({ r, c: cols.refriCol })];
 
-    const cajasVal = parseNumericCell(cajasCell);
-    const piezasVal = parseNumericCell(piezasCell);
-    const refriVal = parseNumericCell(refriCell);
+    const cajasRaw = parseNumericCell(cajasCell);
+    const piezasRaw = parseNumericCell(piezasCell);
+    const refriRaw = parseNumericCell(refriCell);
 
-    if (!routeName && !cajasVal && !piezasVal && !refriVal) continue;
+    if (!routeName && !cajasRaw && !piezasRaw && !refriRaw) continue;
     if (routeName.toLowerCase() === 'ruta') continue;
-    // Ignorar fila de totales al final si no tiene nombre de ruta
-    if (!routeName && (cajasVal === demand.cajas || piezasVal === demand.piezas)) continue;
+    if (!routeName && (cajasRaw === demand.cajas || piezasRaw === demand.piezas)) continue;
 
-    const cajasShift = detectShiftFromCell(cajasCell);
-    const piezasShift = detectShiftFromCell(piezasCell);
-    const refriShift = detectShiftFromCell(refriCell);
+    // Solo cuenta si el color coincide exactamente con Amarillo (255,255,0), Verde (0,255,0) o Azul (0,176,240)
+    const cajasShift = detectExactShiftFromCell(cajasCell);
+    const piezasShift = detectExactShiftFromCell(piezasCell);
+    const refriShift = detectExactShiftFromCell(refriCell);
 
-    if (cajasShift && shiftTotals[cajasShift]) {
-      shiftTotals[cajasShift].cajas += cajasVal;
-      areaTotals.cajas += cajasVal;
+    const cajasPaintedVal = cajasShift ? cajasRaw : 0;
+    const piezasPaintedVal = piezasShift ? piezasRaw : 0;
+    const refriPaintedVal = refriShift ? refriRaw : 0;
+
+    if (cajasShift) {
+      shiftTotals[cajasShift].cajas += cajasPaintedVal;
+      realizedTotals.cajas += cajasPaintedVal;
+      paintedHistory.cajas.push({
+        row: r + 1,
+        ruta: routeName || 'SIN RUTA',
+        area: 'Cajas',
+        turno: cajasShift,
+        valor: cajasPaintedVal,
+      });
+      paintedHistory.all.push({
+        row: r + 1,
+        ruta: routeName || 'SIN RUTA',
+        area: 'Cajas',
+        turno: cajasShift,
+        valor: cajasPaintedVal,
+      });
     }
-    if (piezasShift && shiftTotals[piezasShift]) {
-      shiftTotals[piezasShift].piezas += piezasVal;
-      areaTotals.piezas += piezasVal;
+
+    if (piezasShift) {
+      shiftTotals[piezasShift].piezas += piezasPaintedVal;
+      realizedTotals.piezas += piezasPaintedVal;
+      paintedHistory.piezas.push({
+        row: r + 1,
+        ruta: routeName || 'SIN RUTA',
+        area: 'Piezas',
+        turno: piezasShift,
+        valor: piezasPaintedVal,
+      });
+      paintedHistory.all.push({
+        row: r + 1,
+        ruta: routeName || 'SIN RUTA',
+        area: 'Piezas',
+        turno: piezasShift,
+        valor: piezasPaintedVal,
+      });
     }
-    if (refriShift && shiftTotals[refriShift]) {
-      shiftTotals[refriShift].refri += refriVal;
-      areaTotals.refri += refriVal;
+
+    if (refriShift) {
+      shiftTotals[refriShift].refri += refriPaintedVal;
+      realizedTotals.refri += refriPaintedVal;
+      paintedHistory.refri.push({
+        row: r + 1,
+        ruta: routeName || 'SIN RUTA',
+        area: 'Refri',
+        turno: refriShift,
+        valor: refriPaintedVal,
+      });
+      paintedHistory.all.push({
+        row: r + 1,
+        ruta: routeName || 'SIN RUTA',
+        area: 'Refri',
+        turno: refriShift,
+        valor: refriPaintedVal,
+      });
     }
 
     routes.push({
       id: `route-${r}-${routeName || 'sin-ruta'}`,
       ruta: routeName || 'SIN RUTA',
-      cajas: cajasVal,
-      cajasShift: cajasShift || 'Sin color',
-      piezas: piezasVal,
-      piezasShift: piezasShift || 'Sin color',
-      refri: refriVal,
-      refriShift: refriShift || 'Sin color',
-      totalRuta: cajasVal + piezasVal + refriVal,
+      cajas: cajasPaintedVal,
+      cajasShift: cajasShift || 'Sin color válido',
+      piezas: piezasPaintedVal,
+      piezasShift: piezasShift || 'Sin color válido',
+      refri: refriPaintedVal,
+      refriShift: refriShift || 'Sin color válido',
+      totalRuta: cajasPaintedVal + piezasPaintedVal + refriPaintedVal,
     });
   }
 
@@ -276,10 +315,23 @@ export function parseProductionWorkbook(workbook) {
     );
   }
 
+  const remainingTotals = {
+    cajas: (demand.cajas || 0) - realizedTotals.cajas,
+    piezas: (demand.piezas || 0) - realizedTotals.piezas,
+    refri: (demand.refri || 0) - realizedTotals.refri,
+  };
+
   return {
     routes,
     shiftTotals,
-    areaTotals,
+    areaTotals: realizedTotals,
+    remainingTotals,
+    lastThreePainted: {
+      cajas: paintedHistory.cajas.slice(-3),
+      piezas: paintedHistory.piezas.slice(-3),
+      refri: paintedHistory.refri.slice(-3),
+      all: paintedHistory.all.slice(-3),
+    },
     demand,
     detectedColumns: {
       ruta: XLSX.utils.encode_col(cols.rutaCol),

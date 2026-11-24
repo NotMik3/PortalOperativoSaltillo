@@ -9,6 +9,7 @@ import {
   BarChart3,
   Filter,
   XCircle,
+  Navigation,
 } from 'lucide-react';
 
 export default function ProductionTab({
@@ -56,8 +57,21 @@ export default function ProductionTab({
     '2do Turno': { cajas: 0, piezas: 0, refri: 0 },
     '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
   };
+  const realizedTotals = productionData?.areaTotals || { cajas: 0, piezas: 0, refri: 0 };
+  const remainingTotals = productionData?.remainingTotals || { cajas: 0, piezas: 0, refri: 0 };
   const demand = productionData?.demand || { cajas: 0, piezas: 0, refri: 0, cellRef: 'N6' };
-  const detCols = productionData?.detectedColumns || { ruta: 'E', cajas: 'G', piezas: 'H', refri: 'I' };
+  const detCols = productionData?.detectedColumns || {
+    ruta: 'E',
+    cajas: 'G',
+    piezas: 'H',
+    refri: 'I',
+  };
+  const lastThree = productionData?.lastThreePainted || {
+    cajas: [],
+    piezas: [],
+    refri: [],
+    all: [],
+  };
 
   const filteredRoutes = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -91,38 +105,45 @@ export default function ProductionTab({
     return [
       {
         area: `Cajas (Col ${detCols.cajas})`,
-        avance: t1.cajas + t2.cajas + t3.cajas,
+        realizado: realizedTotals.cajas || 0,
         demanda: demand.cajas || 0,
+        restante: remainingTotals.cajas || 0,
         t1: t1.cajas,
         t2: t2.cajas,
         t3: t3.cajas,
       },
       {
         area: `Piezas (Col ${detCols.piezas})`,
-        avance: t1.piezas + t2.piezas + t3.piezas,
+        realizado: realizedTotals.piezas || 0,
         demanda: demand.piezas || 0,
+        restante: remainingTotals.piezas || 0,
         t1: t1.piezas,
         t2: t2.piezas,
         t3: t3.piezas,
       },
       {
         area: `Refri (Col ${detCols.refri})`,
-        avance: t1.refri + t2.refri + t3.refri,
+        realizado: realizedTotals.refri || 0,
         demanda: demand.refri || 0,
+        restante: remainingTotals.refri || 0,
         t1: t1.refri,
         t2: t2.refri,
         t3: t3.refri,
       },
     ];
-  }, [shiftTotals, demand, detCols]);
+  }, [shiftTotals, realizedTotals, remainingTotals, demand, detCols]);
 
   const maxAreaVal = useMemo(() => {
-    const vals = areaChartRows.flatMap((x) => [x.avance, x.demanda]);
-    const m = Math.max(...vals, 1);
-    return m;
+    const vals = areaChartRows.flatMap((x) => [x.realizado, x.demanda]);
+    return Math.max(...vals, 1);
   }, [areaChartRows]);
 
   const hasData = routes.length > 0;
+  const totalDemandAll = (demand.cajas || 0) + (demand.piezas || 0) + (demand.refri || 0);
+  const totalRealizedAll =
+    (realizedTotals.cajas || 0) + (realizedTotals.piezas || 0) + (realizedTotals.refri || 0);
+  const totalRemainingAll =
+    (remainingTotals.cajas || 0) + (remainingTotals.piezas || 0) + (remainingTotals.refri || 0);
 
   return (
     <div className="space-y-5">
@@ -164,15 +185,9 @@ export default function ProductionTab({
               Sube tu archivo de Plan de producción
             </h2>
             <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-lg mx-auto">
-              Arrastra aquí tu archivo <span className="font-semibold">.xlsx</span> con rutas en{' '}
-              <code className="bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded text-xs">E</code>,
-              áreas pintadas por turno en{' '}
-              <code className="bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded text-xs">G</code>{' '}
-              (Cajas),{' '}
-              <code className="bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded text-xs">H</code>{' '}
-              (Piezas) y{' '}
-              <code className="bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded text-xs">I</code>{' '}
-              (Refri) y cuadro de <strong>Demanda</strong>.
+              Arrastra aquí tu archivo <span className="font-semibold">.xlsx</span> con rutas y áreas
+              pintadas por turno (Amarillo 255,255,0 · Verde 0,255,0 · Azul 0,176,240) y cuadro de{' '}
+              <strong>Demanda</strong>.
             </p>
             <button
               type="button"
@@ -195,7 +210,7 @@ export default function ProductionTab({
         </div>
       ) : (
         <>
-          {/* Tarjetas de Totales por Turno (Amarillo=1er, Verde=2do, Azul=3er) + Demanda */}
+          {/* Tarjetas de Totales por Turno + Restante por Surtir */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {['1er Turno', '2do Turno', '3er Turno'].map((turnKey, idx) => {
               const t = shiftTotals[turnKey] || { cajas: 0, piezas: 0, refri: 0 };
@@ -221,7 +236,7 @@ export default function ProductionTab({
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-2">
                       <span className={`w-2.5 h-2.5 rounded-full ${dotClass}`} />
-                      {turnKey}
+                      {turnKey} (Realizado)
                     </span>
                     <Factory className="w-4 h-4 text-slate-400" />
                   </div>
@@ -236,26 +251,79 @@ export default function ProductionTab({
               );
             })}
 
-            {/* Tarjeta de Demanda por Área */}
+            {/* Tarjeta de Restante por Surtir (Demanda - Realizado) */}
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                  Demanda ({demand.cellRef || 'N6'})
+                  Restante por Surtir
                 </span>
                 <FileSpreadsheet className="w-4 h-4 text-oxxoYellow" />
               </div>
               <div className="text-2xl font-extrabold text-oxxoRed mt-1">
-                {(
-                  (demand.cajas || 0) +
-                  (demand.piezas || 0) +
-                  (demand.refri || 0)
-                ).toLocaleString('es-MX')}
+                {totalRemainingAll.toLocaleString('es-MX')}
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                Cajas: {(demand.cajas || 0).toLocaleString('es-MX')} · Piezas:{' '}
-                {(demand.piezas || 0).toLocaleString('es-MX')} · Refri:{' '}
-                {(demand.refri || 0).toLocaleString('es-MX')}
+                Cajas: {(remainingTotals.cajas || 0).toLocaleString('es-MX')} · Piezas:{' '}
+                {(remainingTotals.piezas || 0).toLocaleString('es-MX')} · Refri:{' '}
+                {(remainingTotals.refri || 0).toLocaleString('es-MX')}
               </p>
+              <p className="text-[10px] text-slate-400 mt-0.5">
+                Realizado: {totalRealizedAll.toLocaleString('es-MX')} / Demanda:{' '}
+                {totalDemandAll.toLocaleString('es-MX')} ({demand.cellRef || 'N6'})
+              </p>
+            </div>
+          </div>
+
+          {/* Ruta en surtimiento al momento: últimos 3 cuadros pintados por área */}
+          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
+                <Navigation className="w-4 h-4 text-oxxoRed" />
+                Ruta en surtimiento al momento (Últimos 3 cuadros pintados)
+              </div>
+              {lastThree.all.length > 0 && (
+                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                  Ruta actual: {lastThree.all[lastThree.all.length - 1].ruta} (
+                  {lastThree.all[lastThree.all.length - 1].area} ·{' '}
+                  {lastThree.all[lastThree.all.length - 1].turno})
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {[
+                { key: 'cajas', label: `Cajas (Col ${detCols.cajas})`, items: lastThree.cajas },
+                { key: 'piezas', label: `Piezas (Col ${detCols.piezas})`, items: lastThree.piezas },
+                { key: 'refri', label: `Refri (Col ${detCols.refri})`, items: lastThree.refri },
+              ].map((grp) => (
+                <div
+                  key={grp.key}
+                  className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 p-3 space-y-1.5"
+                >
+                  <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase">
+                    {grp.label}
+                  </div>
+                  {grp.items.length === 0 ? (
+                    <div className="text-[11px] text-slate-400 italic">Sin cuadros pintados</div>
+                  ) : (
+                    <div className="space-y-1">
+                      {grp.items.map((pt, i) => (
+                        <div
+                          key={`${grp.key}-${pt.row}-${i}`}
+                          className="flex items-center justify-between text-xs bg-white dark:bg-slate-900 px-2.5 py-1 rounded border border-slate-100 dark:border-slate-800"
+                        >
+                          <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
+                            {pt.ruta}
+                          </span>
+                          <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                            {pt.valor.toLocaleString('es-MX')} · {pt.turno}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
             </div>
           </div>
 
@@ -319,9 +387,7 @@ export default function ProductionTab({
                   Rutas mostradas: <strong className="text-oxxoYellow">{filteredRoutes.length}</strong>{' '}
                   de {routes.length}
                 </span>
-                {fileName && (
-                  <span className="text-slate-300">Archivo: {fileName}</span>
-                )}
+                {fileName && <span className="text-slate-300">Archivo: {fileName}</span>}
                 {hasActiveFilters && (
                   <button
                     type="button"
@@ -353,7 +419,7 @@ export default function ProductionTab({
             </div>
           )}
 
-          {/* Tabla de Rutas + Resumen/Gráfica por Área vs Demanda */}
+          {/* Tabla de Rutas + Resumen/Gráfica por Área vs Demanda y Restante */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
             <div
               className={`${
@@ -368,7 +434,7 @@ export default function ProductionTab({
                       <th className="py-2.5 px-3 font-bold text-right">Cajas (Col {detCols.cajas})</th>
                       <th className="py-2.5 px-3 font-bold text-right">Piezas (Col {detCols.piezas})</th>
                       <th className="py-2.5 px-3 font-bold text-right">Refri (Col {detCols.refri})</th>
-                      <th className="py-2.5 px-3 font-bold text-right">Total Ruta</th>
+                      <th className="py-2.5 px-3 font-bold text-right">Total Pintado</th>
                     </tr>
 
                     {showColumnFilters && (
@@ -432,7 +498,7 @@ export default function ProductionTab({
                           </td>
                           <td className="py-2 px-3 text-right font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap">
                             {row.cajas.toLocaleString('es-MX')}
-                            {row.cajasShift !== 'Sin color' && (
+                            {row.cajasShift !== 'Sin color válido' && (
                               <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                                 {row.cajasShift}
                               </span>
@@ -440,7 +506,7 @@ export default function ProductionTab({
                           </td>
                           <td className="py-2 px-3 text-right font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap">
                             {row.piezas.toLocaleString('es-MX')}
-                            {row.piezasShift !== 'Sin color' && (
+                            {row.piezasShift !== 'Sin color válido' && (
                               <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                                 {row.piezasShift}
                               </span>
@@ -448,7 +514,7 @@ export default function ProductionTab({
                           </td>
                           <td className="py-2 px-3 text-right font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap">
                             {row.refri.toLocaleString('es-MX')}
-                            {row.refriShift !== 'Sin color' && (
+                            {row.refriShift !== 'Sin color válido' && (
                               <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                                 {row.refriShift}
                               </span>
@@ -470,27 +536,27 @@ export default function ProductionTab({
                 <div className="bg-oxxoDark text-white px-4 py-2.5 flex items-center justify-between text-xs font-bold">
                   <span className="flex items-center gap-2">
                     <BarChart3 className="w-4 h-4 text-oxxoYellow" />
-                    Avance por Área vs Demanda
+                    Realizado vs Demanda y Restante
                   </span>
                 </div>
 
                 <div className="p-4 space-y-4">
                   {areaChartRows.map((item) => {
-                    const pctAvance = Math.round((item.avance / maxAreaVal) * 100);
+                    const pctRealizado = Math.round((item.realizado / maxAreaVal) * 100);
                     const pctDemanda = Math.round((item.demanda / maxAreaVal) * 100);
                     return (
                       <div key={item.area} className="space-y-1.5">
                         <div className="flex items-center justify-between text-xs font-bold">
                           <span className="text-slate-800 dark:text-slate-100">{item.area}</span>
                           <span className="text-slate-600 dark:text-slate-300">
-                            {item.avance.toLocaleString('es-MX')} /{' '}
+                            {item.realizado.toLocaleString('es-MX')} /{' '}
                             {item.demanda.toLocaleString('es-MX')}
                           </span>
                         </div>
                         <div className="w-full h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                           <div
                             className="h-full bg-oxxoRed rounded-full transition-all duration-300"
-                            style={{ width: `${Math.max(pctAvance, 4)}%` }}
+                            style={{ width: `${Math.max(pctRealizado, 4)}%` }}
                           />
                         </div>
                         <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
@@ -498,6 +564,10 @@ export default function ProductionTab({
                             className="h-full bg-oxxoYellow rounded-full transition-all duration-300"
                             style={{ width: `${Math.max(pctDemanda, 4)}%` }}
                           />
+                        </div>
+                        <div className="text-[11px] font-semibold text-oxxoRed flex justify-between">
+                          <span>Restante por surtir:</span>
+                          <span>{item.restante.toLocaleString('es-MX')}</span>
                         </div>
                         <div className="text-[11px] text-slate-500 dark:text-slate-400 flex justify-between">
                           <span>1er: {item.t1.toLocaleString('es-MX')}</span>
