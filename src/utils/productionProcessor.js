@@ -194,6 +194,78 @@ function extractDemandFromSheet(ws, ref) {
   return fallbackMatch || defaultDemand;
 }
 
+function extractPlanByShiftFromSheet(ws, ref) {
+  const emptyPlan = {
+    '1er Turno': { cajas: 0, piezas: 0, refri: 0 },
+    '2do Turno': { cajas: 0, piezas: 0, refri: 0 },
+    '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
+  };
+  if (!ws || !ref) return emptyPlan;
+  const range = XLSX.utils.decode_range(ref);
+
+  for (let r = range.s.r; r <= range.e.r; r++) {
+    for (let c = range.s.c; c <= range.e.c; c++) {
+      const cell = ws[XLSX.utils.encode_cell({ r, c })];
+      if (!cell || cell.v === null || cell.v === undefined) continue;
+      const txt = String(cell.v).trim().toLowerCase();
+      if (txt === 'plan' || txt.startsWith('plan')) {
+        const areaCols = {};
+        for (let dr = -1; dr <= 1; dr++) {
+          const hr = r + dr;
+          if (hr < range.s.r || hr > range.e.r) continue;
+          for (let dc = 1; dc <= 5; dc++) {
+            const hCell = ws[XLSX.utils.encode_cell({ r: hr, c: c + dc })];
+            const kind = classifyAreaHeader(hCell?.v);
+            if (kind && ['cajas', 'piezas', 'refri'].includes(kind) && !areaCols[kind]) {
+              areaCols[kind] = c + dc;
+            }
+          }
+          if (Object.keys(areaCols).length >= 2) break;
+        }
+
+        const cCajas = areaCols.cajas ?? c + 1;
+        const cPiezas = areaCols.piezas ?? c + 2;
+        const cRefri = areaCols.refri ?? c + 3;
+
+        const result = {
+          '1er Turno': { cajas: 0, piezas: 0, refri: 0 },
+          '2do Turno': { cajas: 0, piezas: 0, refri: 0 },
+          '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
+        };
+        let foundAnyShiftRow = false;
+
+        for (let sr = r; sr <= Math.min(range.e.r, r + 8); sr++) {
+          const lblCell = ws[XLSX.utils.encode_cell({ r: sr, c })];
+          const lbl = String(lblCell?.v || '').trim().toLowerCase();
+          let targetShift = null;
+          if (lbl.includes('1er') || lbl.includes('1') || lbl.includes('turno 1') || lbl.includes('amarillo')) {
+            targetShift = '1er Turno';
+          } else if (lbl.includes('2do') || lbl.includes('2') || lbl.includes('turno 2') || lbl.includes('verde')) {
+            targetShift = '2do Turno';
+          } else if (lbl.includes('3er') || lbl.includes('3') || lbl.includes('turno 3') || lbl.includes('azul')) {
+            targetShift = '3er Turno';
+          }
+
+          if (targetShift) {
+            foundAnyShiftRow = true;
+            result[targetShift] = {
+              cajas: parseNumericCell(ws[XLSX.utils.encode_cell({ r: sr, c: cCajas })]),
+              piezas: parseNumericCell(ws[XLSX.utils.encode_cell({ r: sr, c: cPiezas })]),
+              refri: parseNumericCell(ws[XLSX.utils.encode_cell({ r: sr, c: cRefri })]),
+            };
+          }
+        }
+
+        if (foundAnyShiftRow) {
+          return result;
+        }
+      }
+    }
+  }
+
+  return emptyPlan;
+}
+
 export function parseProductionWorkbook(workbook) {
   const preferredSheet =
     workbook.Sheets['Demanda del día'] ||
@@ -212,6 +284,7 @@ export function parseProductionWorkbook(workbook) {
   const range = XLSX.utils.decode_range(ref);
   const cols = detectTableColumns(preferredSheet, range);
   const demand = extractDemandFromSheet(preferredSheet, ref);
+  const planByShift = extractPlanByShiftFromSheet(preferredSheet, ref);
 
   const routes = [];
   const shiftTotals = {
@@ -367,6 +440,7 @@ export function parseProductionWorkbook(workbook) {
       all: paintedHistory.all.slice(-3),
     },
     demand,
+    planByShift,
     detectedColumns: {
       ruta: XLSX.utils.encode_col(cols.rutaCol),
       cajas: XLSX.utils.encode_col(cols.cajasCol),

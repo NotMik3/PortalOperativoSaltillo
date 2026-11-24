@@ -179,6 +179,17 @@ export default function App() {
     }
   });
 
+  const [topFneStores, setTopFneStores] = useState(() => {
+    try {
+      const saved = localStorage.getItem('portal_operaciones_top_fne_stores_v4');
+      if (!saved) return [];
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
   const [teamsByArea, setTeamsByArea] = useState(() => {
     try {
       const saved = localStorage.getItem('portal_operaciones_teams_by_area_v4');
@@ -392,6 +403,14 @@ export default function App() {
 
   useEffect(() => {
     try {
+      localStorage.setItem('portal_operaciones_top_fne_stores_v4', JSON.stringify(topFneStores));
+    } catch {
+      // Ignorar
+    }
+  }, [topFneStores]);
+
+  useEffect(() => {
+    try {
       localStorage.setItem('portal_operaciones_teams_by_area_v4', JSON.stringify(teamsByArea));
     } catch {
       // Ignorar
@@ -556,6 +575,12 @@ export default function App() {
       );
       return;
     }
+    if (subTab === 'top_fne') {
+      setTopFneStores((prev) =>
+        prev.map((row) => (row.id === rowId ? { ...row, comentario: newComment } : row))
+      );
+      return;
+    }
     setStoresData((prev) => {
       if (subTab === 'cerradas') {
         return {
@@ -692,6 +717,11 @@ export default function App() {
     ];
     const isAllTurns = Boolean(activeShift?.isGeneral);
     const shiftKey = activeShift?.id || '1er Turno';
+    const pByShift = productionData?.planByShift || {
+      '1er Turno': { cajas: 0, piezas: 0, refri: 0 },
+      '2do Turno': { cajas: 0, piezas: 0, refri: 0 },
+      '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
+    };
 
     return areas.map((ar) => {
       const surtido = productionData
@@ -703,6 +733,11 @@ export default function App() {
         : 0;
       const demanda = productionData?.demand?.[ar.key] || 0;
       const restante = demanda - surtido;
+      const metaASurtir = isAllTurns
+        ? (pByShift['1er Turno']?.[ar.key] || 0) +
+          (pByShift['2do Turno']?.[ar.key] || 0) +
+          (pByShift['3er Turno']?.[ar.key] || 0)
+        : pByShift[shiftKey]?.[ar.key] || 0;
       const surtidoPct = demanda > 0 ? ((surtido / demanda) * 100).toFixed(1) : '0.0';
       const restantePct = demanda > 0 ? ((restante / demanda) * 100).toFixed(1) : '0.0';
       const areaLastThree = productionData?.lastThreePainted?.[ar.key] || [];
@@ -716,6 +751,7 @@ export default function App() {
         label: ar.label,
         surtido,
         restante,
+        metaASurtir,
         demanda,
         surtidoPct,
         restantePct,
@@ -1244,12 +1280,14 @@ export default function App() {
                               <span className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
                                 {ar.label}
                               </span>
+                              <span className="text-[10px] font-bold text-oxxoRed truncate">Por surtir: {ar.restante.toLocaleString('es-MX')}</span>
                               <span className="text-base font-black text-emerald-600">
                                 {pctNum.toFixed(0)}%
                               </span>
                             </div>
 
                             {/* Indicador lineal tipo Sparkline: rojo -> naranja -> amarillo -> verde */}
+                            <div className="flex items-center justify-between text-[10px] font-bold text-slate-600 dark:text-slate-300 leading-tight"><span>{activeShift?.isGeneral ? 'Total a surtir:' : 'Meta a surtir:'}{' '}<strong className="text-slate-900 dark:text-white">{ar.metaASurtir.toLocaleString('es-MX')}</strong></span></div>
                             <div className="relative h-2 w-full rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
                               <div
                                 className={`h-full rounded-full transition-all duration-500 ${
@@ -1535,10 +1573,10 @@ export default function App() {
                   </div>
 
                   {/* Tiendas de SAL300 sin cerveza */}
-                  <div className="space-y-2">
+                  <div className="space-y-2 pb-4 border-b border-slate-200/80 dark:border-slate-800/80">
                     <div
                       onClick={() => setSidebarTab('tiendas')}
-                      className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
+                      className="cursor-pointer pb-2 border-b border-slate-200/60 dark:border-slate-800/60"
                     >
                       <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                         Tiendas de SAL300 sin cerveza
@@ -1547,25 +1585,83 @@ export default function App() {
                         {beerStores.length}
                       </div>
                     </div>
-                    <div className="overflow-y-auto max-h-48 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
+                    <div className="overflow-y-auto max-h-44 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
                       {beerStores.length === 0 ? (
-                        <div className="py-3 text-slate-400">Sin tiendas de SAL300 sin cerveza.</div>
+                        <div className="py-2 text-slate-400">Sin tiendas de SAL300 sin cerveza.</div>
                       ) : (
-                        beerStores.map((b) => (
-                          <div key={b.id} className="py-2 flex items-center justify-between gap-2">
-                            <div className="truncate">
-                              <span className="font-mono font-bold text-slate-800 dark:text-slate-100 mr-1.5">
-                                {b.retek || '—'}
-                              </span>
-                              <span className="text-slate-600 dark:text-slate-300">
-                                {b.tienda || '—'}
+                        beerStores.map((b) => {
+                          const stUpper = String(b.estatus || '').trim().toUpperCase();
+                          const isAudited = stUpper === 'AUDITADA';
+                          const isPending = stUpper === 'PENDIENTE';
+                          return (
+                            <div key={b.id} className="py-1.5 flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 truncate">
+                                {isAudited && (
+                                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                                )}
+                                {isPending && (
+                                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
+                                )}
+                                <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
+                                  {b.retek || '—'}
+                                </span>
+                                <span className="text-slate-600 dark:text-slate-300 truncate">
+                                  {b.tienda || '—'}
+                                </span>
+                              </div>
+                              <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300 shrink-0">
+                                {b.estatus || b.comentario || ''}
                               </span>
                             </div>
-                            <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300 shrink-0">
-                              {b.estatus || b.comentario || ''}
-                            </span>
-                          </div>
-                        ))
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Tiendas TOP FNE igual que las tiendas SAL sin cerveza */}
+                  <div className="space-y-2">
+                    <div
+                      onClick={() => setSidebarTab('tiendas')}
+                      className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
+                    >
+                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        Tiendas TOP FNE
+                      </span>
+                      <div className="text-3xl font-extrabold text-oxxoRed mt-0.5">
+                        {topFneStores.length}
+                      </div>
+                    </div>
+                    <div className="overflow-y-auto max-h-44 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
+                      {topFneStores.length === 0 ? (
+                        <div className="py-2 text-slate-400">Sin tiendas TOP FNE.</div>
+                      ) : (
+                        topFneStores.map((fne) => {
+                          const stUpper = String(fne.estatus || '').trim().toUpperCase();
+                          const isAudited = stUpper === 'AUDITADA';
+                          const isPending = stUpper === 'PENDIENTE';
+                          return (
+                            <div key={fne.id} className="py-1.5 flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 truncate">
+                                {isAudited && (
+                                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                                )}
+                                {isPending && (
+                                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
+                                )}
+                                <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
+                                  {fne.retek || '—'}
+                                </span>
+                                <span className="text-slate-600 dark:text-slate-300 truncate">
+                                  {fne.tienda || '—'}
+                                </span>
+                              </div>
+                              <span className="text-[10px] font-bold text-slate-600 dark:text-slate-300 shrink-0">
+                                {fne.estatus || fne.comentario || ''}
+                              </span>
+                            </div>
+                          );
+                        })
                       )}
                     </div>
                   </div>
@@ -1692,6 +1788,16 @@ export default function App() {
               }
               onUpdateBeerStore={(id, patch) =>
                 setBeerStores((prev) =>
+                  prev.map((item) => (item.id === id ? { ...item, ...patch } : item))
+                )
+              }
+              topFneStores={topFneStores}
+              onAddTopFneStore={(item) => setTopFneStores((prev) => [item, ...prev])}
+              onDeleteTopFneStore={(id) =>
+                setTopFneStores((prev) => prev.filter((item) => item.id !== id))
+              }
+              onUpdateTopFneStore={(id, patch) =>
+                setTopFneStores((prev) =>
                   prev.map((item) => (item.id === id ? { ...item, ...patch } : item))
                 )
               }
