@@ -10,17 +10,18 @@ import {
   Briefcase,
   ChevronDown,
   ChevronUp,
+  Pencil,
+  Check,
+  X,
 } from 'lucide-react';
 
 export const WORK_AREAS = ['Cajas', 'Secos', 'Refri'];
 
-export const DEFAULT_TEAMS = [
-  'Secos - Alimentacion',
-  'Secos - Surtido',
-  'Secos - Consolidacion',
-  'Cajas - Surtido',
-  'Refri - Surtido',
-];
+export const DEFAULT_TEAMS_BY_AREA = {
+  Cajas: ['Alimentacion', 'Surtido'],
+  Secos: ['Alimentacion', 'Surtido', 'Consolidacion'],
+  Refri: ['Alimentacion', 'Surtido'],
+};
 
 export const DEFAULT_STAFF = [
   {
@@ -28,7 +29,7 @@ export const DEFAULT_STAFF = [
     nombre: 'Carlos Mendoza',
     nomina: '10482',
     area: 'Secos',
-    equipo: 'Secos - Surtido',
+    equipo: 'Surtido',
     asistencia: 'ASISTIO',
     flexibilidad: '',
   },
@@ -37,16 +38,16 @@ export const DEFAULT_STAFF = [
     nombre: 'Ana Torres',
     nomina: '10519',
     area: 'Secos',
-    equipo: 'Secos - Alimentacion',
+    equipo: 'Alimentacion',
     asistencia: 'ASISTIO',
-    flexibilidad: 'Secos - Surtido',
+    flexibilidad: 'Surtido',
   },
   {
     id: 'st-3',
     nombre: 'Luis Herrera',
     nomina: '10604',
     area: 'Cajas',
-    equipo: 'Cajas - Surtido',
+    equipo: 'Surtido',
     asistencia: 'FALTA',
     flexibilidad: '',
   },
@@ -57,19 +58,27 @@ const ATTENDANCE_OPTIONS = ['ASISTIO', 'FALTA', 'INCAPACIDAD', 'VACACIONES', 'DE
 export default function PlantillasTab({
   activeArea = 'Secos',
   onSelectArea,
-  teams = DEFAULT_TEAMS,
-  onUpdateTeams,
+  teamsByArea = DEFAULT_TEAMS_BY_AREA,
+  onUpdateTeamsByArea,
   staff = DEFAULT_STAFF,
   onAddStaff,
   onUpdateStaff,
   onDeleteStaff,
 }) {
+  const currentAreaTeams = useMemo(
+    () => (Array.isArray(teamsByArea?.[activeArea]) ? teamsByArea[activeArea] : []),
+    [teamsByArea, activeArea]
+  );
+
   const [newTeamName, setNewTeamName] = useState('');
+  const [editingTeamIdx, setEditingTeamIdx] = useState(null);
+  const [editingTeamVal, setEditingTeamVal] = useState('');
+
   const [newName, setNewName] = useState('');
   const [newNomina, setNewNomina] = useState('');
-  const [newArea, setNewArea] = useState(activeArea || 'Secos');
-  const [newEquipo, setNewEquipo] = useState(teams[0] || 'Secos - Surtido');
-  const [newFlex, setNewFlex] = useState('');
+  const [newEquipo, setNewEquipo] = useState(currentAreaTeams[0] || 'Surtido');
+  const [newFlexArea, setNewFlexArea] = useState('');
+  const [newFlexTeam, setNewFlexTeam] = useState('');
   const [teamFilter, setTeamFilter] = useState('TODOS');
   const [minimizedTeamBox, setMinimizedTeamBox] = useState(false);
   const [minimizedStaffBox, setMinimizedStaffBox] = useState(false);
@@ -82,31 +91,70 @@ export default function PlantillasTab({
   const handleCreateTeam = (e) => {
     e.preventDefault();
     const clean = newTeamName.trim();
-    if (!clean) return;
-    if (!teams.some((t) => t.toLowerCase() === clean.toLowerCase()) && onUpdateTeams) {
-      onUpdateTeams([...teams, clean]);
+    if (!clean || !onUpdateTeamsByArea) return;
+    if (!currentAreaTeams.includes(clean)) {
+      const updatedAreaTeams = [...currentAreaTeams, clean];
+      onUpdateTeamsByArea({
+        ...teamsByArea,
+        [activeArea]: updatedAreaTeams,
+      });
+      setNewEquipo(clean);
     }
-    setNewEquipo(clean);
     setNewTeamName('');
+  };
+
+  const handleSaveEditTeam = (idx) => {
+    const clean = editingTeamVal.trim();
+    if (!clean || !onUpdateTeamsByArea) return;
+    const oldName = currentAreaTeams[idx];
+    const updatedAreaTeams = currentAreaTeams.map((t, i) => (i === idx ? clean : t));
+    onUpdateTeamsByArea({
+      ...teamsByArea,
+      [activeArea]: updatedAreaTeams,
+    });
+    if (onUpdateStaff) {
+      staff.forEach((m) => {
+        if ((m.area || 'Secos') === activeArea && m.equipo === oldName) {
+          onUpdateStaff(m.id, { equipo: clean });
+        }
+      });
+    }
+    setEditingTeamIdx(null);
+    setEditingTeamVal('');
+  };
+
+  const handleDeleteTeam = (idx) => {
+    if (!onUpdateTeamsByArea) return;
+    const updatedAreaTeams = currentAreaTeams.filter((_, i) => i !== idx);
+    onUpdateTeamsByArea({
+      ...teamsByArea,
+      [activeArea]: updatedAreaTeams,
+    });
+    if (teamFilter === currentAreaTeams[idx]) {
+      setTeamFilter('TODOS');
+    }
   };
 
   const handleAddMember = (e) => {
     e.preventDefault();
     if (!newName.trim() && !newNomina.trim()) return;
+    const flexLabel =
+      newFlexArea && newFlexTeam ? `${newFlexArea} - ${newFlexTeam}` : newFlexTeam || '';
     if (onAddStaff) {
       onAddStaff({
         id: `st-${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         nombre: newName.trim() || 'Sin nombre',
         nomina: newNomina.trim() || '—',
-        area: newArea || activeArea || 'Secos',
-        equipo: newEquipo || teams[0] || 'Secos - Surtido',
+        area: activeArea,
+        equipo: newEquipo || currentAreaTeams[0] || 'Surtido',
         asistencia: 'ASISTIO',
-        flexibilidad: newFlex,
+        flexibilidad: flexLabel,
       });
     }
     setNewName('');
     setNewNomina('');
-    setNewFlex('');
+    setNewFlexArea('');
+    setNewFlexTeam('');
   };
 
   const filteredStaff = useMemo(() => {
@@ -123,9 +171,14 @@ export default function PlantillasTab({
     return { total, presentes, ausentes, flexCount, pctAsistencia };
   }, [areaStaff]);
 
+  const flexTeamOptions = useMemo(() => {
+    const targetArea = newFlexArea || activeArea;
+    return Array.isArray(teamsByArea?.[targetArea]) ? teamsByArea[targetArea] : [];
+  }, [teamsByArea, newFlexArea, activeArea]);
+
   return (
     <div className="space-y-5">
-      {/* Selector de subcarpeta por área de trabajo: Cajas, Secos, Refri */}
+      {/* Subcarpetas por área de trabajo: Cajas, Secos, Refri */}
       <div className="flex flex-wrap items-center gap-2">
         {WORK_AREAS.map((ar) => {
           const isAct = activeArea === ar;
@@ -133,7 +186,12 @@ export default function PlantillasTab({
             <button
               key={ar}
               type="button"
-              onClick={() => onSelectArea && onSelectArea(ar)}
+              onClick={() => {
+                onSelectArea && onSelectArea(ar);
+                const nextTeams = teamsByArea?.[ar] || [];
+                setNewEquipo(nextTeams[0] || '');
+                setTeamFilter('TODOS');
+              }}
               className={`px-4 py-2 rounded-lg text-xs font-extrabold uppercase tracking-wide transition ${
                 isAct
                   ? 'bg-oxxoRed text-white shadow-sm'
@@ -199,12 +257,12 @@ export default function PlantillasTab({
         </div>
       </div>
 
-      {/* Agregar equipo de trabajo (minimizables, sin paréntesis en el título) */}
+      {/* Agregar, editar o borrar equipos de trabajo del área */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
             <Briefcase className="w-4 h-4 text-oxxoRed" />
-            Agregar equipo de trabajo
+            Agregar equipo de trabajo · {activeArea}
           </div>
           <button
             type="button"
@@ -226,8 +284,8 @@ export default function PlantillasTab({
         </div>
 
         {!minimizedTeamBox && (
-          <form onSubmit={handleCreateTeam} className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="space-y-3">
+            <form onSubmit={handleCreateTeam} className="flex flex-wrap items-center gap-2">
               <input
                 type="text"
                 value={newTeamName}
@@ -242,18 +300,84 @@ export default function PlantillasTab({
                 <Plus className="w-3.5 h-3.5" />
                 Agregar equipo
               </button>
+            </form>
+
+            <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+              {currentAreaTeams.length === 0 ? (
+                <div className="p-3 text-xs text-slate-400">
+                  Sin equipos agregados en {activeArea}.
+                </div>
+              ) : (
+                currentAreaTeams.map((t, idx) => (
+                  <div
+                    key={`${activeArea}-eq-${idx}`}
+                    className="flex items-center justify-between gap-2 px-3 py-2 text-xs bg-white dark:bg-slate-950"
+                  >
+                    {editingTeamIdx === idx ? (
+                      <div className="flex items-center gap-2 flex-1">
+                        <input
+                          type="text"
+                          value={editingTeamVal}
+                          onChange={(e) => setEditingTeamVal(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleSaveEditTeam(idx);
+                            }
+                          }}
+                          autoFocus
+                          className="flex-1 px-2 py-1 text-xs border border-oxxoRed rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleSaveEditTeam(idx)}
+                          title="Guardar"
+                          className="p-1 text-emerald-600 hover:bg-emerald-50 rounded"
+                        >
+                          <Check className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingTeamIdx(null)}
+                          title="Cancelar"
+                          className="p-1 text-slate-400 hover:bg-slate-100 rounded"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <span className="font-bold text-slate-800 dark:text-slate-100">
+                          {t}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingTeamIdx(idx);
+                              setEditingTeamVal(t);
+                            }}
+                            title="Editar equipo"
+                            className="p-1.5 text-slate-500 hover:text-amber-600 rounded transition"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteTeam(idx)}
+                            title="Borrar equipo"
+                            className="p-1.5 text-slate-500 hover:text-red-600 rounded transition"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                ))
+              )}
             </div>
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              {teams.map((t) => (
-                <span
-                  key={t}
-                  className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
-                >
-                  {t}
-                </span>
-              ))}
-            </div>
-          </form>
+          </div>
         )}
       </div>
 
@@ -262,7 +386,7 @@ export default function PlantillasTab({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-            Agregar personal
+            Agregar personal · {activeArea}
           </div>
           <button
             type="button"
@@ -303,36 +427,40 @@ export default function PlantillasTab({
               className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
             />
             <select
-              value={newArea}
-              onChange={(e) => setNewArea(e.target.value)}
-              className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-semibold focus:outline-none focus:border-oxxoRed"
-            >
-              {WORK_AREAS.map((ar) => (
-                <option key={ar} value={ar}>
-                  {ar}
-                </option>
-              ))}
-            </select>
-            <select
               value={newEquipo}
               onChange={(e) => setNewEquipo(e.target.value)}
               className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-semibold focus:outline-none focus:border-oxxoRed"
             >
-              {teams.map((t) => (
+              {currentAreaTeams.map((t) => (
                 <option key={t} value={t}>
                   {t}
                 </option>
               ))}
             </select>
             <select
-              value={newFlex}
-              onChange={(e) => setNewFlex(e.target.value)}
+              value={newFlexArea}
+              onChange={(e) => {
+                setNewFlexArea(e.target.value);
+                setNewFlexTeam('');
+              }}
               className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
             >
-              <option value="">Flexibilidad: Sin cambio</option>
-              {teams.map((t) => (
-                <option key={`flex-${t}`} value={t}>
-                  Flexibilidad → {t}
+              <option value="">Flexibilidad: Área</option>
+              {WORK_AREAS.map((ar) => (
+                <option key={`fl-ar-${ar}`} value={ar}>
+                  {ar}
+                </option>
+              ))}
+            </select>
+            <select
+              value={newFlexTeam}
+              onChange={(e) => setNewFlexTeam(e.target.value)}
+              className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
+            >
+              <option value="">Flexibilidad: Equipo</option>
+              {flexTeamOptions.map((ft) => (
+                <option key={`fl-tm-${ft}`} value={ft}>
+                  {ft}
                 </option>
               ))}
             </select>
@@ -347,7 +475,7 @@ export default function PlantillasTab({
         )}
       </div>
 
-      {/* Pase de lista interactivo por área y equipo */}
+      {/* Pase de lista interactivo por equipo del área */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
         <div className="bg-oxxoRed text-white px-5 py-3 flex flex-wrap items-center justify-between gap-3">
           <span className="text-xs font-extrabold uppercase tracking-wider">
@@ -358,8 +486,8 @@ export default function PlantillasTab({
             onChange={(e) => setTeamFilter(e.target.value)}
             className="bg-white text-slate-900 rounded-lg px-3 py-1.5 text-xs font-bold focus:outline-none"
           >
-            <option value="TODOS">Todos los equipos</option>
-            {teams.map((t) => (
+            <option value="TODOS">Todos los equipos de {activeArea}</option>
+            {currentAreaTeams.map((t) => (
               <option key={`flt-${t}`} value={t}>
                 {t}
               </option>
@@ -375,7 +503,7 @@ export default function PlantillasTab({
                 <th className="py-2.5 px-3 font-bold">Nombre</th>
                 <th className="py-2.5 px-3 font-bold">Equipo</th>
                 <th className="py-2.5 px-3 font-bold">Asistencia</th>
-                <th className="py-2.5 px-3 font-bold">Flexibilidad a otro equipo</th>
+                <th className="py-2.5 px-3 font-bold">Flexibilidad</th>
                 <th className="py-2.5 px-3 font-bold text-center">Acción</th>
               </tr>
             </thead>
@@ -407,7 +535,7 @@ export default function PlantillasTab({
                         }
                         className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold"
                       >
-                        {teams.map((t) => (
+                        {currentAreaTeams.map((t) => (
                           <option key={`m-eq-${t}`} value={t}>
                             {t}
                           </option>
@@ -435,21 +563,16 @@ export default function PlantillasTab({
                       </select>
                     </td>
                     <td className="py-2 px-3">
-                      <select
+                      <input
+                        type="text"
                         value={member.flexibilidad || ''}
                         onChange={(e) =>
                           onUpdateStaff &&
                           onUpdateStaff(member.id, { flexibilidad: e.target.value })
                         }
-                        className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
-                      >
-                        <option value="">Sin flexibilidad</option>
-                        {teams.map((t) => (
-                          <option key={`m-fl-${t}`} value={t}>
-                            Apoya a: {t}
-                          </option>
-                        ))}
-                      </select>
+                        placeholder="Sin flexibilidad"
+                        className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs w-40"
+                      />
                     </td>
                     <td className="py-2 px-3 text-center">
                       <button

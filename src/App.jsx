@@ -20,7 +20,7 @@ import ConfigPanel, { DEFAULT_CEDIS_LIST, DEFAULT_AVANCE_RULES } from './compone
 import ReportTable from './components/ReportTable';
 import HistoryPanel from './components/HistoryPanel';
 import StoresTab from './components/StoresTab';
-import PlantillasTab, { WORK_AREAS, DEFAULT_TEAMS, DEFAULT_STAFF } from './components/PlantillasTab';
+import PlantillasTab, { WORK_AREAS, DEFAULT_TEAMS_BY_AREA, DEFAULT_STAFF } from './components/PlantillasTab';
 import ProductionTab from './components/ProductionTab';
 import {
   DEFAULT_CONFIG,
@@ -179,14 +179,17 @@ export default function App() {
     }
   });
 
-  const [teamsList, setTeamsList] = useState(() => {
+  const [teamsByArea, setTeamsByArea] = useState(() => {
     try {
-      const saved = localStorage.getItem('portal_operaciones_teams_v4');
-      if (!saved) return DEFAULT_TEAMS;
+      const saved = localStorage.getItem('portal_operaciones_teams_by_area_v4');
+      if (!saved) return DEFAULT_TEAMS_BY_AREA;
       const parsed = JSON.parse(saved);
-      return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_TEAMS;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return { ...DEFAULT_TEAMS_BY_AREA, ...parsed };
+      }
+      return DEFAULT_TEAMS_BY_AREA;
     } catch {
-      return DEFAULT_TEAMS;
+      return DEFAULT_TEAMS_BY_AREA;
     }
   });
 
@@ -389,11 +392,11 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('portal_operaciones_teams_v4', JSON.stringify(teamsList));
+      localStorage.setItem('portal_operaciones_teams_by_area_v4', JSON.stringify(teamsByArea));
     } catch {
       // Ignorar
     }
-  }, [teamsList]);
+  }, [teamsByArea]);
 
   useEffect(() => {
     try {
@@ -778,37 +781,39 @@ export default function App() {
 
   const dashboardPlantillaStats = useMemo(() => {
     const activeMembers = (staffList || []).filter((m) => m.asistencia === 'ASISTIO');
-    const getEffectiveTeam = (m) => m.flexibilidad || m.equipo || '';
-
-    const surtidoresPorArea = (teamsList || [])
-      .filter((t) => String(t).toLowerCase().includes('surtido'))
-      .map((t) => {
-        const count = activeMembers.filter((m) => getEffectiveTeam(m) === t).length;
-        return { equipo: t, count };
-      });
-
-    const totalSurtidores = surtidoresPorArea.reduce((acc, s) => acc + s.count, 0);
+    const getEffectiveTeam = (m) => {
+      const flex = String(m.flexibilidad || '').trim();
+      if (flex.includes(' - ')) return flex.split(' - ').slice(1).join(' - ').trim();
+      return flex || String(m.equipo || '').trim();
+    };
 
     const porAreaResumen = WORK_AREAS.map((ar) => {
+      const areaTeams = Array.isArray(teamsByArea?.[ar]) ? teamsByArea[ar] : [];
+      const surtidoTeamName =
+        areaTeams.find((t) => String(t).toLowerCase().includes('surtido')) || 'Surtido';
+      const surtidoresCount = activeMembers.filter(
+        (m) => (m.area || 'Secos') === ar && getEffectiveTeam(m) === surtidoTeamName
+      ).length;
+
       const miembrosArea = (staffList || []).filter((m) => (m.area || 'Secos') === ar);
       const presentesArea = miembrosArea.filter((m) => m.asistencia === 'ASISTIO').length;
       const pctAsistencia =
         miembrosArea.length > 0 ? ((presentesArea / miembrosArea.length) * 100).toFixed(0) : '0';
       const completo = miembrosArea.length > 0 && presentesArea === miembrosArea.length;
       const ausentesArea = miembrosArea.filter((m) => m.asistencia !== 'ASISTIO');
-      const otrosEquiposArea = (teamsList || [])
-        .filter(
-          (t) =>
-            !String(t).toLowerCase().includes('surtido') &&
-            String(t).toLowerCase().includes(ar.toLowerCase())
-        )
+
+      const otrosEquiposArea = areaTeams
+        .filter((t) => t !== surtidoTeamName)
         .map((t) => ({
           equipo: t,
-          count: activeMembers.filter((m) => getEffectiveTeam(m) === t).length,
+          count: activeMembers.filter(
+            (m) => (m.area || 'Secos') === ar && getEffectiveTeam(m) === t
+          ).length,
         }));
 
       return {
         area: ar,
+        surtidoresCount,
         pctAsistencia,
         completo,
         ausentesArea,
@@ -816,23 +821,57 @@ export default function App() {
       };
     });
 
-    const otrosEquipos = (teamsList || [])
-      .filter((t) => !String(t).toLowerCase().includes('surtido'))
-      .map((t) => {
-        const count = activeMembers.filter((m) => getEffectiveTeam(m) === t).length;
-        return { equipo: t, count };
-      });
-
-    const ausentismos = (staffList || []).filter((m) => m.asistencia !== 'ASISTIO');
-
     return {
-      totalSurtidores,
-      surtidoresPorArea,
       porAreaResumen,
-      otrosEquipos,
-      ausentismos,
     };
-  }, [staffList, teamsList]);
+  }, [staffList, teamsByArea]);
+
+  // TOP 3 usuarios y TOP 3 ítems basados en las gráficas de Faltante Operativo según comentarios elegidos
+  const dashboardTopFaltante = useMemo(() => {
+    const rows = [
+      ...(effectiveReports?.piezas || []),
+      ...(effectiveReports?.refri || []),
+      ...(effectiveReports?.cajas || []),
+    ];
+
+    const targetUserComm = String(config?.userChartComment || '').trim().toLowerCase();
+    const userMap = new Map();
+    if (targetUserComm) {
+      for (const r of rows) {
+        if (String(r.comentario || '').trim().toLowerCase() !== targetUserComm) continue;
+        if (Array.isArray(r.rawRecords) && r.rawRecords.length > 0) {
+          for (const rec of r.rawRecords) {
+            const uName = String(rec.usuario || 'Sin usuario').trim() || 'Sin usuario';
+            userMap.set(uName, (userMap.get(uName) || 0) + (Number(rec.lines) || 1));
+          }
+        } else {
+          const uName = String(r.usuario || 'Sin usuario').trim() || 'Sin usuario';
+          userMap.set(uName, (userMap.get(uName) || 0) + (Number(r.sumaTotal) || 0));
+        }
+      }
+    }
+    const topUsers = Array.from(userMap.entries())
+      .map(([label, total]) => ({ label, total }))
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 3);
+
+    const chosenComms = Array.isArray(config?.chartableComments) ? config.chartableComments : [];
+    const chosenSet = new Set(chosenComms.map((c) => String(c).trim().toLowerCase()).filter(Boolean));
+    const itemMap = new Map();
+    for (const r of rows) {
+      const commLower = String(r.comentario || '').trim().toLowerCase();
+      if (chosenSet.size > 0 && !chosenSet.has(commLower)) continue;
+      const code = String(r.item || 'SIN ITEM').trim();
+      const qty = Number(r.sumaTotal) || 0;
+      itemMap.set(code, (itemMap.get(code) || 0) + qty);
+    }
+    const topItems = Array.from(itemMap.entries())
+      .map(([label, total]) => ({ label, total }))
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 3);
+
+    return { topUsers, topItems };
+  }, [effectiveReports, config]);
 
   const getAreaAlertStyle = (areaKey, restantePctNum) => {
     const rulesForArea = (avanceRules || []).filter(
@@ -1174,73 +1213,162 @@ export default function App() {
 
 
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-8 gap-6 items-start">
-                {/* 1. Indicador de avance/demanda con tarjetas compactas de avance */}
-                <div
-                  onClick={() => setSidebarTab('produccion')}
-                  className="xl:col-span-2 cursor-pointer py-1.5 space-y-3"
-                >
-                  <div className="text-center space-y-0.5">
-                    <div className="text-4xl md:text-5xl font-black tracking-tight text-oxxoRed">
-                      {demandTotalNumber.toLocaleString('es-MX')}
+                {/* 1. Demanda + Total de surtidores por área en grande debajo */}
+                <div className="xl:col-span-2 py-1.5 space-y-5">
+                  <div
+                    onClick={() => setSidebarTab('produccion')}
+                    className="cursor-pointer space-y-3 pb-4 border-b border-slate-200/80 dark:border-slate-800/80"
+                  >
+                    <div className="text-center space-y-0.5">
+                      <div className="text-4xl md:text-5xl font-black tracking-tight text-oxxoRed">
+                        {demandTotalNumber.toLocaleString('es-MX')}
+                      </div>
+                      <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                        Restante: {demandRestanteNumber.toLocaleString('es-MX')}
+                      </div>
                     </div>
-                    <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                      Restante: {demandRestanteNumber.toLocaleString('es-MX')}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-1 gap-3 pt-0.5">
+                      {dashboardAreaBreakdown.map((ar) => {
+                        const areaStyle = getAreaAlertStyle(ar.key, Number(ar.restantePct) || 0);
+                        const pctNum =
+                          Number(ar.demanda) > 0
+                            ? Math.min(100, Math.max(0, (Number(ar.surtido) / Number(ar.demanda)) * 100))
+                            : 0;
+                        return (
+                          <div
+                            key={ar.key}
+                            className="py-2 px-1 border-b border-slate-200/70 dark:border-slate-800/70 flex flex-col space-y-1.5"
+                          >
+                            <div className="flex items-baseline justify-between gap-2">
+                              <span className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                                {ar.label}
+                              </span>
+                              <span className="text-base font-black text-emerald-600">
+                                {pctNum.toFixed(0)}%
+                              </span>
+                            </div>
+
+                            {/* Indicador lineal tipo Sparkline: rojo -> naranja -> amarillo -> verde */}
+                            <div className="relative h-2 w-full rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all duration-500 ${
+                                  pctNum < 25
+                                    ? 'bg-red-600'
+                                    : pctNum < 50
+                                    ? 'bg-orange-500'
+                                    : pctNum < 75
+                                    ? 'bg-amber-400'
+                                    : 'bg-emerald-600'
+                                }`}
+                                style={{ width: `${pctNum}%` }}
+                              />
+                            </div>
+
+                            <div className="flex items-center justify-between text-[10px] font-bold text-emerald-600 leading-tight">
+                              <span>Surt: {ar.surtido.toLocaleString('es-MX')}</span>
+                              <span>({ar.surtidoPct}%)</span>
+                            </div>
+                            <div className={`flex items-center justify-between text-[10px] font-semibold leading-tight ${areaStyle.textClass}`}>
+                              <span>Rest: {ar.restante.toLocaleString('es-MX')}</span>
+                              <span>({ar.restantePct}%)</span>
+                            </div>
+                            <div className="flex items-center justify-between text-[10px] font-mono font-bold text-slate-700 dark:text-slate-200 leading-tight">
+                              <span>Ruta: {ar.currentRoute}</span>
+                              {ar.recentRoutes?.length > 0 && (
+                                <span className="text-[9px] font-sans font-normal text-slate-400 truncate max-w-[110px]">
+                                  {ar.recentRoutes.join(' · ')}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
+
+                    <p className="text-[10px] text-slate-400">
+                      {formatLastUpdated(productionUpdatedAt)}
+                    </p>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-1 gap-3 pt-0.5">
-                    {dashboardAreaBreakdown.map((ar) => {
-                      const areaStyle = getAreaAlertStyle(ar.key, Number(ar.restantePct) || 0);
-                      const pctNum =
-                        Number(ar.demanda) > 0
-                          ? Math.min(100, Math.max(0, (Number(ar.surtido) / Number(ar.demanda)) * 100))
-                          : 0;
-                      return (
+                  {/* Total de surtidores por área en grande debajo de la demanda */}
+                  <div className="space-y-2.5">
+                    <div
+                      onClick={() => setSidebarTab('plantillas')}
+                      className="cursor-pointer pb-1 border-b border-slate-200/80 dark:border-slate-800/80"
+                    >
+                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        Surtidores por área
+                      </span>
+                    </div>
+
+                    <div className="space-y-2 text-xs">
+                      {dashboardPlantillaStats.porAreaResumen.map((arInfo) => (
                         <div
-                          key={ar.key}
-                          className="py-2 px-1 border-b border-slate-200/70 dark:border-slate-800/70 flex flex-col space-y-1.5"
+                          key={`surt-area-${arInfo.area}`}
+                          className="py-1.5 border-b border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between gap-2"
                         >
-                          <div className="flex items-baseline justify-between gap-2">
-                            <span className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
-                              {ar.label}
-                            </span>
-                            <span className="text-base font-black text-emerald-600">
-                              {pctNum.toFixed(0)}%
-                            </span>
-                          </div>
-
-                          {/* Indicador lineal tipo Sparkline minimalista y llamativo */}
-                          <div className="relative h-2 w-full rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
-                            <div
-                              className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-oxxoYellow transition-all duration-500"
-                              style={{ width: `${pctNum}%` }}
-                            />
-                          </div>
-
-                          <div className="flex items-center justify-between text-[10px] font-bold text-emerald-600 leading-tight">
-                            <span>Surt: {ar.surtido.toLocaleString('es-MX')}</span>
-                            <span>({ar.surtidoPct}%)</span>
-                          </div>
-                          <div className={`flex items-center justify-between text-[10px] font-semibold leading-tight ${areaStyle.textClass}`}>
-                            <span>Rest: {ar.restante.toLocaleString('es-MX')}</span>
-                            <span>({ar.restantePct}%)</span>
-                          </div>
-                          <div className="flex items-center justify-between text-[10px] font-mono font-bold text-slate-700 dark:text-slate-200 leading-tight">
-                            <span>Ruta: {ar.currentRoute}</span>
-                            {ar.recentRoutes?.length > 0 && (
-                              <span className="text-[9px] font-sans font-normal text-slate-400 truncate max-w-[110px]">
-                                {ar.recentRoutes.join(' · ')}
+                          <div>
+                            <div className="font-extrabold text-slate-700 dark:text-slate-200">
+                              {arInfo.area}
+                            </div>
+                            <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                              {arInfo.pctAsistencia}% asist. ·{' '}
+                              <span className={arInfo.completo ? 'text-emerald-600' : 'text-red-600'}>
+                                {arInfo.completo ? 'Completo' : 'Incompleto'}
                               </span>
-                            )}
+                            </div>
+                          </div>
+                          <div className="text-3xl font-black text-emerald-600">
+                            {arInfo.surtidoresCount}
                           </div>
                         </div>
-                      );
-                    })}
-                  </div>
+                      ))}
+                    </div>
 
-                  <p className="text-[10px] text-slate-400">
-                    {formatLastUpdated(productionUpdatedAt)}
-                  </p>
+                    <button
+                      type="button"
+                      onClick={() => setShowMorePlantillaDash((prev) => !prev)}
+                      className="text-[11px] font-bold text-oxxoRed hover:underline"
+                    >
+                      {showMorePlantillaDash ? 'Mostrar menos' : 'Mostrar más'}
+                    </button>
+
+                    {showMorePlantillaDash && (
+                      <div className="pt-2 space-y-3 border-t border-slate-200/80 dark:border-slate-800/80 text-xs">
+                        {dashboardPlantillaStats.porAreaResumen.map((arInfo) => (
+                          <div key={`more-area-${arInfo.area}`} className="space-y-1">
+                            <div className="text-[10px] font-extrabold uppercase text-slate-600 dark:text-slate-300">
+                              {arInfo.area} ({arInfo.pctAsistencia}% ·{' '}
+                              {arInfo.completo ? 'Completo' : 'Incompleto'})
+                            </div>
+                            {arInfo.otrosEquiposArea.map((eq) => (
+                              <div
+                                key={`${arInfo.area}-${eq.equipo}`}
+                                className="flex items-center justify-between py-0.5 text-slate-700 dark:text-slate-200"
+                              >
+                                <span className="truncate">{eq.equipo}</span>
+                                <span className="font-bold">{eq.count}</span>
+                              </div>
+                            ))}
+                            {arInfo.ausentesArea.length > 0 && (
+                              <div className="space-y-0.5 pl-2 border-l border-red-300">
+                                {arInfo.ausentesArea.map((a) => (
+                                  <div
+                                    key={a.id}
+                                    className="flex items-center justify-between text-[11px] text-red-600"
+                                  >
+                                    <span className="truncate">{a.nombre}</span>
+                                    <span className="font-bold">{a.asistencia}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 {/* 2. Tiendas cerradas con mayor amplitud para evitar compresión */}
@@ -1330,11 +1458,11 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* 4, 5 & 6. Faltante operativo arriba -> Tiendas de SAL300 sin cerveza -> Surtidores debajo */}
+                {/* 4 & 5. Faltante operativo (con TOP 3 usuario y TOP 3 ítems) + Tiendas de SAL300 sin cerveza */}
                 <div className="xl:col-span-2 py-1.5 space-y-5">
                   <div
                     onClick={() => setSidebarTab('faltante')}
-                    className="cursor-pointer flex flex-col justify-between space-y-2 pb-4 border-b border-slate-200/80 dark:border-slate-800/80"
+                    className="cursor-pointer flex flex-col justify-between space-y-2.5 pb-4 border-b border-slate-200/80 dark:border-slate-800/80"
                   >
                     <div>
                       <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -1361,16 +1489,56 @@ export default function App() {
                       </div>
                     </div>
 
+                    <div className="space-y-1 pt-1 border-t border-slate-200/60 dark:border-slate-800/60 text-xs">
+                      <div className="text-[10px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
+                        TOP 3 Usuario
+                      </div>
+                      {dashboardTopFaltante.topUsers.length === 0 ? (
+                        <div className="text-[11px] text-slate-400">Sin datos</div>
+                      ) : (
+                        dashboardTopFaltante.topUsers.map((u, idx) => (
+                          <div key={`top-u-${idx}`} className="flex items-center justify-between">
+                            <span className="truncate font-semibold text-slate-700 dark:text-slate-200">
+                              {idx + 1}. {u.label}
+                            </span>
+                            <span className="font-bold text-slate-900 dark:text-white">
+                              {u.total.toLocaleString('es-MX')}
+                            </span>
+                          </div>
+                        ))
+                      )}
+                    </div>
+
+                    <div className="space-y-1 pt-1 border-t border-slate-200/60 dark:border-slate-800/60 text-xs">
+                      <div className="text-[10px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
+                        TOP 3 Ítems que impactan
+                      </div>
+                      {dashboardTopFaltante.topItems.length === 0 ? (
+                        <div className="text-[11px] text-slate-400">Sin datos</div>
+                      ) : (
+                        dashboardTopFaltante.topItems.map((it, idx) => (
+                          <div key={`top-i-${idx}`} className="flex items-center justify-between">
+                            <span className="truncate font-mono font-bold text-slate-700 dark:text-slate-200">
+                              {idx + 1}. {it.label}
+                            </span>
+                            <span className="font-bold text-oxxoRed">
+                              {it.total.toLocaleString('es-MX')}
+                            </span>
+                          </div>
+                        ))
+                      )}
+                    </div>
+
                     <p className="text-[10px] text-slate-400 pt-1">
                       {formatLastUpdated(dashboardFaltanteInfo.updatedAt)}
                     </p>
                   </div>
 
                   {/* Tiendas de SAL300 sin cerveza */}
-                  <div className="space-y-2 pb-4 border-b border-slate-200/80 dark:border-slate-800/80">
+                  <div className="space-y-2">
                     <div
                       onClick={() => setSidebarTab('tiendas')}
-                      className="cursor-pointer pb-2 border-b border-slate-200/60 dark:border-slate-800/60"
+                      className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
                     >
                       <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                         Tiendas de SAL300 sin cerveza
@@ -1379,12 +1547,12 @@ export default function App() {
                         {beerStores.length}
                       </div>
                     </div>
-                    <div className="overflow-y-auto max-h-40 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
+                    <div className="overflow-y-auto max-h-48 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
                       {beerStores.length === 0 ? (
-                        <div className="py-2 text-slate-400">Sin tiendas de SAL300 sin cerveza.</div>
+                        <div className="py-3 text-slate-400">Sin tiendas de SAL300 sin cerveza.</div>
                       ) : (
                         beerStores.map((b) => (
-                          <div key={b.id} className="py-1.5 flex items-center justify-between gap-2">
+                          <div key={b.id} className="py-2 flex items-center justify-between gap-2">
                             <div className="truncate">
                               <span className="font-mono font-bold text-slate-800 dark:text-slate-100 mr-1.5">
                                 {b.retek || '—'}
@@ -1400,104 +1568,6 @@ export default function App() {
                         ))
                       )}
                     </div>
-                  </div>
-
-                  {/* Indicador de surtidores movido debajo de Tiendas de SAL300 sin cerveza */}
-                  <div className="space-y-2.5">
-                    <div
-                      onClick={() => setSidebarTab('plantillas')}
-                      className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
-                    >
-                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                        Total surtidores
-                      </span>
-                      <div className="text-3xl font-extrabold text-emerald-600 mt-0.5">
-                        {dashboardPlantillaStats.totalSurtidores}
-                      </div>
-                    </div>
-
-                    <div className="divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
-                      {dashboardPlantillaStats.surtidoresPorArea.length === 0 ? (
-                        <div className="py-2 text-slate-400">Sin áreas de surtido.</div>
-                      ) : (
-                        dashboardPlantillaStats.surtidoresPorArea.map((item) => (
-                          <div
-                            key={item.equipo}
-                            className="py-1.5 flex items-center justify-between gap-2"
-                          >
-                            <span className="font-semibold text-slate-700 dark:text-slate-200 truncate">
-                              {item.equipo}
-                            </span>
-                            <span className="text-sm font-black text-emerald-600">
-                              {item.count}
-                            </span>
-                          </div>
-                        ))
-                      )}
-                    </div>
-
-                    <div className="space-y-1.5 pt-1 border-t border-slate-200/80 dark:border-slate-800/80 text-xs">
-                      {dashboardPlantillaStats.porAreaResumen.map((arInfo) => (
-                        <div
-                          key={`res-${arInfo.area}`}
-                          className="flex items-center justify-between gap-2 py-1"
-                        >
-                          <span className="font-bold text-slate-700 dark:text-slate-200">
-                            {arInfo.area} · {arInfo.pctAsistencia}% asist.
-                          </span>
-                          <span
-                            className={`text-[10px] font-extrabold ${
-                              arInfo.completo ? 'text-emerald-600' : 'text-red-600'
-                            }`}
-                          >
-                            {arInfo.completo ? 'Completo' : 'Incompleto'}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setShowMorePlantillaDash((prev) => !prev)}
-                      className="text-[11px] font-bold text-oxxoRed hover:underline"
-                    >
-                      {showMorePlantillaDash ? 'Mostrar menos' : 'Mostrar más'}
-                    </button>
-
-                    {showMorePlantillaDash && (
-                      <div className="pt-2 space-y-3 border-t border-slate-200/80 dark:border-slate-800/80 text-xs">
-                        {dashboardPlantillaStats.porAreaResumen.map((arInfo) => (
-                          <div key={`more-${arInfo.area}`} className="space-y-1">
-                            <div className="text-[10px] font-extrabold uppercase text-slate-600 dark:text-slate-300">
-                              {arInfo.area} ({arInfo.pctAsistencia}% ·{' '}
-                              {arInfo.completo ? 'Completo' : 'Incompleto'})
-                            </div>
-                            {arInfo.otrosEquiposArea.map((eq) => (
-                              <div
-                                key={eq.equipo}
-                                className="flex items-center justify-between py-0.5 text-slate-700 dark:text-slate-200"
-                              >
-                                <span className="truncate">{eq.equipo}</span>
-                                <span className="font-bold">{eq.count}</span>
-                              </div>
-                            ))}
-                            {arInfo.ausentesArea.length > 0 && (
-                              <div className="space-y-0.5 pl-2 border-l border-red-300">
-                                {arInfo.ausentesArea.map((a) => (
-                                  <div
-                                    key={a.id}
-                                    className="flex items-center justify-between text-[11px] text-red-600"
-                                  >
-                                    <span className="truncate">{a.nombre}</span>
-                                    <span className="font-bold">{a.asistencia}</span>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    )}
                   </div>
                 </div>
               </div>
@@ -1649,8 +1719,8 @@ export default function App() {
             <PlantillasTab
               activeArea={plantillaArea}
               onSelectArea={setPlantillaArea}
-              teams={teamsList}
-              onUpdateTeams={setTeamsList}
+              teamsByArea={teamsByArea}
+              onUpdateTeamsByArea={setTeamsByArea}
               staff={staffList}
               onAddStaff={(member) => setStaffList((prev) => [member, ...prev])}
               onUpdateStaff={(id, patch) =>
