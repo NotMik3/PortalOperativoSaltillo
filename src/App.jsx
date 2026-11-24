@@ -1150,6 +1150,7 @@ export default function App() {
                   rows={effectiveReports.piezas}
                   includeUda={false}
                   commentsCatalog={config.commentsCatalog}
+                  chartableComments={config.chartableComments || []}
                   onUpdateComment={(id, val) => handleUpdateComment('piezas', id, val)}
                   onBulkUpdateComments={(ids, val) => handleBulkUpdateComments('piezas', ids, val)}
                   activeArea="piezas"
@@ -1173,6 +1174,7 @@ export default function App() {
                   rows={effectiveReports.refri}
                   includeUda={true}
                   commentsCatalog={config.commentsCatalog}
+                  chartableComments={config.chartableComments || []}
                   onUpdateComment={(id, val) => handleUpdateComment('refri', id, val)}
                   onBulkUpdateComments={(ids, val) => handleBulkUpdateComments('refri', ids, val)}
                   activeArea="refri"
@@ -1196,6 +1198,7 @@ export default function App() {
                   rows={effectiveReports.cajas}
                   includeUda={false}
                   commentsCatalog={config.commentsCatalog}
+                  chartableComments={config.chartableComments || []}
                   onUpdateComment={(id, val) => handleUpdateComment('cajas', id, val)}
                   onBulkUpdateComments={(ids, val) => handleBulkUpdateComments('cajas', ids, val)}
                   activeArea="cajas"

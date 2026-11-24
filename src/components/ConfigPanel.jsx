@@ -74,6 +74,8 @@ export default function ConfigPanel({
   const [refriText, setRefriText] = useState('');
   const [cajasText, setCajasText] = useState('');
   const [uda5Text, setUda5Text] = useState('');
+  const [posibleUdaText, setPosibleUdaText] = useState('');
+  const [chartableComments, setChartableComments] = useState([]);
   const [commentsText, setCommentsText] = useState('');
   const [storesCommentsText, setStoresCommentsText] = useState('');
   const [localShifts, setLocalShifts] = useState(shiftsConfig);
@@ -102,6 +104,8 @@ export default function ConfigPanel({
     setRefriText((config.refri || []).join('\n'));
     setCajasText((config.cajas || []).join('\n'));
     setUda5Text((config.uda5 || []).join('\n'));
+    setPosibleUdaText((config.posibleUda || []).join('\n'));
+    setChartableComments(Array.isArray(config.chartableComments) ? config.chartableComments : []);
     setCommentsText((config.commentsCatalog || DEFAULT_COMMENTS_CATALOG).join('\n'));
     setStoresCommentsText(
       (config.storesCommentsCatalog || DEFAULT_STORES_COMMENTS_CATALOG).join('\n')
@@ -133,6 +137,8 @@ export default function ConfigPanel({
       refri: parseLines(refriText),
       cajas: parseLines(cajasText),
       uda5: parseLines(uda5Text),
+      posibleUda: parseLines(posibleUdaText),
+      chartableComments,
       commentsCatalog: parsedComments.length > 0 ? parsedComments : DEFAULT_COMMENTS_CATALOG,
       storesCommentsCatalog:
         parsedStoresComments.length > 0
@@ -401,7 +407,8 @@ export default function ConfigPanel({
 
       {/* 2. Faltante operativo */}
       {activeConfigTab === 'faltante' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div className="space-y-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4">
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
               Pasillos Piezas (Col A)
@@ -466,6 +473,22 @@ export default function ConfigPanel({
             </p>
           </div>
 
+          <div>
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+              Posible UDA (Col E)
+            </label>
+            <textarea
+              rows={10}
+              value={posibleUdaText}
+              onChange={(e) => setPosibleUdaText(e.target.value)}
+              placeholder="Códigos de Posible UDA..."
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 p-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-oxxoRed"
+            />
+            <p className="text-[11px] text-slate-400 mt-1">
+              {parseLines(posibleUdaText).length} ítems Posible UDA
+            </p>
+          </div>
+
           <div className="bg-amber-50/60 dark:bg-amber-950/20 p-3 rounded-xl border border-amber-200/80 dark:border-amber-800/50">
             <label className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-900 dark:text-amber-300 mb-1.5">
               <MessageSquarePlus className="w-3.5 h-3.5 text-oxxoRed" />
@@ -479,9 +502,54 @@ export default function ConfigPanel({
               className="w-full rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 p-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-oxxoRed"
             />
             <p className="text-[11px] text-amber-800 dark:text-amber-300 mt-1">
-              {parseLines(commentsText).length} opciones para selector y gráfica
+              {parseLines(commentsText).length} opciones
             </p>
           </div>
+        </div>
+
+        {/* Selección de qué comentarios graficar en Faltante operativo */}
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 p-4 space-y-2.5">
+          <div className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+            Elegir qué graficar en Faltante operativo
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Selecciona qué comentarios homologados deseas graficar. Si eliges{' '}
+            <strong>operacion</strong>, se graficarán los usuarios y la suma total de líneas que hicieron.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {Array.from(new Set([...parseLines(commentsText), 'operacion'])).map((optName) => {
+              const active = chartableComments.some(
+                (x) => String(x).toLowerCase() === String(optName).toLowerCase()
+              );
+              return (
+                <button
+                  key={optName}
+                  type="button"
+                  onClick={() =>
+                    setChartableComments((prev) => {
+                      const exists = prev.some(
+                        (x) => String(x).toLowerCase() === String(optName).toLowerCase()
+                      );
+                      if (exists) {
+                        return prev.filter(
+                          (x) => String(x).toLowerCase() !== String(optName).toLowerCase()
+                        );
+                      }
+                      return [...prev, optName];
+                    })
+                  }
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold border transition ${
+                    active
+                      ? 'bg-oxxoRed text-white border-oxxoRed'
+                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-oxxoRed'
+                  }`}
+                >
+                  {optName}
+                </button>
+              );
+            })}
+          </div>
+        </div>
         </div>
       )}
 

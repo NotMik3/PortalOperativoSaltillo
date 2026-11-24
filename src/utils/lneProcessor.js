@@ -15,6 +15,8 @@ export const DEFAULT_CONFIG = {
   refri: [],
   cajas: [],
   uda5: [],
+  posibleUda: [],
+  chartableComments: [],
   commentsCatalog: DEFAULT_COMMENTS_CATALOG,
 };
 
@@ -134,14 +136,26 @@ function aggregateReport(filteredRows, { includeUda = false, sortDescending = tr
       : `${row.item}||${row.producto}||${row.pivote}||${row.paqexist}`;
 
     if (map.has(key)) {
-      map.get(key).sumaTotal += 1;
+      const existing = map.get(key);
+      existing.sumaTotal += 1;
+      if (row.usuario && !existing.users.includes(row.usuario)) {
+        existing.users.push(row.usuario);
+      }
+      if (row.usuario) {
+        existing.userLines[row.usuario] = (existing.userLines[row.usuario] || 0) + 1;
+      }
     } else {
+      const uMap = {};
+      if (row.usuario) uMap[row.usuario] = 1;
       map.set(key, {
         id: key,
         item: row.item,
         producto: row.producto,
         pivote: row.pivote,
         paqexist: row.paqexist,
+        usuario: row.usuario || 'Sin usuario',
+        users: row.usuario ? [row.usuario] : [],
+        userLines: uMap,
         ...(includeUda ? { uda: row.uda } : {}),
         sumaTotal: 1,
         comentario: '',
@@ -172,12 +186,20 @@ export function runLneAnalysis(baseRecords, config) {
     : baseRecords;
   const piezas = aggregateReport(rawPiezas, { includeUda: false, sortDescending: true });
 
+  const posibleUdaSet = new Set((config.posibleUda || []).map((x) => String(x).trim()));
+
   const rawRefri = baseRecords
     .filter((r) => matchesAllowedAisle(r.pivote, config.refri))
-    .map((r) => ({
-      ...r,
-      uda: uda5Set.has(String(r.item).trim()) ? 'UDA5' : '',
-    }));
+    .map((r) => {
+      const code = String(r.item).trim();
+      let udaTag = '';
+      if (uda5Set.has(code)) udaTag = 'UDA5';
+      else if (posibleUdaSet.has(code)) udaTag = 'POSIBLE UDA';
+      return {
+        ...r,
+        uda: udaTag,
+      };
+    });
   const refri = aggregateReport(rawRefri, { includeUda: true, sortDescending: false });
 
   const rawCajas = baseRecords.filter((r) => matchesAllowedAisle(r.pivote, config.cajas));

@@ -32,6 +32,7 @@ export default function ReportTable({
   rows,
   includeUda = false,
   commentsCatalog = DEFAULT_COMMENTS_CATALOG,
+  chartableComments = [],
   onUpdateComment,
   onBulkUpdateComments,
   activeArea = 'piezas',
@@ -61,9 +62,6 @@ export default function ReportTable({
 
   const [selectedIds, setSelectedIds] = useState(new Set());
   const [bulkComment, setBulkComment] = useState('');
-
-  // Comentarios seleccionados para graficar (vacío por defecto hasta que el usuario elija cuáles graficar)
-  const [selectedChartComments, setSelectedChartComments] = useState(new Set());
 
   const handleSort = (key) => {
     setSortConfig((prev) => {
@@ -160,7 +158,7 @@ export default function ReportTable({
     });
   }, [rows, search, colFilters, sortConfig, includeUda]);
 
-  // Total de líneas eliminadas sumando "sumaTotal"
+  // Suma de "sumaTotal" para conteo de líneas eliminadas
   const totalEliminatedLines = useMemo(
     () => rows.reduce((acc, r) => acc + (Number(r.sumaTotal) || 0), 0),
     [rows]
@@ -171,7 +169,7 @@ export default function ReportTable({
     [processedRows]
   );
 
-  // Listado de ítems que impactaron (ordenados por impacto de sumaTotal)
+  // Ítems que impactaron con su porcentaje
   const impactedItems = useMemo(() => {
     const map = new Map();
     for (const r of rows) {
@@ -183,51 +181,91 @@ export default function ReportTable({
         map.get(code).totalLineas += qty;
       }
     }
-    return Array.from(map.values()).sort((a, b) => b.totalLineas - a.totalLineas);
-  }, [rows]);
-
-  // Suma de "sumaTotal" por comentario homologado
-  const commentSums = useMemo(() => {
-    const counts = new Map();
-    for (const row of rows) {
-      const c = String(row.comentario || '').trim();
-      if (!c) continue;
-      counts.set(c, (counts.get(c) || 0) + (Number(row.sumaTotal) || 0));
-    }
-    return Array.from(counts.entries())
-      .map(([comentario, totalLineas]) => ({ comentario, totalLineas }))
-      .sort((a, b) => b.totalLineas - a.totalLineas);
-  }, [rows]);
+    return Array.from(map.values())
+      .sort((a, b) => b.totalLineas - a.totalLineas)
+      .map((it) => ({
+        ...it,
+        pct:
+          totalEliminatedLines > 0
+            ? ((it.totalLineas / totalEliminatedLines) * 100).toFixed(1)
+            : '0.0',
+      }));
+  }, [rows, totalEliminatedLines]);
 
   const availableCommentChoices = useMemo(() => {
     const set = new Set(commentsCatalog);
-    commentSums.forEach((c) => set.add(c.comentario));
-    return Array.from(set);
-  }, [commentsCatalog, commentSums]);
-
-  const toggleChartComment = (commentName) => {
-    setSelectedChartComments((prev) => {
-      const next = new Set(prev);
-      if (next.has(commentName)) next.delete(commentName);
-      else next.add(commentName);
-      return next;
+    rows.forEach((r) => {
+      if (r.comentario) set.add(r.comentario);
     });
-  };
+    return Array.from(set);
+  }, [commentsCatalog, rows]);
 
-  // Filas graficadas: solo los comentarios que el usuario haya marcado para graficar
-  const chartedComments = useMemo(() => {
-    if (selectedChartComments.size === 0) return [];
-    const map = new Map(commentSums.map((c) => [c.comentario, c.totalLineas]));
-    return Array.from(selectedChartComments).map((commentName) => ({
-      comentario: commentName,
-      totalLineas: map.get(commentName) || 0,
-    }));
-  }, [selectedChartComments, commentSums]);
+  // Gráfica configurada desde Configuración ("chartableComments"):
+  // Si incluye "operacion", grafica usuarios y la suma total de líneas que hicieron;
+  // para otros comentarios elegidos, grafica la suma total de líneas con ese comentario.
+  const configuredChartSeries = useMemo(() => {
+    const chosen = Array.isArray(chartableComments) ? chartableComments : [];
+    if (chosen.length === 0) return [];
 
-  const maxChartVal = useMemo(() => {
-    if (chartedComments.length === 0) return 1;
-    return Math.max(...chartedComments.map((c) => c.totalLineas), 1);
-  }, [chartedComments]);
+    const series = [];
+    for (const rawOpt of chosen) {
+      const opt = String(rawOpt || '').trim();
+      if (!opt) continue;
+
+      if (opt.toLowerCase() === 'operacion') {
+        const userMap = new Map();
+        for (const r of rows) {
+          const isOpRow = String(r.comentario || '').trim().toLowerCase() === 'operacion';
+          const linesVal = Number(r.sumaTotal) || 0;
+          if (r.userLines && Object.keys(r.userLines).length > 0) {
+            for (const [uName, uCount] of Object.entries(r.userLines)) {
+              const weight = isOpRow ? linesVal : Number(uCount) || 0;
+              userMap.set(uName, (userMap.get(uName) || 0) + weight);
+            }
+          } else if (r.usuario) {
+            userMap.set(r.usuario, (userMap.get(r.usuario) || 0) + linesVal);
+          }
+        }
+        const entries = Array.from(userMap.entries()).sort((a, b) => b[1] - a[1]);
+        const sumUsers = entries.reduce((acc, [, v]) => acc + v, 0);
+        for (const [uName, val] of entries) {
+          const pct = sumUsers > 0 ? ((val / sumUsers) * 100).toFixed(1) : '0.0';
+          series.push({
+            id: `op-${uName}`,
+            label: `${uName} (Operación)`,
+            value: val,
+            pct,
+          });
+        }
+      } else {
+        const val = rows
+          .filter((r) => String(r.comentario || '').trim().toLowerCase() === opt.toLowerCase())
+          .reduce((acc, r) => acc + (Number(r.sumaTotal) || 0), 0);
+        const pct =
+          totalEliminatedLines > 0
+            ? ((val / totalEliminatedLines) * 100).toFixed(1)
+            : '0.0';
+        series.push({
+          id: `c-${opt}`,
+          label: opt,
+          value: val,
+          pct,
+        });
+      }
+    }
+
+    return series;
+  }, [chartableComments, rows, totalEliminatedLines]);
+
+  const maxChartSeriesVal = useMemo(() => {
+    if (configuredChartSeries.length === 0) return 1;
+    return Math.max(...configuredChartSeries.map((s) => s.value), 1);
+  }, [configuredChartSeries]);
+
+  const maxImpactedVal = useMemo(() => {
+    if (impactedItems.length === 0) return 1;
+    return Math.max(...impactedItems.map((i) => i.totalLineas), 1);
+  }, [impactedItems]);
 
   const allVisibleSelected =
     processedRows.length > 0 && processedRows.every((r) => selectedIds.has(r.id));
@@ -561,6 +599,7 @@ export default function ReportTable({
                         >
                           <option value="">Todos</option>
                           <option value="UDA5">UDA5</option>
+                          <option value="POSIBLE UDA">POSIBLE UDA</option>
                           <option value="__SIN_UDA__">Sin UDA</option>
                         </select>
                       </th>
@@ -630,7 +669,13 @@ export default function ReportTable({
                         {includeUda && (
                           <td className="py-2 px-3 text-center">
                             {row.uda ? (
-                              <span className="inline-block bg-amber-100 text-amber-800 font-bold px-2 py-0.5 rounded text-[11px]">
+                              <span
+                                className={`inline-block font-bold px-2 py-0.5 rounded text-[11px] ${
+                                  row.uda === 'UDA5'
+                                    ? 'bg-amber-100 text-amber-800'
+                                    : 'bg-sky-100 text-sky-800'
+                                }`}
+                              >
                                 {row.uda}
                               </span>
                             ) : (
@@ -682,102 +727,84 @@ export default function ReportTable({
             </table>
           </div>
 
-          {/* Listado de ítems que impactaron */}
-          <div className="px-4 pb-4 pt-2 border-t border-slate-200 dark:border-slate-800">
-            <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200 mb-2">
+          {/* Listado y gráfica de ítems que impactaron con su porcentaje */}
+          <div className="px-4 pb-4 pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+            <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
               <ListChecks className="w-4 h-4 text-oxxoRed" />
               Ítems que impactaron ({impactedItems.length})
             </div>
-            <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
-              {impactedItems.map((it) => (
-                <button
-                  key={it.item}
-                  type="button"
-                  onClick={() => handleColFilterChange('item', it.item)}
-                  title={`${it.producto} — ${it.totalLineas.toLocaleString('es-MX')} líneas`}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono bg-slate-100 dark:bg-slate-800 hover:bg-oxxoRed hover:text-white text-slate-800 dark:text-slate-200 transition"
-                >
-                  <span className="font-bold">{it.item}</span>
-                  <span className="text-[10px] opacity-75">
-                    ({it.totalLineas.toLocaleString('es-MX')})
-                  </span>
-                </button>
-              ))}
+            <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
+              {impactedItems.slice(0, 12).map((it) => {
+                const barPct = Math.min(Math.max(Number(it.pct) || 0, 4), 100);
+                return (
+                  <div
+                    key={it.item}
+                    onClick={() => handleColFilterChange('item', it.item)}
+                    className="cursor-pointer space-y-1 text-xs"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono font-bold text-slate-800 dark:text-slate-100 truncate pr-2">
+                        {it.item} · <span className="font-sans font-normal">{it.producto}</span>
+                      </span>
+                      <span className="font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                        {it.totalLineas.toLocaleString('es-MX')} ({it.pct}%)
+                      </span>
+                    </div>
+                    <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-oxxoRed rounded-full transition-all duration-300"
+                        style={{ width: `${barPct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
 
-        {/* Gráfica y selección de qué textos homologados graficar */}
+        {/* Gráfica reflejando lo elegido en Configuración */}
         {showSummary && (
           <div className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
             <div className="bg-oxxoDark text-white px-4 py-2.5 flex items-center justify-between text-xs font-bold">
               <span className="flex items-center gap-2">
                 <BarChart3 className="w-4 h-4 text-oxxoYellow" />
-                Gráfico de Líneas Eliminadas
+                Gráfica por Selección
               </span>
               <span className="text-[11px] font-normal text-slate-300">
-                Total: {totalEliminatedLines.toLocaleString('es-MX')}
+                Total líneas: {totalEliminatedLines.toLocaleString('es-MX')}
               </span>
             </div>
 
             <div className="p-4 space-y-4">
-              {/* Selector de qué comentarios homologados graficar */}
-              <div className="space-y-1.5">
-                <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                  Elige qué comentarios graficar:
-                </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {availableCommentChoices.map((cName) => {
-                    const active = selectedChartComments.has(cName);
-                    return (
-                      <button
-                        key={cName}
-                        type="button"
-                        onClick={() => toggleChartComment(cName)}
-                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
-                          active
-                            ? 'bg-oxxoRed text-white border-oxxoRed'
-                            : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-oxxoRed'
-                        }`}
-                      >
-                        {cName}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {chartedComments.length === 0 ? (
-                <div className="text-center py-6 text-xs text-slate-400 border-t border-slate-100 dark:border-slate-800">
-                  Selecciona arriba el comentario homologado que deseas graficar.
+              {configuredChartSeries.length === 0 ? (
+                <div className="text-center py-8 text-xs text-slate-400">
+                  Configura en <strong>Configuración → Faltante operativo</strong> qué graficar (ej.{' '}
+                  <strong>operacion</strong> para ver usuarios y líneas).
                 </div>
               ) : (
-                <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800">
-                  {chartedComments.map((item, idx) => {
-                    const pctOfMax = Math.round((item.totalLineas / maxChartVal) * 100);
-                    const pctOfTotal =
-                      totalEliminatedLines > 0
-                        ? ((item.totalLineas / totalEliminatedLines) * 100).toFixed(1)
-                        : '0.0';
+                <div className="space-y-3">
+                  {configuredChartSeries.map((sItem, idx) => {
+                    const widthPct = Math.round((sItem.value / maxChartSeriesVal) * 100);
                     const barColor = BAR_COLORS[idx % BAR_COLORS.length];
 
                     return (
-                      <div key={item.comentario} className="space-y-1">
+                      <div key={sItem.id} className="space-y-1">
                         <div className="flex items-center justify-between text-xs">
                           <span className="font-semibold text-slate-700 dark:text-slate-200 truncate pr-2">
-                            {item.comentario}
+                            {sItem.label}
                           </span>
                           <span className="font-bold text-slate-900 dark:text-white whitespace-nowrap">
-                            {item.totalLineas.toLocaleString('es-MX')}{' '}
+                            {sItem.value.toLocaleString('es-MX')}{' '}
                             <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
-                              ({pctOfTotal}%)
+                              ({sItem.pct}%)
                             </span>
                           </span>
                         </div>
                         <div className="w-full h-3 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                           <div
                             className={`h-full ${barColor} rounded-full transition-all duration-300`}
-                            style={{ width: `${Math.max(pctOfMax, 5)}%` }}
+                            style={{ width: `${Math.max(widthPct, 5)}%` }}
                           />
                         </div>
                       </div>
