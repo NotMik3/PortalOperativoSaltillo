@@ -2,27 +2,47 @@ import * as XLSX from 'xlsx';
 
 function normalizeHexColor(rgb) {
   if (!rgb) return '';
-  let hex = String(rgb).toUpperCase().replace(/^#/, '');
+  let hex = String(rgb).toUpperCase().replace(/^#/, '').trim();
   if (hex.length === 8) hex = hex.slice(2);
-  return hex;
+  if (/^[0-9A-F]{6}$/.test(hex)) return hex;
+  return '';
+}
+
+function rgbArrayToHex(rgbArr) {
+  if (!Array.isArray(rgbArr) || rgbArr.length < 3) return '';
+  const r = Math.max(0, Math.min(255, Number(rgbArr[0]) || 0));
+  const g = Math.max(0, Math.min(255, Number(rgbArr[1]) || 0));
+  const b = Math.max(0, Math.min(255, Number(rgbArr[2]) || 0));
+  return (
+    r.toString(16).padStart(2, '0') +
+    g.toString(16).padStart(2, '0') +
+    b.toString(16).padStart(2, '0')
+  ).toUpperCase();
 }
 
 /**
- * Clasifica estrictamente solo los tres códigos RGB indicados:
+ * Detecta el turno exclusivamente si el relleno coincide con:
  * - Amarillo: RGB(255, 255, 0) -> FFFF00 -> 1er Turno
  * - Verde:    RGB(0, 255, 0)   -> 00FF00 -> 2do Turno
  * - Azul:     RGB(0, 176, 240) -> 00B0F0 -> 3er Turno
- * Cualquier otro color no cuenta.
+ * Cualquier otro color no cuenta como surtido.
  */
 function detectExactShiftFromCell(cell) {
   if (!cell || !cell.s) return null;
-  const fg = cell.s.fgColor;
-  if (!fg || fg.type !== 'rgb' || !fg.rgb) return null;
+  const fg = cell.s.fgColor || cell.s.fill?.fgColor || null;
+  if (!fg) return null;
 
-  const hex = normalizeHexColor(fg.rgb);
+  let hex = '';
+  if (typeof fg.rgb === 'string' && fg.rgb.trim()) {
+    hex = normalizeHexColor(fg.rgb);
+  } else if (Array.isArray(fg.rgb)) {
+    hex = rgbArrayToHex(fg.rgb);
+  }
+
   if (hex === 'FFFF00') return '1er Turno';
   if (hex === '00FF00') return '2do Turno';
   if (hex === '00B0F0') return '3er Turno';
+
   return null;
 }
 
@@ -200,6 +220,12 @@ export function parseProductionWorkbook(workbook) {
     '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
   };
 
+  const planTotals = {
+    cajas: 0,
+    piezas: 0,
+    refri: 0,
+  };
+
   const realizedTotals = {
     cajas: 0,
     piezas: 0,
@@ -222,90 +248,97 @@ export function parseProductionWorkbook(workbook) {
     const piezasCell = preferredSheet[XLSX.utils.encode_cell({ r, c: cols.piezasCol })];
     const refriCell = preferredSheet[XLSX.utils.encode_cell({ r, c: cols.refriCol })];
 
-    const cajasRaw = parseNumericCell(cajasCell);
-    const piezasRaw = parseNumericCell(piezasCell);
-    const refriRaw = parseNumericCell(refriCell);
+    const cajasPlanVal = parseNumericCell(cajasCell);
+    const piezasPlanVal = parseNumericCell(piezasCell);
+    const refriPlanVal = parseNumericCell(refriCell);
 
-    if (!routeName && !cajasRaw && !piezasRaw && !refriRaw) continue;
+    if (!routeName && !cajasPlanVal && !piezasPlanVal && !refriPlanVal) continue;
     if (routeName.toLowerCase() === 'ruta') continue;
-    if (!routeName && (cajasRaw === demand.cajas || piezasRaw === demand.piezas)) continue;
+    if (!routeName && (cajasPlanVal === demand.cajas || piezasPlanVal === demand.piezas)) continue;
 
-    // Solo cuenta si el color coincide exactamente con Amarillo (255,255,0), Verde (0,255,0) o Azul (0,176,240)
+    planTotals.cajas += cajasPlanVal;
+    planTotals.piezas += piezasPlanVal;
+    planTotals.refri += refriPlanVal;
+
+    // Detecta el turno exclusivamente por RGB exacto:
+    // Amarillo (255,255,0) -> 1er Turno | Verde (0,255,0) -> 2do Turno | Azul (0,176,240) -> 3er Turno
     const cajasShift = detectExactShiftFromCell(cajasCell);
     const piezasShift = detectExactShiftFromCell(piezasCell);
     const refriShift = detectExactShiftFromCell(refriCell);
 
-    const cajasPaintedVal = cajasShift ? cajasRaw : 0;
-    const piezasPaintedVal = piezasShift ? piezasRaw : 0;
-    const refriPaintedVal = refriShift ? refriRaw : 0;
-
     if (cajasShift) {
-      shiftTotals[cajasShift].cajas += cajasPaintedVal;
-      realizedTotals.cajas += cajasPaintedVal;
+      shiftTotals[cajasShift].cajas += cajasPlanVal;
+      realizedTotals.cajas += cajasPlanVal;
       paintedHistory.cajas.push({
         row: r + 1,
         ruta: routeName || 'SIN RUTA',
         area: 'Cajas',
         turno: cajasShift,
-        valor: cajasPaintedVal,
+        valor: cajasPlanVal,
       });
       paintedHistory.all.push({
         row: r + 1,
         ruta: routeName || 'SIN RUTA',
         area: 'Cajas',
         turno: cajasShift,
-        valor: cajasPaintedVal,
+        valor: cajasPlanVal,
       });
     }
 
     if (piezasShift) {
-      shiftTotals[piezasShift].piezas += piezasPaintedVal;
-      realizedTotals.piezas += piezasPaintedVal;
+      shiftTotals[piezasShift].piezas += piezasPlanVal;
+      realizedTotals.piezas += piezasPlanVal;
       paintedHistory.piezas.push({
         row: r + 1,
         ruta: routeName || 'SIN RUTA',
         area: 'Piezas',
         turno: piezasShift,
-        valor: piezasPaintedVal,
+        valor: piezasPlanVal,
       });
       paintedHistory.all.push({
         row: r + 1,
         ruta: routeName || 'SIN RUTA',
         area: 'Piezas',
         turno: piezasShift,
-        valor: piezasPaintedVal,
+        valor: piezasPlanVal,
       });
     }
 
     if (refriShift) {
-      shiftTotals[refriShift].refri += refriPaintedVal;
-      realizedTotals.refri += refriPaintedVal;
+      shiftTotals[refriShift].refri += refriPlanVal;
+      realizedTotals.refri += refriPlanVal;
       paintedHistory.refri.push({
         row: r + 1,
         ruta: routeName || 'SIN RUTA',
         area: 'Refri',
         turno: refriShift,
-        valor: refriPaintedVal,
+        valor: refriPlanVal,
       });
       paintedHistory.all.push({
         row: r + 1,
         ruta: routeName || 'SIN RUTA',
         area: 'Refri',
         turno: refriShift,
-        valor: refriPaintedVal,
+        valor: refriPlanVal,
       });
     }
+
+    const surtidoRuta =
+      (cajasShift ? cajasPlanVal : 0) +
+      (piezasShift ? piezasPlanVal : 0) +
+      (refriShift ? refriPlanVal : 0);
 
     routes.push({
       id: `route-${r}-${routeName || 'sin-ruta'}`,
       ruta: routeName || 'SIN RUTA',
-      cajas: cajasPaintedVal,
-      cajasShift: cajasShift || 'Sin color válido',
-      piezas: piezasPaintedVal,
-      piezasShift: piezasShift || 'Sin color válido',
-      refri: refriPaintedVal,
-      refriShift: refriShift || 'Sin color válido',
-      totalRuta: cajasPaintedVal + piezasPaintedVal + refriPaintedVal,
+      cajas: cajasPlanVal,
+      cajasShift: cajasShift || 'Sin surtir',
+      piezas: piezasPlanVal,
+      piezasShift: piezasShift || 'Sin surtir',
+      refri: refriPlanVal,
+      refriShift: refriShift || 'Sin surtir',
+      totalRuta: cajasPlanVal + piezasPlanVal + refriPlanVal,
+      surtidoRuta,
     });
   }
 
@@ -324,6 +357,7 @@ export function parseProductionWorkbook(workbook) {
   return {
     routes,
     shiftTotals,
+    planTotals,
     areaTotals: realizedTotals,
     remainingTotals,
     lastThreePainted: {
