@@ -16,7 +16,7 @@ import {
   Moon,
 } from 'lucide-react';
 import FileUploader from './components/FileUploader';
-import ConfigPanel, { DEFAULT_CEDIS_LIST, DEFAULT_DEMAND_ALERT_RULES } from './components/ConfigPanel';
+import ConfigPanel, { DEFAULT_CEDIS_LIST, DEFAULT_AVANCE_RULES } from './components/ConfigPanel';
 import ReportTable from './components/ReportTable';
 import HistoryPanel from './components/HistoryPanel';
 import StoresTab from './components/StoresTab';
@@ -89,14 +89,14 @@ export default function App() {
     }
   });
 
-  const [demandAlertRules, setDemandAlertRules] = useState(() => {
+  const [avanceRules, setAvanceRules] = useState(() => {
     try {
-      const saved = localStorage.getItem('portal_operaciones_demand_rules_v1');
-      if (!saved) return DEFAULT_DEMAND_ALERT_RULES;
+      const saved = localStorage.getItem('portal_operaciones_avance_rules_v1');
+      if (!saved) return DEFAULT_AVANCE_RULES;
       const parsed = JSON.parse(saved);
-      return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_DEMAND_ALERT_RULES;
+      return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_AVANCE_RULES;
     } catch {
-      return DEFAULT_DEMAND_ALERT_RULES;
+      return DEFAULT_AVANCE_RULES;
     }
   });
 
@@ -284,11 +284,11 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('portal_operaciones_demand_rules_v1', JSON.stringify(demandAlertRules));
+      localStorage.setItem('portal_operaciones_avance_rules_v1', JSON.stringify(avanceRules));
     } catch {
       // Ignorar
     }
-  }, [demandAlertRules]);
+  }, [avanceRules]);
 
   useEffect(() => {
     try {
@@ -702,51 +702,31 @@ export default function App() {
     [dashboardAreaBreakdown]
   );
 
-  const demandDynamicStyle = useMemo(() => {
-    const sortedRules = [...(demandAlertRules || [])].sort(
-      (a, b) => Number(a.maxRemaining || 0) - Number(b.maxRemaining || 0)
+  const getAreaAlertStyle = (areaKey, restantePctNum) => {
+    const rulesForArea = (avanceRules || []).filter(
+      (r) => !r.area || r.area === 'TODAS' || r.area === areaKey
+    );
+    const sortedRules = [...rulesForArea].sort(
+      (a, b) => Number(a.maxRemainingPct || 0) - Number(b.maxRemainingPct || 0)
     );
     const matched = sortedRules.find(
-      (r) => demandRestanteNumber < Number(r.maxRemaining || 0)
+      (r) => restantePctNum < Number(r.maxRemainingPct || 0)
     );
     if (!matched) {
-      return {
-        textClass: 'text-white',
-        boxClass: 'bg-oxxoDark text-white',
-      };
+      return 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800';
     }
 
     const blinkClass = matched.blink ? 'animate-pulse' : '';
-    const colorMap = {
-      emerald: {
-        textClass: 'text-emerald-600 dark:text-emerald-400',
-        boxClass: `bg-emerald-50 dark:bg-emerald-950/50 border-emerald-500 ring-2 ring-emerald-500/40 ${blinkClass}`,
-      },
-      amber: {
-        textClass: 'text-amber-600 dark:text-amber-300',
-        boxClass: `bg-amber-50 dark:bg-amber-950/50 border-amber-500 ring-2 ring-amber-400/40 ${blinkClass}`,
-      },
-      red: {
-        textClass: 'text-red-600 dark:text-red-400',
-        boxClass: `bg-red-50 dark:bg-red-950/50 border-red-500 ring-2 ring-red-500/40 ${blinkClass}`,
-      },
-      sky: {
-        textClass: 'text-sky-600 dark:text-sky-300',
-        boxClass: `bg-sky-50 dark:bg-sky-950/50 border-sky-500 ring-2 ring-sky-400/40 ${blinkClass}`,
-      },
-      purple: {
-        textClass: 'text-purple-600 dark:text-purple-300',
-        boxClass: `bg-purple-50 dark:bg-purple-950/50 border-purple-500 ring-2 ring-purple-400/40 ${blinkClass}`,
-      },
+    const palette = {
+      emerald: `bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-2 ring-emerald-400/40 ${blinkClass}`,
+      amber: `bg-amber-50 dark:bg-amber-950/40 border-amber-500 ring-2 ring-amber-400/40 ${blinkClass}`,
+      red: `bg-red-50 dark:bg-red-950/40 border-red-500 ring-2 ring-red-400/40 ${blinkClass}`,
+      sky: `bg-sky-50 dark:bg-sky-950/40 border-sky-500 ring-2 ring-sky-400/40 ${blinkClass}`,
+      purple: `bg-purple-50 dark:bg-purple-950/40 border-purple-500 ring-2 ring-purple-400/40 ${blinkClass}`,
     };
 
-    return (
-      colorMap[matched.color] || {
-        textClass: `text-white ${blinkClass}`,
-        boxClass: 'bg-oxxoDark text-white',
-      }
-    );
-  }, [demandAlertRules, demandRestanteNumber]);
+    return palette[matched.color] || 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800';
+  };
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors">
@@ -896,7 +876,7 @@ export default function App() {
               {sidebarExpanded && <span className="truncate">DASHBOARD</span>}
             </button>
 
-            {/* Subcarpetas debajo de DASHBOARD */}
+            {/* Subcarpetas en orden alfabético debajo de DASHBOARD */}
             <div
               className={`space-y-1.5 pt-1 ${
                 sidebarExpanded
@@ -904,7 +884,6 @@ export default function App() {
                   : 'border-t border-slate-200 dark:border-slate-800 pt-2'
               }`}
             >
-              {/* Subcarpeta 1: Faltante operativo */}
               <button
                 type="button"
                 onClick={() => {
@@ -928,30 +907,6 @@ export default function App() {
                 {sidebarExpanded && <span className="truncate">Faltante operativo</span>}
               </button>
 
-              {/* Subcarpeta 2: Seguimiento tiendas */}
-              <button
-                type="button"
-                onClick={() => {
-                  setSidebarTab('tiendas');
-                  setSidebarExpanded(false);
-                }}
-                title="SEGUIMIENTO TIENDAS"
-                className={`w-full flex items-center ${
-                  sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
-                } py-2 rounded-lg text-xs font-bold transition ${
-                  sidebarTab === 'tiendas'
-                    ? 'bg-oxxoYellow text-slate-900 shadow-sm'
-                    : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
-                }`}
-              >
-                {sidebarExpanded && (
-                  <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
-                )}
-                <Store className="w-4 h-4 shrink-0" />
-                {sidebarExpanded && <span className="truncate">Seguimiento tiendas</span>}
-              </button>
-
-              {/* Subcarpeta 3: Plan de produccion */}
               <button
                 type="button"
                 onClick={() => {
@@ -972,6 +927,28 @@ export default function App() {
                 )}
                 <Factory className="w-4 h-4 shrink-0" />
                 {sidebarExpanded && <span className="truncate">Plan de produccion</span>}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSidebarTab('tiendas');
+                  setSidebarExpanded(false);
+                }}
+                title="SEGUIMIENTO TIENDAS"
+                className={`w-full flex items-center ${
+                  sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
+                } py-2 rounded-lg text-xs font-bold transition ${
+                  sidebarTab === 'tiendas'
+                    ? 'bg-oxxoYellow text-slate-900 shadow-sm'
+                    : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
+                }`}
+              >
+                {sidebarExpanded && (
+                  <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
+                )}
+                <Store className="w-4 h-4 shrink-0" />
+                {sidebarExpanded && <span className="truncate">Seguimiento tiendas</span>}
               </button>
             </div>
           </div>
@@ -1007,17 +984,17 @@ export default function App() {
         </aside>
 
         {/* Contenido principal */}
-        <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-6 space-y-6">
+        <main className="flex-1 max-w-full w-full mx-auto px-4 md:px-6 py-6 space-y-6">
           {/* Vista 1: DASHBOARD */}
           {sidebarTab === 'dashboard' && (
             <section className="space-y-6">
 
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-5 items-start">
-                {/* 1. Demanda más grande, actualizada por turno o General, cuadro completo parpadea según color elegido */}
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-6 gap-5 items-start">
+                {/* 1. Demanda grande + áreas parpadeantes según % restante configurado en Avance de produccion */}
                 <div
                   onClick={() => setSidebarTab('produccion')}
-                  className={`lg:col-span-2 cursor-pointer rounded-2xl border-2 p-6 shadow-md hover:border-oxxoRed transition space-y-4 ${demandDynamicStyle.boxClass}`}
+                  className="xl:col-span-3 cursor-pointer rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm hover:border-oxxoRed transition space-y-4"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
@@ -1025,47 +1002,50 @@ export default function App() {
                     </span>
                   </div>
 
-                  <div className="rounded-xl bg-white/85 dark:bg-slate-900/85 px-4 py-4 text-center border border-slate-200/80 dark:border-slate-800">
-                    <div className={`text-5xl font-black tracking-tight ${demandDynamicStyle.textClass}`}>
+                  <div className="rounded-xl bg-slate-50 dark:bg-slate-950 px-4 py-5 text-center border border-slate-200/80 dark:border-slate-800">
+                    <div className="text-5xl md:text-6xl font-black tracking-tight text-oxxoRed">
                       {demandTotalNumber.toLocaleString('es-MX')}
                     </div>
-                    <div className="text-xs font-semibold text-slate-600 dark:text-slate-300 mt-1">
+                    <div className="text-xs font-semibold text-slate-600 dark:text-slate-300 mt-1.5">
                       Restante: {demandRestanteNumber.toLocaleString('es-MX')}
                     </div>
                   </div>
 
                   <div className="grid grid-cols-3 gap-3 pt-1">
-                    {dashboardAreaBreakdown.map((ar) => (
-                      <div
-                        key={ar.key}
-                        className="rounded-xl bg-white/80 dark:bg-slate-950/80 border border-slate-200/80 dark:border-slate-800 p-2.5 flex flex-col items-center text-center space-y-1"
-                      >
-                        <PastelPieChart
-                          value={ar.surtido}
-                          total={ar.demanda}
-                          label={ar.label}
-                          primaryColor="#16a34a"
-                          secondaryColor="#94a3b8"
-                          size={72}
-                          strokeWidth={9}
-                        />
-                        <div className="text-[11px] font-extrabold text-emerald-600 leading-tight">
-                          {ar.surtido.toLocaleString('es-MX')} ({ar.surtidoPct}%)
+                    {dashboardAreaBreakdown.map((ar) => {
+                      const areaAlertClass = getAreaAlertStyle(ar.key, Number(ar.restantePct) || 0);
+                      return (
+                        <div
+                          key={ar.key}
+                          className={`rounded-xl border p-3 flex flex-col items-center text-center space-y-1 transition ${areaAlertClass}`}
+                        >
+                          <PastelPieChart
+                            value={ar.surtido}
+                            total={ar.demanda}
+                            label={ar.label}
+                            primaryColor="#16a34a"
+                            secondaryColor="#94a3b8"
+                            size={76}
+                            strokeWidth={9}
+                          />
+                          <div className="text-[11px] font-extrabold text-emerald-600 leading-tight">
+                            {ar.surtido.toLocaleString('es-MX')} ({ar.surtidoPct}%)
+                          </div>
+                          <div className="text-[10px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">
+                            Rest: {ar.restante.toLocaleString('es-MX')} ({ar.restantePct}%)
+                          </div>
                         </div>
-                        <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 leading-tight">
-                          Rest: {ar.restante.toLocaleString('es-MX')} ({ar.restantePct}%)
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
 
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400 pt-1">
+                  <p className="text-[10px] text-slate-400 pt-1">
                     {formatLastUpdated(productionUpdatedAt)}
                   </p>
                 </div>
 
                 {/* 2. Tiendas cerradas: total + enlistado con punto rojo parpadeante en cada una */}
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden flex flex-col">
+                <div className="xl:col-span-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden flex flex-col">
                   <div
                     onClick={() => setSidebarTab('tiendas')}
                     className="cursor-pointer p-4 border-b border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition"
@@ -1110,7 +1090,7 @@ export default function App() {
                 </div>
 
                 {/* 3. Aperturas pendientes: total + enlistado con botón amarillo parpadeante en cada una */}
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden flex flex-col">
+                <div className="xl:col-span-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden flex flex-col">
                   <div
                     onClick={() => setSidebarTab('tiendas')}
                     className="cursor-pointer p-4 border-b border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition"
@@ -1162,7 +1142,7 @@ export default function App() {
                 {/* 4. Faltante operativo: acumulado de 3 turnos + turno elegido, parpadea en rojo si > 50, sin texto de alerta */}
                 <div
                   onClick={() => setSidebarTab('faltante')}
-                  className={`cursor-pointer rounded-xl border p-5 shadow-sm transition flex flex-col justify-between ${
+                  className={`xl:col-span-1 cursor-pointer rounded-xl border p-5 shadow-sm transition flex flex-col justify-between ${
                     dashboardFaltanteInfo.selectedShiftLines > 50
                       ? 'border-red-500 bg-red-50/50 dark:bg-red-950/30 ring-2 ring-red-500/30'
                       : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-oxxoRed'
@@ -1346,8 +1326,8 @@ export default function App() {
               cedisList={cedisList}
               onUpdateCedisList={setCedisList}
               onChangeCedis={setCedisName}
-              demandAlertRules={demandAlertRules}
-              onUpdateDemandAlertRules={setDemandAlertRules}
+              avanceRules={avanceRules}
+              onUpdateAvanceRules={setAvanceRules}
               shiftsConfig={shiftsConfig}
               onUpdateShiftsConfig={handleUpdateShiftsConfig}
               darkMode={darkMode}

@@ -41,15 +41,15 @@ export const COLOR_PALETTES = [
 
 // Pestañas ordenadas alfabéticamente:
 // Cedis -> Faltante operativo -> Personalizacion -> Rol de turnos -> Seguimiento a tiendas
-export const DEFAULT_DEMAND_ALERT_RULES = [
-  { id: 'r1', maxRemaining: 50000, color: 'emerald', blink: true },
-  { id: 'r2', maxRemaining: 100000, color: 'amber', blink: true },
-  { id: 'r3', maxRemaining: 200000, color: 'red', blink: true },
+export const DEFAULT_AVANCE_RULES = [
+  { id: 'a1', area: 'TODAS', maxRemainingPct: 30, color: 'emerald', blink: true },
+  { id: 'a2', area: 'TODAS', maxRemainingPct: 70, color: 'amber', blink: true },
+  { id: 'a3', area: 'TODAS', maxRemainingPct: 100, color: 'red', blink: true },
 ];
 
 const CONFIG_TABS_ALPHABETICAL = [
+  { id: 'avance', label: 'Avance de produccion', icon: Layers, activeClass: 'bg-oxxoRed text-white' },
   { id: 'cedis', label: 'Cedis', icon: Building2, activeClass: 'bg-oxxoRed text-white' },
-  { id: 'demanda', label: 'Demanda', icon: Layers, activeClass: 'bg-oxxoDark text-white' },
   { id: 'faltante', label: 'Faltante operativo', icon: Layers, activeClass: 'bg-oxxoRed text-white' },
   { id: 'apariencia', label: 'Personalizacion', icon: Palette, activeClass: 'bg-oxxoDark text-white' },
   { id: 'turnos', label: 'Rol de turnos', icon: Clock, activeClass: 'bg-emerald-700 text-white' },
@@ -64,8 +64,8 @@ export default function ConfigPanel({
   cedisList = DEFAULT_CEDIS_LIST,
   onUpdateCedisList,
   onChangeCedis,
-  demandAlertRules = DEFAULT_DEMAND_ALERT_RULES,
-  onUpdateDemandAlertRules,
+  avanceRules = DEFAULT_AVANCE_RULES,
+  onUpdateAvanceRules,
   shiftsConfig = DEFAULT_SHIFTS_CONFIG,
   onUpdateShiftsConfig,
   darkMode = false,
@@ -87,13 +87,14 @@ export default function ConfigPanel({
   const [chartableComments, setChartableComments] = useState([]);
   const [commentsText, setCommentsText] = useState('');
   const [storesCommentsText, setStoresCommentsText] = useState('');
-  const [localDemandRules, setLocalDemandRules] = useState(
-    Array.isArray(demandAlertRules) && demandAlertRules.length > 0
-      ? demandAlertRules
-      : DEFAULT_DEMAND_ALERT_RULES
+  const [localAvanceRules, setLocalAvanceRules] = useState(
+    Array.isArray(avanceRules) && avanceRules.length > 0
+      ? avanceRules
+      : DEFAULT_AVANCE_RULES
   );
-  const [newRuleMax, setNewRuleMax] = useState('50000');
-  const [newRuleColor, setNewRuleColor] = useState('emerald');
+  const [newRuleArea, setNewRuleArea] = useState('TODAS');
+  const [newRulePct, setNewRulePct] = useState('50');
+  const [newRuleColor, setNewRuleColor] = useState('amber');
   const [newRuleBlink, setNewRuleBlink] = useState(true);
   const [localShifts, setLocalShifts] = useState(shiftsConfig);
   const [savedNotice, setSavedNotice] = useState(false);
@@ -162,8 +163,8 @@ export default function ConfigPanel({
           ? parsedStoresComments
           : DEFAULT_STORES_COMMENTS_CATALOG,
     });
-    if (onUpdateDemandAlertRules) {
-      onUpdateDemandAlertRules(localDemandRules);
+    if (onUpdateAvanceRules) {
+      onUpdateAvanceRules(localAvanceRules);
     }
     if (onUpdateShiftsConfig) {
       onUpdateShiftsConfig(localShifts);
@@ -425,28 +426,42 @@ export default function ConfigPanel({
         </div>
       )}
 
-            {/* Pestaña Demanda: parámetros y color parpadeante según restante */}
-      {activeConfigTab === 'demanda' && (
-        <div className="max-w-2xl rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-4">
+      {/* Pestaña Avance de produccion: parpadeo y color por área según porcentaje restante */}
+      {activeConfigTab === 'avance' && (
+        <div className="max-w-3xl rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-4">
           <div>
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
-              Parámetros y Color de Demanda (según Restante)
+              Avance de produccion — Parpadeo y Color por Área (% Restante)
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Configura el límite del restante y el color con parpadeo para el indicador de demanda
-              en el Dashboard (ej. debajo de 50,000 verde, debajo de 100,000 amarillo, debajo de
-              200,000 rojo).
+              Elige el porcentaje de restante y el color parpadeante para cada área (Cajas, Piezas,
+              Refri o Todas) en el Dashboard.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={newRuleArea}
+              onChange={(e) => setNewRuleArea(e.target.value)}
+              className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-semibold focus:outline-none focus:border-oxxoRed"
+            >
+              <option value="TODAS">Todas las áreas</option>
+              <option value="cajas">Cajas</option>
+              <option value="piezas">Piezas</option>
+              <option value="refri">Refri</option>
+            </select>
+
             <input
               type="number"
-              value={newRuleMax}
-              onChange={(e) => setNewRuleMax(e.target.value)}
-              placeholder="Restante menor a..."
-              className="w-36 px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
+              min="0"
+              max="100"
+              step="1"
+              value={newRulePct}
+              onChange={(e) => setNewRulePct(e.target.value)}
+              placeholder="% Restante menor a..."
+              className="w-32 px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
             />
+
             <select
               value={newRuleColor}
               onChange={(e) => setNewRuleColor(e.target.value)}
@@ -458,6 +473,7 @@ export default function ConfigPanel({
               <option value="sky">Azul</option>
               <option value="purple">Morado</option>
             </select>
+
             <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 px-2">
               <input
                 type="checkbox"
@@ -467,16 +483,18 @@ export default function ConfigPanel({
               />
               Parpadea
             </label>
+
             <button
               type="button"
               onClick={() => {
-                const lim = Number(newRuleMax);
-                if (Number.isNaN(lim) || lim <= 0) return;
-                setLocalDemandRules((prev) => [
+                const pctVal = Number(newRulePct);
+                if (Number.isNaN(pctVal) || pctVal <= 0 || pctVal > 100) return;
+                setLocalAvanceRules((prev) => [
                   ...prev,
                   {
-                    id: `r-${Date.now()}`,
-                    maxRemaining: lim,
+                    id: `a-${Date.now()}`,
+                    area: newRuleArea,
+                    maxRemainingPct: pctVal,
                     color: newRuleColor,
                     blink: newRuleBlink,
                   },
@@ -485,41 +503,81 @@ export default function ConfigPanel({
               className="inline-flex items-center gap-1 px-3.5 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition"
             >
               <Plus className="w-3.5 h-3.5" />
-              Agregar regla
+              Agregar
             </button>
           </div>
 
           <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-            {localDemandRules.map((rule) => (
+            {localAvanceRules.map((rule) => (
               <div
                 key={rule.id}
                 className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs bg-white dark:bg-slate-950"
               >
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
-                    Restante &lt; {Number(rule.maxRemaining).toLocaleString('es-MX')}
-                  </span>
-                  <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 uppercase">
-                    {rule.color === 'emerald'
-                      ? 'Verde'
-                      : rule.color === 'amber'
-                      ? 'Amarillo'
-                      : rule.color === 'red'
-                      ? 'Rojo'
-                      : rule.color === 'sky'
-                      ? 'Azul'
-                      : 'Morado'}
-                  </span>
+                  <select
+                    value={rule.area || 'TODAS'}
+                    onChange={(e) =>
+                      setLocalAvanceRules((prev) =>
+                        prev.map((item) =>
+                          item.id === rule.id ? { ...item, area: e.target.value } : item
+                        )
+                      )
+                    }
+                    className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold"
+                  >
+                    <option value="TODAS">Todas</option>
+                    <option value="cajas">Cajas</option>
+                    <option value="piezas">Piezas</option>
+                    <option value="refri">Refri</option>
+                  </select>
+
+                  <span className="text-slate-600 dark:text-slate-300">Restante &lt;</span>
+                  <input
+                    type="number"
+                    min="1"
+                    max="100"
+                    value={rule.maxRemainingPct}
+                    onChange={(e) =>
+                      setLocalAvanceRules((prev) =>
+                        prev.map((item) =>
+                          item.id === rule.id
+                            ? { ...item, maxRemainingPct: Number(e.target.value) || 0 }
+                            : item
+                        )
+                      )
+                    }
+                    className="w-20 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono font-bold text-right"
+                  />
+                  <span className="font-bold">%</span>
+
+                  <select
+                    value={rule.color}
+                    onChange={(e) =>
+                      setLocalAvanceRules((prev) =>
+                        prev.map((item) =>
+                          item.id === rule.id ? { ...item, color: e.target.value } : item
+                        )
+                      )
+                    }
+                    className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold"
+                  >
+                    <option value="emerald">Verde</option>
+                    <option value="amber">Amarillo</option>
+                    <option value="red">Rojo</option>
+                    <option value="sky">Azul</option>
+                    <option value="purple">Morado</option>
+                  </select>
+
                   <button
                     type="button"
                     onClick={() =>
-                      setLocalDemandRules((prev) =>
+                      setLocalAvanceRules((prev) =>
                         prev.map((item) =>
                           item.id === rule.id ? { ...item, blink: !item.blink } : item
                         )
                       )
                     }
-                    className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                    className={`px-2 py-1 rounded text-[10px] font-bold ${
                       rule.blink
                         ? 'bg-emerald-100 text-emerald-800'
                         : 'bg-slate-200 text-slate-600'
@@ -532,7 +590,7 @@ export default function ConfigPanel({
                 <button
                   type="button"
                   onClick={() =>
-                    setLocalDemandRules((prev) => prev.filter((item) => item.id !== rule.id))
+                    setLocalAvanceRules((prev) => prev.filter((item) => item.id !== rule.id))
                   }
                   title="Quitar regla"
                   className="p-1.5 text-slate-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-slate-800 rounded transition"
