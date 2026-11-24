@@ -20,6 +20,7 @@ import ConfigPanel, { DEFAULT_CEDIS_LIST, DEFAULT_AVANCE_RULES } from './compone
 import ReportTable from './components/ReportTable';
 import HistoryPanel from './components/HistoryPanel';
 import StoresTab from './components/StoresTab';
+import PlantillasTab, { DEFAULT_TEAMS, DEFAULT_STAFF } from './components/PlantillasTab';
 import ProductionTab from './components/ProductionTab';
 import {
   DEFAULT_CONFIG,
@@ -177,6 +178,30 @@ export default function App() {
       return [];
     }
   });
+
+  const [teamsList, setTeamsList] = useState(() => {
+    try {
+      const saved = localStorage.getItem('portal_operaciones_teams_v4');
+      if (!saved) return DEFAULT_TEAMS;
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_TEAMS;
+    } catch {
+      return DEFAULT_TEAMS;
+    }
+  });
+
+  const [staffList, setStaffList] = useState(() => {
+    try {
+      const saved = localStorage.getItem('portal_operaciones_staff_v4');
+      if (!saved) return DEFAULT_STAFF;
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) ? parsed : DEFAULT_STAFF;
+    } catch {
+      return DEFAULT_STAFF;
+    }
+  });
+
+  const [showMorePlantillaDash, setShowMorePlantillaDash] = useState(false);
 
   const [productionData, setProductionData] = useState(() => {
     try {
@@ -361,6 +386,22 @@ export default function App() {
     }
   }, [beerStores]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem('portal_operaciones_teams_v4', JSON.stringify(teamsList));
+    } catch {
+      // Ignorar
+    }
+  }, [teamsList]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('portal_operaciones_staff_v4', JSON.stringify(staffList));
+    } catch {
+      // Ignorar
+    }
+  }, [staffList]);
+
   const formatLastUpdated = (isoStr) => {
     if (!isoStr) return 'Sin actualización registrada';
     const d = new Date(isoStr);
@@ -380,6 +421,8 @@ export default function App() {
       ? 'SEGUIMIENTO TIENDAS'
       : sidebarTab === 'produccion'
       ? 'PLAN DE PRODUCCION'
+      : sidebarTab === 'plantillas'
+      ? 'PLANTILLAS'
       : 'CONFIGURACIÓN';
 
   const displayCedis = (cedisName || 'Saltillo').trim().toUpperCase();
@@ -732,6 +775,33 @@ export default function App() {
     [dashboardAreaBreakdown]
   );
 
+  const dashboardPlantillaStats = useMemo(() => {
+    const activeMembers = (staffList || []).filter((m) => m.asistencia === 'ASISTIO');
+    const getEffectiveTeam = (m) => m.flexibilidad || m.equipo || '';
+
+    const surtidoresPorArea = (teamsList || [])
+      .filter((t) => String(t).toLowerCase().includes('surtido'))
+      .map((t) => {
+        const count = activeMembers.filter((m) => getEffectiveTeam(m) === t).length;
+        return { equipo: t, count };
+      });
+
+    const otrosEquipos = (teamsList || [])
+      .filter((t) => !String(t).toLowerCase().includes('surtido'))
+      .map((t) => {
+        const count = activeMembers.filter((m) => getEffectiveTeam(m) === t).length;
+        return { equipo: t, count };
+      });
+
+    const ausentismos = (staffList || []).filter((m) => m.asistencia !== 'ASISTIO');
+
+    return {
+      surtidoresPorArea,
+      otrosEquipos,
+      ausentismos,
+    };
+  }, [staffList, teamsList]);
+
   const getAreaAlertStyle = (areaKey, restantePctNum) => {
     const rulesForArea = (avanceRules || []).filter(
       (r) => !r.area || r.area === 'TODAS' || r.area === areaKey
@@ -968,6 +1038,28 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
+                  setSidebarTab('plantillas');
+                  setSidebarExpanded(false);
+                }}
+                title="PLANTILLAS"
+                className={`w-full flex items-center ${
+                  sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
+                } py-2 rounded-lg text-xs font-bold transition ${
+                  sidebarTab === 'plantillas'
+                    ? 'bg-oxxoRed text-white shadow-sm'
+                    : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
+                }`}
+              >
+                {sidebarExpanded && (
+                  <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
+                )}
+                <Clock className="w-4 h-4 shrink-0" />
+                {sidebarExpanded && <span className="truncate">Plantillas</span>}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
                   setSidebarTab('tiendas');
                   setSidebarExpanded(false);
                 }}
@@ -1183,77 +1275,157 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* 4. Faltante operativo minimalista sin etiqueta de turno redundante */}
-                <div
-                  onClick={() => setSidebarTab('faltante')}
-                  className="xl:col-span-2 cursor-pointer py-1.5 flex flex-col justify-between space-y-2"
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
+                {/* 4 & 5. Faltante operativo arriba + Tiendas de SAL300 sin cerveza debajo */}
+                <div className="xl:col-span-2 py-1.5 space-y-5">
+                  <div
+                    onClick={() => setSidebarTab('faltante')}
+                    className="cursor-pointer flex flex-col justify-between space-y-2 pb-4 border-b border-slate-200/80 dark:border-slate-800/80"
+                  >
+                    <div>
                       <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                         Faltante Operativo
                       </span>
+
+                      <div className="mt-2 text-4xl font-black tracking-tight text-slate-900 dark:text-white">
+                        <span
+                          className={
+                            dashboardFaltanteInfo.selectedShiftLines > 50
+                              ? 'text-red-600 animate-pulse'
+                              : ''
+                          }
+                        >
+                          {dashboardFaltanteInfo.selectedShiftLines.toLocaleString('es-MX')}
+                        </span>
+                      </div>
+
+                      <div className="mt-1.5 text-xs font-bold text-slate-700 dark:text-slate-200">
+                        Acumulado 3 turnos:{' '}
+                        <span className="text-oxxoRed">
+                          {dashboardFaltanteInfo.accumulated3Shifts.toLocaleString('es-MX')}
+                        </span>
+                      </div>
                     </div>
 
-                    <div className="mt-2 text-4xl font-black tracking-tight text-slate-900 dark:text-white">
-                      <span
-                        className={
-                          dashboardFaltanteInfo.selectedShiftLines > 50
-                            ? 'text-red-600 animate-pulse'
-                            : ''
-                        }
-                      >
-                        {dashboardFaltanteInfo.selectedShiftLines.toLocaleString('es-MX')}
-                      </span>
-                    </div>
-
-                    <div className="mt-1.5 text-xs font-bold text-slate-700 dark:text-slate-200">
-                      Acumulado 3 turnos:{' '}
-                      <span className="text-oxxoRed">
-                        {dashboardFaltanteInfo.accumulated3Shifts.toLocaleString('es-MX')}
-                      </span>
-                    </div>
+                    <p className="text-[10px] text-slate-400 pt-1">
+                      {formatLastUpdated(dashboardFaltanteInfo.updatedAt)}
+                    </p>
                   </div>
 
-                  <p className="text-[10px] text-slate-400 pt-2">
-                    {formatLastUpdated(dashboardFaltanteInfo.updatedAt)}
-                  </p>
-                </div>
-
-                {/* 5. Tiendas con cerveza */}
-                <div className="xl:col-span-2 py-1.5 space-y-2">
-                  <div
-                    onClick={() => setSidebarTab('tiendas')}
-                    className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
-                  >
-                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      Tiendas con cerveza
-                    </span>
-                    <div className="text-3xl font-extrabold text-amber-500 mt-0.5">
-                      {beerStores.length}
+                  {/* Tiendas de SAL300 sin cerveza debajo de Faltante Operativo */}
+                  <div className="space-y-2">
+                    <div
+                      onClick={() => setSidebarTab('tiendas')}
+                      className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
+                    >
+                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        Tiendas de SAL300 sin cerveza
+                      </span>
+                      <div className="text-3xl font-extrabold text-amber-500 mt-0.5">
+                        {beerStores.length}
+                      </div>
                     </div>
-                  </div>
-                  <div className="overflow-y-auto max-h-60 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
-                    {beerStores.length === 0 ? (
-                      <div className="py-3 text-slate-400">Sin tiendas con cerveza.</div>
-                    ) : (
-                      beerStores.map((b) => (
-                        <div key={b.id} className="py-2 flex items-center justify-between gap-2">
-                          <div className="truncate">
-                            <span className="font-mono font-bold text-slate-800 dark:text-slate-100 mr-1.5">
-                              {b.retek || '—'}
-                            </span>
-                            <span className="text-slate-600 dark:text-slate-300">
-                              {b.tienda || '—'}
+                    <div className="overflow-y-auto max-h-48 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
+                      {beerStores.length === 0 ? (
+                        <div className="py-3 text-slate-400">Sin tiendas de SAL300 sin cerveza.</div>
+                      ) : (
+                        beerStores.map((b) => (
+                          <div key={b.id} className="py-2 flex items-center justify-between gap-2">
+                            <div className="truncate">
+                              <span className="font-mono font-bold text-slate-800 dark:text-slate-100 mr-1.5">
+                                {b.retek || '—'}
+                              </span>
+                              <span className="text-slate-600 dark:text-slate-300">
+                                {b.tienda || '—'}
+                              </span>
+                            </div>
+                            <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300 shrink-0">
+                              {b.estatus || b.comentario || ''}
                             </span>
                           </div>
-                          <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300 shrink-0">
-                            {b.estatus || b.comentario || ''}
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 6. Surtidores por área (solo surtido) + botón Mostrar más para ausentismos y demás equipos */}
+                <div className="xl:col-span-2 py-1.5 space-y-2.5">
+                  <div
+                    onClick={() => setSidebarTab('plantillas')}
+                    className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between"
+                  >
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Surtidores por área
+                    </span>
+                  </div>
+
+                  <div className="divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
+                    {dashboardPlantillaStats.surtidoresPorArea.length === 0 ? (
+                      <div className="py-2 text-slate-400">Sin áreas de surtido.</div>
+                    ) : (
+                      dashboardPlantillaStats.surtidoresPorArea.map((item) => (
+                        <div
+                          key={item.equipo}
+                          className="py-2 flex items-center justify-between gap-2"
+                        >
+                          <span className="font-semibold text-slate-700 dark:text-slate-200 truncate">
+                            {item.equipo}
+                          </span>
+                          <span className="text-base font-black text-emerald-600">
+                            {item.count}
                           </span>
                         </div>
                       ))
                     )}
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowMorePlantillaDash((prev) => !prev)}
+                    className="text-[11px] font-bold text-oxxoRed hover:underline"
+                  >
+                    {showMorePlantillaDash ? 'Mostrar menos' : 'Mostrar más'}
+                  </button>
+
+                  {showMorePlantillaDash && (
+                    <div className="pt-2 space-y-3 border-t border-slate-200/80 dark:border-slate-800/80 text-xs">
+                      <div className="space-y-1">
+                        <div className="text-[10px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
+                          Demás equipos
+                        </div>
+                        {dashboardPlantillaStats.otrosEquipos.map((eq) => (
+                          <div
+                            key={eq.equipo}
+                            className="flex items-center justify-between py-1 text-slate-700 dark:text-slate-200"
+                          >
+                            <span className="truncate">{eq.equipo}</span>
+                            <span className="font-bold">{eq.count}</span>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="text-[10px] font-extrabold uppercase text-red-600">
+                          Ausentismos ({dashboardPlantillaStats.ausentismos.length})
+                        </div>
+                        {dashboardPlantillaStats.ausentismos.length === 0 ? (
+                          <div className="text-[11px] text-slate-400">Sin ausentismos.</div>
+                        ) : (
+                          dashboardPlantillaStats.ausentismos.map((a) => (
+                            <div
+                              key={a.id}
+                              className="flex items-center justify-between py-1 text-slate-700 dark:text-slate-200"
+                            >
+                              <span className="truncate">{a.nombre}</span>
+                              <span className="text-[10px] font-bold text-red-600">
+                                {a.asistencia}
+                              </span>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             </section>
@@ -1396,6 +1568,24 @@ export default function App() {
               onFileLoaded={handleProductionFileLoaded}
               error={productionError}
               fileName={productionFileName}
+            />
+          )}
+
+          {/* Vista: PLANTILLAS (v4) */}
+          {sidebarTab === 'plantillas' && (
+            <PlantillasTab
+              teams={teamsList}
+              onUpdateTeams={setTeamsList}
+              staff={staffList}
+              onAddStaff={(member) => setStaffList((prev) => [member, ...prev])}
+              onUpdateStaff={(id, patch) =>
+                setStaffList((prev) =>
+                  prev.map((item) => (item.id === id ? { ...item, ...patch } : item))
+                )
+              }
+              onDeleteStaff={(id) =>
+                setStaffList((prev) => prev.filter((item) => item.id !== id))
+              }
             />
           )}
 
