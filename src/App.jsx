@@ -20,7 +20,7 @@ import ConfigPanel, { DEFAULT_CEDIS_LIST, DEFAULT_AVANCE_RULES } from './compone
 import ReportTable from './components/ReportTable';
 import HistoryPanel from './components/HistoryPanel';
 import StoresTab from './components/StoresTab';
-import PlantillasTab, { DEFAULT_TEAMS, DEFAULT_STAFF } from './components/PlantillasTab';
+import PlantillasTab, { WORK_AREAS, DEFAULT_TEAMS, DEFAULT_STAFF } from './components/PlantillasTab';
 import ProductionTab from './components/ProductionTab';
 import {
   DEFAULT_CONFIG,
@@ -201,6 +201,7 @@ export default function App() {
     }
   });
 
+  const [plantillaArea, setPlantillaArea] = useState('Secos');
   const [showMorePlantillaDash, setShowMorePlantillaDash] = useState(false);
 
   const [productionData, setProductionData] = useState(() => {
@@ -786,6 +787,35 @@ export default function App() {
         return { equipo: t, count };
       });
 
+    const totalSurtidores = surtidoresPorArea.reduce((acc, s) => acc + s.count, 0);
+
+    const porAreaResumen = WORK_AREAS.map((ar) => {
+      const miembrosArea = (staffList || []).filter((m) => (m.area || 'Secos') === ar);
+      const presentesArea = miembrosArea.filter((m) => m.asistencia === 'ASISTIO').length;
+      const pctAsistencia =
+        miembrosArea.length > 0 ? ((presentesArea / miembrosArea.length) * 100).toFixed(0) : '0';
+      const completo = miembrosArea.length > 0 && presentesArea === miembrosArea.length;
+      const ausentesArea = miembrosArea.filter((m) => m.asistencia !== 'ASISTIO');
+      const otrosEquiposArea = (teamsList || [])
+        .filter(
+          (t) =>
+            !String(t).toLowerCase().includes('surtido') &&
+            String(t).toLowerCase().includes(ar.toLowerCase())
+        )
+        .map((t) => ({
+          equipo: t,
+          count: activeMembers.filter((m) => getEffectiveTeam(m) === t).length,
+        }));
+
+      return {
+        area: ar,
+        pctAsistencia,
+        completo,
+        ausentesArea,
+        otrosEquiposArea,
+      };
+    });
+
     const otrosEquipos = (teamsList || [])
       .filter((t) => !String(t).toLowerCase().includes('surtido'))
       .map((t) => {
@@ -796,7 +826,9 @@ export default function App() {
     const ausentismos = (staffList || []).filter((m) => m.asistencia !== 'ASISTIO');
 
     return {
+      totalSurtidores,
       surtidoresPorArea,
+      porAreaResumen,
       otrosEquipos,
       ausentismos,
     };
@@ -1056,6 +1088,29 @@ export default function App() {
                 <Clock className="w-4 h-4 shrink-0" />
                 {sidebarExpanded && <span className="truncate">Plantillas</span>}
               </button>
+
+              {sidebarExpanded && (
+                <div className="pl-6 space-y-1">
+                  {WORK_AREAS.map((ar) => (
+                    <button
+                      key={`sb-area-${ar}`}
+                      type="button"
+                      onClick={() => {
+                        setPlantillaArea(ar);
+                        setSidebarTab('plantillas');
+                        setSidebarExpanded(false);
+                      }}
+                      className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition ${
+                        sidebarTab === 'plantillas' && plantillaArea === ar
+                          ? 'bg-oxxoYellow text-slate-900'
+                          : 'text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-900'
+                      }`}
+                    >
+                      <span>· {ar}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
 
               <button
                 type="button"
@@ -1348,15 +1403,18 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* 6. Surtidores por área (solo surtido) + botón Mostrar más para ausentismos y demás equipos */}
-                <div className="xl:col-span-2 py-1.5 space-y-2.5">
+                {/* 6. Total surtidores debajo de tiendas sin cerveza + estado por área + Mostrar más */}
+                <div className="xl:col-span-2 py-1.5 space-y-3">
                   <div
                     onClick={() => setSidebarTab('plantillas')}
-                    className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between"
+                    className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
                   >
                     <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      Surtidores por área
+                      Total surtidores
                     </span>
+                    <div className="text-3xl font-extrabold text-emerald-600 mt-0.5">
+                      {dashboardPlantillaStats.totalSurtidores}
+                    </div>
                   </div>
 
                   <div className="divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
@@ -1366,17 +1424,37 @@ export default function App() {
                       dashboardPlantillaStats.surtidoresPorArea.map((item) => (
                         <div
                           key={item.equipo}
-                          className="py-2 flex items-center justify-between gap-2"
+                          className="py-1.5 flex items-center justify-between gap-2"
                         >
                           <span className="font-semibold text-slate-700 dark:text-slate-200 truncate">
                             {item.equipo}
                           </span>
-                          <span className="text-base font-black text-emerald-600">
+                          <span className="text-sm font-black text-emerald-600">
                             {item.count}
                           </span>
                         </div>
                       ))
                     )}
+                  </div>
+
+                  <div className="space-y-1.5 pt-1 border-t border-slate-200/80 dark:border-slate-800/80 text-xs">
+                    {dashboardPlantillaStats.porAreaResumen.map((arInfo) => (
+                      <div
+                        key={`res-${arInfo.area}`}
+                        className="flex items-center justify-between gap-2 py-1"
+                      >
+                        <span className="font-bold text-slate-700 dark:text-slate-200">
+                          {arInfo.area} · {arInfo.pctAsistencia}% asist.
+                        </span>
+                        <span
+                          className={`text-[10px] font-extrabold ${
+                            arInfo.completo ? 'text-emerald-600' : 'text-red-600'
+                          }`}
+                        >
+                          {arInfo.completo ? 'Completo' : 'Incompleto'}
+                        </span>
+                      </div>
+                    ))}
                   </div>
 
                   <button
@@ -1389,41 +1467,36 @@ export default function App() {
 
                   {showMorePlantillaDash && (
                     <div className="pt-2 space-y-3 border-t border-slate-200/80 dark:border-slate-800/80 text-xs">
-                      <div className="space-y-1">
-                        <div className="text-[10px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
-                          Demás equipos
-                        </div>
-                        {dashboardPlantillaStats.otrosEquipos.map((eq) => (
-                          <div
-                            key={eq.equipo}
-                            className="flex items-center justify-between py-1 text-slate-700 dark:text-slate-200"
-                          >
-                            <span className="truncate">{eq.equipo}</span>
-                            <span className="font-bold">{eq.count}</span>
+                      {dashboardPlantillaStats.porAreaResumen.map((arInfo) => (
+                        <div key={`more-${arInfo.area}`} className="space-y-1">
+                          <div className="text-[10px] font-extrabold uppercase text-slate-600 dark:text-slate-300">
+                            {arInfo.area} ({arInfo.pctAsistencia}% ·{' '}
+                            {arInfo.completo ? 'Completo' : 'Incompleto'})
                           </div>
-                        ))}
-                      </div>
-
-                      <div className="space-y-1">
-                        <div className="text-[10px] font-extrabold uppercase text-red-600">
-                          Ausentismos ({dashboardPlantillaStats.ausentismos.length})
-                        </div>
-                        {dashboardPlantillaStats.ausentismos.length === 0 ? (
-                          <div className="text-[11px] text-slate-400">Sin ausentismos.</div>
-                        ) : (
-                          dashboardPlantillaStats.ausentismos.map((a) => (
+                          {arInfo.otrosEquiposArea.map((eq) => (
                             <div
-                              key={a.id}
-                              className="flex items-center justify-between py-1 text-slate-700 dark:text-slate-200"
+                              key={eq.equipo}
+                              className="flex items-center justify-between py-0.5 text-slate-700 dark:text-slate-200"
                             >
-                              <span className="truncate">{a.nombre}</span>
-                              <span className="text-[10px] font-bold text-red-600">
-                                {a.asistencia}
-                              </span>
+                              <span className="truncate">{eq.equipo}</span>
+                              <span className="font-bold">{eq.count}</span>
                             </div>
-                          ))
-                        )}
-                      </div>
+                          ))}
+                          {arInfo.ausentesArea.length > 0 && (
+                            <div className="space-y-0.5 pl-2 border-l border-red-300">
+                              {arInfo.ausentesArea.map((a) => (
+                                <div
+                                  key={a.id}
+                                  className="flex items-center justify-between text-[11px] text-red-600"
+                                >
+                                  <span className="truncate">{a.nombre}</span>
+                                  <span className="font-bold">{a.asistencia}</span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -1574,6 +1647,8 @@ export default function App() {
           {/* Vista: PLANTILLAS (v4) */}
           {sidebarTab === 'plantillas' && (
             <PlantillasTab
+              activeArea={plantillaArea}
+              onSelectArea={setPlantillaArea}
               teams={teamsList}
               onUpdateTeams={setTeamsList}
               staff={staffList}

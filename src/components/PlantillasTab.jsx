@@ -8,12 +8,18 @@ import {
   UserX,
   UserCheck,
   Briefcase,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
+
+export const WORK_AREAS = ['Cajas', 'Secos', 'Refri'];
 
 export const DEFAULT_TEAMS = [
   'Secos - Alimentacion',
   'Secos - Surtido',
   'Secos - Consolidacion',
+  'Cajas - Surtido',
+  'Refri - Surtido',
 ];
 
 export const DEFAULT_STAFF = [
@@ -21,6 +27,7 @@ export const DEFAULT_STAFF = [
     id: 'st-1',
     nombre: 'Carlos Mendoza',
     nomina: '10482',
+    area: 'Secos',
     equipo: 'Secos - Surtido',
     asistencia: 'ASISTIO',
     flexibilidad: '',
@@ -29,6 +36,7 @@ export const DEFAULT_STAFF = [
     id: 'st-2',
     nombre: 'Ana Torres',
     nomina: '10519',
+    area: 'Secos',
     equipo: 'Secos - Alimentacion',
     asistencia: 'ASISTIO',
     flexibilidad: 'Secos - Surtido',
@@ -37,7 +45,8 @@ export const DEFAULT_STAFF = [
     id: 'st-3',
     nombre: 'Luis Herrera',
     nomina: '10604',
-    equipo: 'Secos - Consolidacion',
+    area: 'Cajas',
+    equipo: 'Cajas - Surtido',
     asistencia: 'FALTA',
     flexibilidad: '',
   },
@@ -46,6 +55,8 @@ export const DEFAULT_STAFF = [
 const ATTENDANCE_OPTIONS = ['ASISTIO', 'FALTA', 'INCAPACIDAD', 'VACACIONES', 'DESCANSO'];
 
 export default function PlantillasTab({
+  activeArea = 'Secos',
+  onSelectArea,
   teams = DEFAULT_TEAMS,
   onUpdateTeams,
   staff = DEFAULT_STAFF,
@@ -56,9 +67,17 @@ export default function PlantillasTab({
   const [newTeamName, setNewTeamName] = useState('');
   const [newName, setNewName] = useState('');
   const [newNomina, setNewNomina] = useState('');
+  const [newArea, setNewArea] = useState(activeArea || 'Secos');
   const [newEquipo, setNewEquipo] = useState(teams[0] || 'Secos - Surtido');
   const [newFlex, setNewFlex] = useState('');
   const [teamFilter, setTeamFilter] = useState('TODOS');
+  const [minimizedTeamBox, setMinimizedTeamBox] = useState(false);
+  const [minimizedStaffBox, setMinimizedStaffBox] = useState(false);
+
+  const areaStaff = useMemo(
+    () => staff.filter((m) => (m.area || 'Secos') === activeArea),
+    [staff, activeArea]
+  );
 
   const handleCreateTeam = (e) => {
     e.preventDefault();
@@ -79,6 +98,7 @@ export default function PlantillasTab({
         id: `st-${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         nombre: newName.trim() || 'Sin nombre',
         nomina: newNomina.trim() || '—',
+        area: newArea || activeArea || 'Secos',
         equipo: newEquipo || teams[0] || 'Secos - Surtido',
         asistencia: 'ASISTIO',
         flexibilidad: newFlex,
@@ -90,25 +110,47 @@ export default function PlantillasTab({
   };
 
   const filteredStaff = useMemo(() => {
-    if (teamFilter === 'TODOS') return staff;
-    return staff.filter((m) => m.equipo === teamFilter);
-  }, [staff, teamFilter]);
+    if (teamFilter === 'TODOS') return areaStaff;
+    return areaStaff.filter((m) => m.equipo === teamFilter);
+  }, [areaStaff, teamFilter]);
 
   const summaryCounts = useMemo(() => {
-    const total = staff.length;
-    const presentes = staff.filter((m) => m.asistencia === 'ASISTIO').length;
-    const ausentes = staff.filter((m) => m.asistencia !== 'ASISTIO').length;
-    const flexCount = staff.filter((m) => Boolean(m.flexibilidad)).length;
-    return { total, presentes, ausentes, flexCount };
-  }, [staff]);
+    const total = areaStaff.length;
+    const presentes = areaStaff.filter((m) => m.asistencia === 'ASISTIO').length;
+    const ausentes = areaStaff.filter((m) => m.asistencia !== 'ASISTIO').length;
+    const flexCount = areaStaff.filter((m) => Boolean(m.flexibilidad)).length;
+    const pctAsistencia = total > 0 ? ((presentes / total) * 100).toFixed(0) : '0';
+    return { total, presentes, ausentes, flexCount, pctAsistencia };
+  }, [areaStaff]);
 
   return (
     <div className="space-y-5">
-      {/* Resumen de pase de lista */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* Selector de subcarpeta por área de trabajo: Cajas, Secos, Refri */}
+      <div className="flex flex-wrap items-center gap-2">
+        {WORK_AREAS.map((ar) => {
+          const isAct = activeArea === ar;
+          return (
+            <button
+              key={ar}
+              type="button"
+              onClick={() => onSelectArea && onSelectArea(ar)}
+              className={`px-4 py-2 rounded-lg text-xs font-extrabold uppercase tracking-wide transition ${
+                isAct
+                  ? 'bg-oxxoRed text-white shadow-sm'
+                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800 hover:border-oxxoRed'
+              }`}
+            >
+              {ar}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Resumen de pase de lista del área */}
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
           <div className="flex items-center justify-between text-xs font-bold uppercase text-slate-500 dark:text-slate-400">
-            <span>Plantilla Total</span>
+            <span>Plantilla {activeArea}</span>
             <Users className="w-4 h-4 text-oxxoRed" />
           </div>
           <div className="text-2xl font-black text-slate-900 dark:text-white mt-1">
@@ -123,6 +165,16 @@ export default function PlantillasTab({
           </div>
           <div className="text-2xl font-black text-emerald-600 mt-1">
             {summaryCounts.presentes}
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
+          <div className="flex items-center justify-between text-xs font-bold uppercase text-slate-500 dark:text-slate-400">
+            <span>% Asistencia</span>
+            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+          </div>
+          <div className="text-2xl font-black text-slate-900 dark:text-white mt-1">
+            {summaryCounts.pctAsistencia}%
           </div>
         </div>
 
@@ -147,105 +199,159 @@ export default function PlantillasTab({
         </div>
       </div>
 
-      {/* Agregar equipos de trabajo */}
-      <form
-        onSubmit={handleCreateTeam}
-        className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3"
-      >
-        <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
-          <Briefcase className="w-4 h-4 text-oxxoRed" />
-          Agregar equipo de trabajo (ej. Secos - Alimentacion, Secos - Surtido, Secos - Consolidacion)
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="text"
-            value={newTeamName}
-            onChange={(e) => setNewTeamName(e.target.value)}
-            placeholder="Ej. Secos - Surtido o Refri - Surtido..."
-            className="flex-1 min-w-[220px] px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
-          />
+      {/* Agregar equipo de trabajo (minimizables, sin paréntesis en el título) */}
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
+            <Briefcase className="w-4 h-4 text-oxxoRed" />
+            Agregar equipo de trabajo
+          </div>
           <button
-            type="submit"
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-oxxoRed hover:bg-red-700 text-white transition"
+            type="button"
+            onClick={() => setMinimizedTeamBox((prev) => !prev)}
+            className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition"
           >
-            <Plus className="w-3.5 h-3.5" />
-            Agregar equipo
+            {minimizedTeamBox ? (
+              <>
+                <ChevronDown className="w-3.5 h-3.5" />
+                <span>Expandir</span>
+              </>
+            ) : (
+              <>
+                <ChevronUp className="w-3.5 h-3.5" />
+                <span>Minimizar</span>
+              </>
+            )}
           </button>
         </div>
-        <div className="flex flex-wrap gap-1.5 pt-1">
-          {teams.map((t) => (
-            <span
-              key={t}
-              className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
+
+        {!minimizedTeamBox && (
+          <form onSubmit={handleCreateTeam} className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={newTeamName}
+                onChange={(e) => setNewTeamName(e.target.value)}
+                placeholder="Nombre del equipo..."
+                className="flex-1 min-w-[220px] px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
+              />
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-oxxoRed hover:bg-red-700 text-white transition"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Agregar equipo
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {teams.map((t) => (
+                <span
+                  key={t}
+                  className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
+                >
+                  {t}
+                </span>
+              ))}
+            </div>
+          </form>
+        )}
+      </div>
+
+      {/* Agregar personal (minimizables) */}
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            Agregar personal
+          </div>
+          <button
+            type="button"
+            onClick={() => setMinimizedStaffBox((prev) => !prev)}
+            className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition"
+          >
+            {minimizedStaffBox ? (
+              <>
+                <ChevronDown className="w-3.5 h-3.5" />
+                <span>Expandir</span>
+              </>
+            ) : (
+              <>
+                <ChevronUp className="w-3.5 h-3.5" />
+                <span>Minimizar</span>
+              </>
+            )}
+          </button>
+        </div>
+
+        {!minimizedStaffBox && (
+          <form
+            onSubmit={handleAddMember}
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5"
+          >
+            <input
+              type="text"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="Nombre del personal"
+              className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
+            />
+            <input
+              type="text"
+              value={newNomina}
+              onChange={(e) => setNewNomina(e.target.value)}
+              placeholder="Número de nómina"
+              className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
+            />
+            <select
+              value={newArea}
+              onChange={(e) => setNewArea(e.target.value)}
+              className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-semibold focus:outline-none focus:border-oxxoRed"
             >
-              {t}
-            </span>
-          ))}
-        </div>
-      </form>
+              {WORK_AREAS.map((ar) => (
+                <option key={ar} value={ar}>
+                  {ar}
+                </option>
+              ))}
+            </select>
+            <select
+              value={newEquipo}
+              onChange={(e) => setNewEquipo(e.target.value)}
+              className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-semibold focus:outline-none focus:border-oxxoRed"
+            >
+              {teams.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+            <select
+              value={newFlex}
+              onChange={(e) => setNewFlex(e.target.value)}
+              className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
+            >
+              <option value="">Flexibilidad: Sin cambio</option>
+              {teams.map((t) => (
+                <option key={`flex-${t}`} value={t}>
+                  Flexibilidad → {t}
+                </option>
+              ))}
+            </select>
+            <button
+              type="submit"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Agregar a lista
+            </button>
+          </form>
+        )}
+      </div>
 
-      {/* Agregar personal con nombre, número de nómina y flexibilidad a otro equipo */}
-      <form
-        onSubmit={handleAddMember}
-        className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3"
-      >
-        <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-          Agregar personal y asignar equipo / flexibilidad
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
-          <input
-            type="text"
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            placeholder="Nombre del personal"
-            className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
-          />
-          <input
-            type="text"
-            value={newNomina}
-            onChange={(e) => setNewNomina(e.target.value)}
-            placeholder="Número de nómina"
-            className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
-          />
-          <select
-            value={newEquipo}
-            onChange={(e) => setNewEquipo(e.target.value)}
-            className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-semibold focus:outline-none focus:border-oxxoRed"
-          >
-            {teams.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-          <select
-            value={newFlex}
-            onChange={(e) => setNewFlex(e.target.value)}
-            className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
-          >
-            <option value="">Flexibilidad: Sin cambio</option>
-            {teams.map((t) => (
-              <option key={`flex-${t}`} value={t}>
-                Flexibilidad → {t}
-              </option>
-            ))}
-          </select>
-          <button
-            type="submit"
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            Agregar a lista
-          </button>
-        </div>
-      </form>
-
-      {/* Pase de lista interactivo por equipo */}
+      {/* Pase de lista interactivo por área y equipo */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
         <div className="bg-oxxoRed text-white px-5 py-3 flex flex-wrap items-center justify-between gap-3">
           <span className="text-xs font-extrabold uppercase tracking-wider">
-            Pase de lista ({filteredStaff.length} integrantes)
+            Pase de lista · {activeArea} ({filteredStaff.length} integrantes)
           </span>
           <select
             value={teamFilter}
@@ -277,7 +383,7 @@ export default function PlantillasTab({
               {filteredStaff.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-slate-400">
-                    Sin personal registrado en este equipo.
+                    Sin personal registrado en {activeArea}.
                   </td>
                 </tr>
               ) : (
