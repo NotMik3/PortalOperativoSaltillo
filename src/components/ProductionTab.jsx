@@ -102,14 +102,19 @@ export default function ProductionTab({
     });
   }, [routes, search, shiftFilter, colFilters]);
 
-  // Gráfica en pastel dinámica por área según el turno seleccionado o General
+  // Gráfica dinámica por área dependiendo de la Meta y el Surtido
   const areaPies = useMemo(() => {
     const isAllTurns = shiftFilter === 'General' || shiftFilter === 'TODOS';
     const areasMeta = [
-      { key: 'cajas', label: 'Cajas', dem: demand.cajas || 0 },
-      { key: 'piezas', label: 'Piezas', dem: demand.piezas || 0 },
-      { key: 'refri', label: 'Refri', dem: demand.refri || 0 },
+      { key: 'cajas', label: 'Cajas' },
+      { key: 'piezas', label: 'Piezas' },
+      { key: 'refri', label: 'Refri' },
     ];
+    const gByShift = manualGoalsByShift || {
+      '1er Turno': { cajas: 0, piezas: 0, refri: 0 },
+      '2do Turno': { cajas: 0, piezas: 0, refri: 0 },
+      '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
+    };
 
     return areasMeta.map((ar) => {
       const realizado = isAllTurns
@@ -118,21 +123,27 @@ export default function ProductionTab({
           (shiftTotals['3er Turno']?.[ar.key] || 0)
         : shiftTotals[shiftFilter]?.[ar.key] || 0;
 
-      const restante = ar.dem - realizado;
-      const pctSurtido = ar.dem > 0 ? ((realizado / ar.dem) * 100).toFixed(1) : '0.0';
-      const pctRestante = ar.dem > 0 ? ((restante / ar.dem) * 100).toFixed(1) : '0.0';
+      const metaVal = isAllTurns
+        ? (Number(gByShift['1er Turno']?.[ar.key]) || 0) +
+          (Number(gByShift['2do Turno']?.[ar.key]) || 0) +
+          (Number(gByShift['3er Turno']?.[ar.key]) || 0)
+        : Number(gByShift[shiftFilter]?.[ar.key]) || 0;
+
+      const restante = Math.max(0, metaVal - realizado);
+      const pctSurtido = metaVal > 0 ? ((realizado / metaVal) * 100).toFixed(1) : '0.0';
+      const pctRestante = metaVal > 0 ? ((restante / metaVal) * 100).toFixed(1) : '0.0';
 
       return {
         key: ar.key,
         label: ar.label,
         realizado,
         restante,
-        demanda: ar.dem,
+        meta: metaVal,
         pctSurtido,
         pctRestante,
       };
     });
-  }, [shiftFilter, shiftTotals, demand]);
+  }, [shiftFilter, shiftTotals, manualGoalsByShift]);
 
   const targetGoalShift =
     shiftFilter === 'General' || shiftFilter === 'TODOS' ? '1er Turno' : shiftFilter;
@@ -548,25 +559,51 @@ export default function ProductionTab({
                         </td>
                       </tr>
                     ) : (
-                      filteredRoutes.map((row) => (
-                        <tr
-                          key={row.id}
-                          className="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
-                        >
-                          <td className="py-2 px-3 font-mono font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
-                            {row.ruta}
-                          </td>
-                          <td className="py-2 px-3 text-right font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap">
-                            {row.cajas.toLocaleString('es-MX')}
-                          </td>
-                          <td className="py-2 px-3 text-right font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap">
-                            {row.piezas.toLocaleString('es-MX')}
-                          </td>
-                          <td className="py-2 px-3 text-right font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap">
-                            {row.refri.toLocaleString('es-MX')}
-                          </td>
-                        </tr>
-                      ))
+                      filteredRoutes.map((row) => {
+                        const shiftColorStyle = (shiftName, hexCode) => {
+                          if (shiftName === '1er Turno') {
+                            return { backgroundColor: '#FFFF00', color: '#0f172a', fontWeight: 800 };
+                          }
+                          if (shiftName === '2do Turno') {
+                            return { backgroundColor: '#00FF00', color: '#0f172a', fontWeight: 800 };
+                          }
+                          if (shiftName === '3er Turno') {
+                            return { backgroundColor: '#00B0F0', color: '#0f172a', fontWeight: 800 };
+                          }
+                          if (hexCode && /^[0-9A-F]{6}$/.test(hexCode) && hexCode !== 'FFFFFF' && hexCode !== '000000') {
+                            return { backgroundColor: `#${hexCode}`, color: '#0f172a', fontWeight: 800 };
+                          }
+                          return undefined;
+                        };
+                        return (
+                          <tr
+                            key={row.id}
+                            className="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
+                          >
+                            <td className="py-2 px-3 font-mono font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                              {row.ruta}
+                            </td>
+                            <td
+                              style={shiftColorStyle(row.cajasShift, row.cajasHex)}
+                              className="py-2 px-3 text-right font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap"
+                            >
+                              {row.cajas.toLocaleString('es-MX')}
+                            </td>
+                            <td
+                              style={shiftColorStyle(row.piezasShift, row.piezasHex)}
+                              className="py-2 px-3 text-right font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap"
+                            >
+                              {row.piezas.toLocaleString('es-MX')}
+                            </td>
+                            <td
+                              style={shiftColorStyle(row.refriShift, row.refriHex)}
+                              className="py-2 px-3 text-right font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap"
+                            >
+                              {row.refri.toLocaleString('es-MX')}
+                            </td>
+                          </tr>
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
@@ -585,9 +622,17 @@ export default function ProductionTab({
                 <div className="p-4 grid grid-cols-1 gap-3">
                   {areaPies.map((pie) => {
                     const pctVal =
-                      Number(pie.demanda) > 0
-                        ? Math.min(100, Math.max(0, (Number(pie.realizado) / Number(pie.demanda)) * 100))
+                      Number(pie.meta) > 0
+                        ? Math.min(100, Math.max(0, (Number(pie.realizado) / Number(pie.meta)) * 100))
                         : 0;
+                    const barClass =
+                      pctVal < 25
+                        ? 'bg-red-600'
+                        : pctVal < 50
+                        ? 'bg-orange-500'
+                        : pctVal < 75
+                        ? 'bg-amber-400'
+                        : 'bg-emerald-600';
                     return (
                       <div
                         key={pie.key}
@@ -595,7 +640,7 @@ export default function ProductionTab({
                       >
                         <div className="flex items-baseline justify-between gap-2">
                           <span className="text-xs font-extrabold uppercase tracking-wide text-slate-700 dark:text-slate-200">
-                            {pie.label}
+                            {pie.label} · Meta: {pie.meta.toLocaleString('es-MX')}
                           </span>
                           <span className="text-lg font-black text-emerald-600">
                             {pctVal.toFixed(0)}%
@@ -603,7 +648,7 @@ export default function ProductionTab({
                         </div>
                         <div className="relative h-2 w-full rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
                           <div
-                            className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-oxxoYellow transition-all duration-500"
+                            className={`h-full rounded-full transition-all duration-500 ${barClass}`}
                             style={{ width: `${pctVal}%` }}
                           />
                         </div>

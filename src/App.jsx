@@ -277,6 +277,7 @@ export default function App() {
     }
   });
   const [showMorePlantillaDash, setShowMorePlantillaDash] = useState(false);
+  const [showMoreUsersDash, setShowMoreUsersDash] = useState(false);
   const [showMoreDemandaDash, setShowMoreDemandaDash] = useState(false);
 
   const [productionData, setProductionData] = useState(() => {
@@ -972,10 +973,11 @@ export default function App() {
         }
       }
     }
-    const topUsers = Array.from(userMap.entries())
+    const sortedUsers = Array.from(userMap.entries())
       .map(([label, total]) => ({ label, total }))
-      .sort((a, b) => b.total - a.total)
-      .slice(0, 3);
+      .sort((a, b) => b.total - a.total);
+    const topUsers = sortedUsers.slice(0, 5);
+    const remainingUsers = sortedUsers.slice(5);
 
     const chosenComms = Array.isArray(config?.chartableComments) ? config.chartableComments : [];
     const chosenSet = new Set(chosenComms.map((c) => String(c).trim().toLowerCase()).filter(Boolean));
@@ -1030,7 +1032,7 @@ export default function App() {
       .sort((a, b) => b.total - a.total)
       .slice(0, 3);
 
-    return { topUsers, topItems, topUda, topPosibleUda };
+    return { topUsers, remainingUsers, topItems, topUda, topPosibleUda };
   }, [effectiveReports, config]);
 
   const getAreaAlertStyle = (areaKey, restantePctNum) => {
@@ -1708,23 +1710,50 @@ export default function App() {
                       </div>
 
                       <div className="space-y-1.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-800/70 text-xs">
-                        <div className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
-                          <UserCheck className="w-3 h-3 text-slate-500 shrink-0" />
-                          TOP 3 Usuario
+                        <div className="flex items-center justify-between">
+                          <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
+                            <UserCheck className="w-3 h-3 text-slate-500 shrink-0" />
+                            TOP 5 Usuario
+                          </span>
+                          {(dashboardTopFaltante.remainingUsers || []).length > 0 && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setShowMoreUsersDash((prev) => !prev);
+                              }}
+                              className="text-[10px] font-bold text-oxxoRed hover:underline"
+                            >
+                              {showMoreUsersDash ? 'Mostrar menos' : 'Mostrar más'}
+                            </button>
+                          )}
                         </div>
                         {dashboardTopFaltante.topUsers.length === 0 ? (
                           <div className="text-[11px] text-slate-400">Sin datos</div>
                         ) : (
-                          dashboardTopFaltante.topUsers.map((u, idx) => (
-                            <div key={`top-u-${idx}`} className="flex items-center justify-between">
-                              <span className="truncate font-semibold text-slate-700 dark:text-slate-200">
-                                {idx + 1}. {u.label}
-                              </span>
-                              <span className="font-bold text-slate-900 dark:text-white">
-                                {u.total.toLocaleString('es-MX')}
-                              </span>
-                            </div>
-                          ))
+                          <>
+                            {dashboardTopFaltante.topUsers.map((u, idx) => (
+                              <div key={`top-u-${idx}`} className="flex items-center justify-between">
+                                <span className="truncate font-semibold text-slate-700 dark:text-slate-200">
+                                  {idx + 1}. {u.label}
+                                </span>
+                                <span className="font-bold text-slate-900 dark:text-white">
+                                  {u.total.toLocaleString('es-MX')}
+                                </span>
+                              </div>
+                            ))}
+                            {showMoreUsersDash &&
+                              (dashboardTopFaltante.remainingUsers || []).map((u, idx) => (
+                                <div key={`rem-u-${idx}`} className="flex items-center justify-between text-slate-600 dark:text-slate-300">
+                                  <span className="truncate">
+                                    {idx + 6}. {u.label}
+                                  </span>
+                                  <span className="font-semibold">
+                                    {u.total.toLocaleString('es-MX')}
+                                  </span>
+                                </div>
+                              ))}
+                          </>
                         )}
                       </div>
 
@@ -1884,29 +1913,61 @@ export default function App() {
                         {pendingOpenings.length === 0 ? (
                           <div className="py-3 text-slate-400">Sin aperturas pendientes.</div>
                         ) : (
-                          pendingOpenings.map((op) => (
-                            <div key={op.id} className="py-2 flex items-center justify-between gap-2">
-                              <div className="truncate">
-                                <span className="font-mono font-bold text-slate-800 dark:text-slate-100 mr-1.5">
-                                  {op.retek || '—'}
-                                </span>
-                                <span className="text-slate-600 dark:text-slate-300">
-                                  {op.tienda || '—'}
-                                </span>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => setSidebarTab('tiendas')}
-                                className="px-2 py-0.5 rounded bg-yellow-400 text-slate-900 font-mono text-[10px] font-extrabold shrink-0"
-                              >
-                                <span className="animate-pulse">
-                                  {typeof op.diasRestantesEntrega === 'number'
-                                    ? `${op.diasRestantesEntrega}d`
-                                    : 'Abrir'}
-                                </span>
-                              </button>
-                            </div>
-                          ))
+                          (() => {
+                            const withDays = pendingOpenings.filter(
+                              (o) => typeof o.diasRestantesEntrega === 'number'
+                            );
+                            const sortedByProximity = [...withDays].sort(
+                              (a, b) => a.diasRestantesEntrega - b.diasRestantesEntrega
+                            );
+                            const closestId = sortedByProximity[0]?.id || null;
+
+                            return pendingOpenings.map((op) => {
+                              const isClosest = op.id === closestId;
+                              return (
+                                <div
+                                  key={op.id}
+                                  className={`flex items-center justify-between gap-2 ${
+                                    isClosest
+                                      ? 'py-2.5 px-2 my-1 rounded-lg bg-amber-50/90 dark:bg-amber-950/40 border border-oxxoYellow shadow-sm'
+                                      : 'py-2'
+                                  }`}
+                                >
+                                  <div className={isClosest ? 'truncate font-extrabold' : 'truncate'}>
+                                    <span
+                                      className={`font-mono font-bold text-slate-800 dark:text-slate-100 mr-1.5 ${
+                                        isClosest ? 'text-sm text-oxxoRed' : ''
+                                      }`}
+                                    >
+                                      {op.retek || '—'}
+                                    </span>
+                                    <span
+                                      className={
+                                        isClosest
+                                          ? 'text-sm font-black text-slate-900 dark:text-white'
+                                          : 'text-slate-600 dark:text-slate-300'
+                                      }
+                                    >
+                                      {op.tienda || '—'}
+                                    </span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => setSidebarTab('tiendas')}
+                                    className={`rounded bg-yellow-400 text-slate-900 font-mono font-extrabold shrink-0 ${
+                                      isClosest ? 'px-2.5 py-1 text-xs' : 'px-2 py-0.5 text-[10px]'
+                                    }`}
+                                  >
+                                    <span className="animate-pulse">
+                                      {typeof op.diasRestantesEntrega === 'number'
+                                        ? `${op.diasRestantesEntrega}d`
+                                        : 'Abrir'}
+                                    </span>
+                                  </button>
+                                </div>
+                              );
+                            });
+                          })()
                         )}
                       </div>
                     </div>

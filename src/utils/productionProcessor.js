@@ -27,18 +27,21 @@ function rgbArrayToHex(rgbArr) {
  * - Azul:     RGB(0, 176, 240) -> 00B0F0 -> 3er Turno
  * Cualquier otro color no cuenta como surtido.
  */
-function detectExactShiftFromCell(cell) {
-  if (!cell || !cell.s) return null;
+function getCellFillHex(cell) {
+  if (!cell || !cell.s) return '';
   const fg = cell.s.fgColor || cell.s.fill?.fgColor || null;
-  if (!fg) return null;
-
-  let hex = '';
+  if (!fg) return '';
   if (typeof fg.rgb === 'string' && fg.rgb.trim()) {
-    hex = normalizeHexColor(fg.rgb);
-  } else if (Array.isArray(fg.rgb)) {
-    hex = rgbArrayToHex(fg.rgb);
+    return normalizeHexColor(fg.rgb);
   }
+  if (Array.isArray(fg.rgb)) {
+    return rgbArrayToHex(fg.rgb);
+  }
+  return '';
+}
 
+function detectExactShiftFromCell(cell) {
+  const hex = getCellFillHex(cell);
   if (hex === 'FFFF00') return '1er Turno';
   if (hex === '00FF00') return '2do Turno';
   if (hex === '00B0F0') return '3er Turno';
@@ -430,10 +433,13 @@ export function parseProductionWorkbook(workbook) {
       ruta: routeName || 'SIN RUTA',
       cajas: cajasPlanVal,
       cajasShift: cajasShift || 'Sin surtir',
+      cajasHex: getCellFillHex(cajasCell),
       piezas: piezasPlanVal,
       piezasShift: piezasShift || 'Sin surtir',
+      piezasHex: getCellFillHex(piezasCell),
       refri: refriPlanVal,
       refriShift: refriShift || 'Sin surtir',
+      refriHex: getCellFillHex(refriCell),
       totalRuta: cajasPlanVal + piezasPlanVal + refriPlanVal,
       surtidoRuta,
     });
