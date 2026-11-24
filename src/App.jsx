@@ -14,6 +14,7 @@ import {
   LayoutDashboard,
   ChevronLeft,
   ChevronRight,
+  CornerDownRight,
 } from 'lucide-react';
 import FileUploader from './components/FileUploader';
 import ConfigPanel from './components/ConfigPanel';
@@ -27,7 +28,10 @@ import {
   parseBaseRecords,
   runLneAnalysis,
 } from './utils/lneProcessor';
-import { parseStoresWorkbook } from './utils/storesProcessor';
+import {
+  DEFAULT_STORES_COMMENTS_CATALOG,
+  parseStoresWorkbook,
+} from './utils/storesProcessor';
 import { exportLneWorkbook } from './utils/excelExporter';
 import { detectShiftFromRecords, getShiftFromDate } from './utils/shiftUtils';
 
@@ -35,10 +39,10 @@ const CONFIG_STORAGE_KEY = 'lne_cedis_saltillo_config_v2';
 const HISTORY_STORAGE_KEY = 'lne_cedis_saltillo_history_v2';
 const STORES_STORAGE_KEY = 'lne_cedis_saltillo_stores_v2';
 const CEDIS_STORAGE_KEY = 'portal_operaciones_cedis_v1';
+const DARK_MODE_STORAGE_KEY = 'portal_operaciones_dark_mode_v1';
 const MAX_HISTORY_ITEMS = 25;
 
 export default function App() {
-  const excelInputRef = useRef(null);
   const collapseTimeoutRef = useRef(null);
 
   const [cedisName, setCedisName] = useState(() => {
@@ -50,10 +54,23 @@ export default function App() {
     }
   });
 
+  const [darkMode, setDarkMode] = useState(() => {
+    try {
+      return localStorage.getItem(DARK_MODE_STORAGE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+
   const [config, setConfig] = useState(() => {
     try {
       const saved = localStorage.getItem(CONFIG_STORAGE_KEY);
-      if (!saved) return DEFAULT_CONFIG;
+      if (!saved) {
+        return {
+          ...DEFAULT_CONFIG,
+          storesCommentsCatalog: DEFAULT_STORES_COMMENTS_CATALOG,
+        };
+      }
       const parsed = JSON.parse(saved);
       return {
         ...DEFAULT_CONFIG,
@@ -62,9 +79,16 @@ export default function App() {
           parsed.commentsCatalog && parsed.commentsCatalog.length > 0
             ? parsed.commentsCatalog
             : DEFAULT_COMMENTS_CATALOG,
+        storesCommentsCatalog:
+          parsed.storesCommentsCatalog && parsed.storesCommentsCatalog.length > 0
+            ? parsed.storesCommentsCatalog
+            : DEFAULT_STORES_COMMENTS_CATALOG,
       };
     } catch {
-      return DEFAULT_CONFIG;
+      return {
+        ...DEFAULT_CONFIG,
+        storesCommentsCatalog: DEFAULT_STORES_COMMENTS_CATALOG,
+      };
     }
   });
 
@@ -92,9 +116,9 @@ export default function App() {
     }
   });
 
-  // Pestañas laterales: 'faltante' ("Faltante operativo") | 'tiendas' ("Seguimiento tiendas") | 'dashboard' ("Dashboard")
-  const [sidebarTab, setSidebarTab] = useState('faltante');
-  // Barra lateral colapsada por defecto (solo iconos) y expandida al pasar el cursor
+  // Dashboard primero por defecto, seguido por subcarpetas: 'dashboard' | 'faltante' | 'tiendas' | 'config'
+  const [sidebarTab, setSidebarTab] = useState('dashboard');
+  const [configInitialSection, setConfigInitialSection] = useState('faltante');
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
 
   const [activeHistoryId, setActiveHistoryId] = useState(null);
@@ -104,12 +128,27 @@ export default function App() {
   const [reports, setReports] = useState(null);
   const [lneSubTab, setLneSubTab] = useState('piezas'); // 'piezas' | 'refri' | 'cajas' | 'history'
   const [error, setError] = useState('');
+  const [storesError, setStoresError] = useState('');
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (darkMode) {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    try {
+      localStorage.setItem(DARK_MODE_STORAGE_KEY, String(darkMode));
+    } catch {
+      // Ignorar
+    }
+  }, [darkMode]);
 
   useEffect(() => {
     try {
       localStorage.setItem(CEDIS_STORAGE_KEY, cedisName);
     } catch {
-      // Ignorar si localStorage está restringido
+      // Ignorar
     }
   }, [cedisName]);
 
@@ -117,7 +156,7 @@ export default function App() {
     try {
       localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(config));
     } catch {
-      // Ignorar si localStorage está restringido
+      // Ignorar
     }
   }, [config]);
 
@@ -125,7 +164,7 @@ export default function App() {
     try {
       localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(history));
     } catch {
-      // Ignorar si excede cuota
+      // Ignorar
     }
   }, [history]);
 
@@ -133,7 +172,7 @@ export default function App() {
     try {
       localStorage.setItem(STORES_STORAGE_KEY, JSON.stringify(storesData));
     } catch {
-      // Ignorar si excede cuota
+      // Ignorar
     }
   }, [storesData]);
 
@@ -146,17 +185,18 @@ export default function App() {
   }, []);
 
   const currentTabTitle =
-    sidebarTab === 'faltante'
+    sidebarTab === 'dashboard'
+      ? 'Dashboard'
+      : sidebarTab === 'faltante'
       ? 'Faltante operativo'
       : sidebarTab === 'tiendas'
       ? 'Seguimiento tiendas'
-      : 'Dashboard';
+      : 'Configuración';
 
   const displayCedis = (cedisName || 'Saltillo').trim();
 
-  // Actualiza el título de la pestaña del navegador dinámicamente según la pestaña activa y el CEDIS
   useEffect(() => {
-    document.title = `${currentTabTitle} | Portal operaciones | Cedis ${displayCedis}`;
+    document.title = `${currentTabTitle} | Portal operaciones (${displayCedis})`;
   }, [currentTabTitle, displayCedis]);
 
   const handleSidebarMouseEnter = () => {
@@ -183,6 +223,7 @@ export default function App() {
     );
   };
 
+  // Carga de archivo para Faltante Operativo
   const handleFileLoaded = (file) => {
     setError('');
     const reader = new FileReader();
@@ -190,62 +231,68 @@ export default function App() {
     reader.onload = (evt) => {
       try {
         const data = new Uint8Array(evt.target.result);
-        const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+        const workbook = XLSX.read(data, { type: 'array' });
 
-        const hasStoresSheets =
-          Boolean(workbook.Sheets['TIENDAS CERRADAS']) || Boolean(workbook.Sheets['APERTURAS']);
+        const extractedConfig = extractConfigFromWorkbook(workbook);
+        const activeConfig = extractedConfig
+          ? {
+              ...config,
+              ...extractedConfig,
+            }
+          : config;
 
-        if (hasStoresSheets) {
-          const parsedStores = parseStoresWorkbook(workbook);
-          setStoresData({
-            ...parsedStores,
-            sourceFile: file.name,
-          });
+        if (extractedConfig) {
+          setConfig(activeConfig);
         }
 
-        const hasLneSheet =
-          Boolean(workbook.Sheets['CancelacionPiezas']) || !hasStoresSheets;
+        const { records } = parseBaseRecords(workbook);
+        const detectedShift = detectShiftFromRecords(records);
+        const generated = runLneAnalysis(records, activeConfig);
 
-        if (hasLneSheet) {
-          const extractedConfig = extractConfigFromWorkbook(workbook);
-          const activeConfig = extractedConfig
-            ? {
-                ...config,
-                ...extractedConfig,
-              }
-            : config;
+        const newEntryId = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        const newHistoryEntry = {
+          id: newEntryId,
+          fileName: file.name,
+          uploadedAt: new Date().toISOString(),
+          shift: detectedShift,
+          reports: generated,
+        };
 
-          if (extractedConfig) {
-            setConfig(activeConfig);
-          }
+        setBaseRecords(records);
+        setFileName(file.name);
+        setActiveShift(detectedShift);
+        setReports(generated);
+        setActiveHistoryId(newEntryId);
+        setHistory((prev) => [newHistoryEntry, ...prev].slice(0, MAX_HISTORY_ITEMS));
 
-          const { records } = parseBaseRecords(workbook);
-          const detectedShift = detectShiftFromRecords(records);
-          const generated = runLneAnalysis(records, activeConfig);
-
-          const newEntryId = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-          const newHistoryEntry = {
-            id: newEntryId,
-            fileName: file.name,
-            uploadedAt: new Date().toISOString(),
-            shift: detectedShift,
-            reports: generated,
-          };
-
-          setBaseRecords(records);
-          setFileName(file.name);
-          setActiveShift(detectedShift);
-          setReports(generated);
-          setActiveHistoryId(newEntryId);
-          setHistory((prev) => [newHistoryEntry, ...prev].slice(0, MAX_HISTORY_ITEMS));
-
-          setSidebarTab('faltante');
-          setLneSubTab('piezas');
-        } else {
-          setSidebarTab('tiendas');
-        }
+        setSidebarTab('faltante');
+        setLneSubTab('piezas');
       } catch (err) {
         setError(err.message || 'No se pudo leer el archivo Excel.');
+      }
+    };
+
+    reader.readAsArrayBuffer(file);
+  };
+
+  // Carga de archivo exclusiva para Seguimiento Tiendas
+  const handleStoresFileLoaded = (file) => {
+    setStoresError('');
+    const reader = new FileReader();
+
+    reader.onload = (evt) => {
+      try {
+        const data = new Uint8Array(evt.target.result);
+        const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+        const parsedStores = parseStoresWorkbook(workbook);
+        setStoresData({
+          ...parsedStores,
+          sourceFile: file.name,
+        });
+      } catch (err) {
+        setStoresError(
+          err.message || "No se pudieron leer las hojas 'TIENDAS CERRADAS' / 'APERTURAS'."
+        );
       }
     };
 
@@ -378,20 +425,7 @@ export default function App() {
   const totalStoresCount = closedCount + openingsCount;
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <input
-        ref={excelInputRef}
-        type="file"
-        accept=".xlsx,.xls,.xlsm"
-        className="hidden"
-        onChange={(e) => {
-          if (e.target.files?.[0]) {
-            handleFileLoaded(e.target.files[0]);
-            e.target.value = '';
-          }
-        }}
-      />
-
+    <div className="min-h-screen flex flex-col bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors">
       <header className="bg-oxxoRed text-white shadow-md">
         <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
@@ -404,16 +438,8 @@ export default function App() {
               <div className="text-[11px] font-bold uppercase tracking-wider text-oxxoYellow">
                 {currentTabTitle}
               </div>
-              <h1 className="text-base md:text-lg font-extrabold tracking-tight leading-tight flex flex-wrap items-center gap-1.5">
-                <span>Portal operaciones | Cedis</span>
-                <input
-                  type="text"
-                  value={cedisName}
-                  onChange={(e) => setCedisName(e.target.value)}
-                  aria-label="Nombre del CEDIS"
-                  placeholder="CEDIS"
-                  className="bg-white/15 hover:bg-white/25 focus:bg-white focus:text-slate-900 text-white font-extrabold px-2 py-0.5 rounded border border-white/30 focus:outline-none w-32 sm:w-40 text-sm md:text-base transition"
-                />
+              <h1 className="text-base md:text-lg font-extrabold tracking-tight leading-tight">
+                Portal operaciones ({displayCedis})
               </h1>
               <div className="flex flex-wrap items-center gap-2 mt-0.5">
                 <span className="inline-flex items-center gap-1 text-[11px] bg-black/25 text-white px-2 py-0.5 rounded font-semibold">
@@ -432,7 +458,7 @@ export default function App() {
                   </select>
                 </span>
 
-                {fileName && (
+                {fileName && sidebarTab === 'faltante' && (
                   <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-red-100">
                     <FileSpreadsheet className="w-3 h-3 text-oxxoYellow" />
                     {fileName}
@@ -443,21 +469,20 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setSidebarTab('faltante');
-                setLneSubTab('history');
-              }}
-              className={`inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-lg transition ${
-                sidebarTab === 'faltante' && lneSubTab === 'history'
-                  ? 'bg-oxxoYellow text-slate-900'
-                  : 'bg-white/15 hover:bg-white/25 text-white'
-              }`}
-            >
-              <History className="w-4 h-4" />
-              Histórico ({history.length})
-            </button>
+            {sidebarTab === 'faltante' && (
+              <button
+                type="button"
+                onClick={() => setLneSubTab('history')}
+                className={`inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-lg transition ${
+                  lneSubTab === 'history'
+                    ? 'bg-oxxoYellow text-slate-900'
+                    : 'bg-white/15 hover:bg-white/25 text-white'
+                }`}
+              >
+                <History className="w-4 h-4" />
+                Histórico ({history.length})
+              </button>
+            )}
 
             {reports && sidebarTab === 'faltante' && (
               <>
@@ -485,7 +510,7 @@ export default function App() {
       </header>
 
       <div className="flex-1 flex relative">
-        {/* Pestañas laterales que se ocultan automáticamente y solo muestran iconos */}
+        {/* Pestañas laterales: Dashboard titular arriba y subcarpetas debajo */}
         <aside
           onMouseEnter={handleSidebarMouseEnter}
           onMouseLeave={handleSidebarMouseLeave}
@@ -497,9 +522,9 @@ export default function App() {
             <div
               className={`flex items-center ${
                 sidebarExpanded ? 'justify-between px-1' : 'justify-center'
-              } text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2`}
+              } text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1`}
             >
-              {sidebarExpanded && <span>Navegación</span>}
+              {sidebarExpanded && <span>Módulos</span>}
               <button
                 type="button"
                 onClick={() => setSidebarExpanded((prev) => !prev)}
@@ -514,48 +539,7 @@ export default function App() {
               </button>
             </div>
 
-            {/* Faltante operativo (sin numerar) */}
-            <button
-              type="button"
-              onClick={() => {
-                setSidebarTab('faltante');
-                if (lneSubTab === 'history') setLneSubTab('piezas');
-                setSidebarExpanded(false);
-              }}
-              title="Faltante operativo"
-              className={`w-full flex items-center ${
-                sidebarExpanded ? 'gap-3 px-3' : 'justify-center px-0'
-              } py-2.5 rounded-lg text-xs font-bold transition ${
-                sidebarTab === 'faltante'
-                  ? 'bg-oxxoRed text-white shadow-sm'
-                  : 'text-slate-300 hover:bg-white/10 hover:text-white'
-              }`}
-            >
-              <Layers className="w-4 h-4 shrink-0" />
-              {sidebarExpanded && <span className="truncate">Faltante operativo</span>}
-            </button>
-
-            {/* Seguimiento tiendas */}
-            <button
-              type="button"
-              onClick={() => {
-                setSidebarTab('tiendas');
-                setSidebarExpanded(false);
-              }}
-              title="Seguimiento tiendas"
-              className={`w-full flex items-center ${
-                sidebarExpanded ? 'gap-3 px-3' : 'justify-center px-0'
-              } py-2.5 rounded-lg text-xs font-bold transition ${
-                sidebarTab === 'tiendas'
-                  ? 'bg-oxxoYellow text-slate-900 shadow-sm'
-                  : 'text-slate-300 hover:bg-white/10 hover:text-white'
-              }`}
-            >
-              <Store className="w-4 h-4 shrink-0" />
-              {sidebarExpanded && <span className="truncate">Seguimiento tiendas</span>}
-            </button>
-
-            {/* Dashboard */}
+            {/* Titular principal: Dashboard */}
             <button
               type="button"
               onClick={() => {
@@ -565,50 +549,216 @@ export default function App() {
               title="Dashboard"
               className={`w-full flex items-center ${
                 sidebarExpanded ? 'gap-3 px-3' : 'justify-center px-0'
-              } py-2.5 rounded-lg text-xs font-bold transition ${
+              } py-2.5 rounded-lg text-xs font-extrabold transition ${
                 sidebarTab === 'dashboard'
                   ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                  : 'bg-white/10 text-white hover:bg-white/20'
               }`}
             >
               <LayoutDashboard className="w-4 h-4 shrink-0" />
               {sidebarExpanded && <span className="truncate">Dashboard</span>}
             </button>
+
+            {/* Sub-carpetas debajo de Dashboard */}
+            <div
+              className={`space-y-1.5 pt-1 ${
+                sidebarExpanded
+                  ? 'pl-2.5 ml-2 border-l border-slate-600/80'
+                  : 'border-t border-slate-700/70 pt-2'
+              }`}
+            >
+              {sidebarExpanded && (
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 px-1 pb-0.5">
+                  Subcarpetas
+                </div>
+              )}
+
+              {/* Subcarpeta 1: Faltante operativo */}
+              <button
+                type="button"
+                onClick={() => {
+                  setSidebarTab('faltante');
+                  if (lneSubTab === 'history') setLneSubTab('piezas');
+                  setSidebarExpanded(false);
+                }}
+                title="Faltante operativo"
+                className={`w-full flex items-center ${
+                  sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
+                } py-2 rounded-lg text-xs font-bold transition ${
+                  sidebarTab === 'faltante'
+                    ? 'bg-oxxoRed text-white shadow-sm'
+                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                {sidebarExpanded && (
+                  <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
+                )}
+                <Layers className="w-4 h-4 shrink-0" />
+                {sidebarExpanded && <span className="truncate">Faltante operativo</span>}
+              </button>
+
+              {/* Subcarpeta 2: Seguimiento tiendas */}
+              <button
+                type="button"
+                onClick={() => {
+                  setSidebarTab('tiendas');
+                  setSidebarExpanded(false);
+                }}
+                title="Seguimiento tiendas"
+                className={`w-full flex items-center ${
+                  sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
+                } py-2 rounded-lg text-xs font-bold transition ${
+                  sidebarTab === 'tiendas'
+                    ? 'bg-oxxoYellow text-slate-900 shadow-sm'
+                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                {sidebarExpanded && (
+                  <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
+                )}
+                <Store className="w-4 h-4 shrink-0" />
+                {sidebarExpanded && <span className="truncate">Seguimiento tiendas</span>}
+              </button>
+            </div>
           </div>
 
-          {/* Acceso rápido abajo en la barra lateral hacia la sección Config al final */}
+          {/* Botón Configuración abajo en la barra lateral */}
           <div className="w-full pt-4 border-t border-slate-700/80">
             <button
               type="button"
               onClick={() => {
+                setConfigInitialSection(
+                  sidebarTab === 'tiendas' ? 'tiendas' : 'faltante'
+                );
+                setSidebarTab('config');
                 setSidebarExpanded(false);
-                const el = document.getElementById('config-bottom-section');
-                el?.scrollIntoView({ behavior: 'smooth' });
               }}
-              title="Ir a Configuración"
+              title="Configuración"
               className={`w-full flex items-center ${
                 sidebarExpanded ? 'gap-3 px-3' : 'justify-center px-0'
-              } py-2 rounded-lg text-xs font-semibold text-slate-300 hover:bg-white/10 hover:text-white transition`}
+              } py-2.5 rounded-lg text-xs font-bold transition ${
+                sidebarTab === 'config'
+                  ? 'bg-oxxoYellow text-slate-900 shadow-sm'
+                  : 'text-slate-300 hover:bg-white/10 hover:text-white'
+              }`}
             >
-              <Settings className="w-4 h-4 shrink-0 text-oxxoYellow" />
+              <Settings
+                className={`w-4 h-4 shrink-0 ${
+                  sidebarTab === 'config' ? 'text-slate-900' : 'text-oxxoYellow'
+                }`}
+              />
               {sidebarExpanded && <span className="truncate">Configuración</span>}
             </button>
           </div>
         </aside>
 
         {/* Contenido principal */}
-        <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-6 space-y-8">
+        <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-6 space-y-6">
+          {/* Vista 1: Dashboard */}
+          {sidebarTab === 'dashboard' && (
+            <section className="space-y-6">
+              <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-extrabold text-slate-800 dark:text-white">
+                    Dashboard — Portal operaciones ({displayCedis})
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Resumen general por módulo · {activeShift.label}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSidebarTab('faltante')}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-oxxoRed hover:bg-red-700 text-white transition"
+                  >
+                    <Layers className="w-3.5 h-3.5" />
+                    Ir a Faltante operativo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSidebarTab('tiendas')}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-oxxoYellow hover:bg-amber-400 text-slate-900 transition"
+                  >
+                    <Store className="w-3.5 h-3.5" />
+                    Ir a Seguimiento tiendas
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div
+                  onClick={() => setSidebarTab('faltante')}
+                  className="cursor-pointer rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm hover:border-oxxoRed transition"
+                >
+                  <span className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">
+                    Faltante operativo (Ítems)
+                  </span>
+                  <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">
+                    {totalFaltanteCount}
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                    Piezas: {piezasCount} · Refri: {refriCount} · Cajas: {cajasCount}
+                  </p>
+                </div>
+
+                <div
+                  onClick={() => setSidebarTab('tiendas')}
+                  className="cursor-pointer rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm hover:border-oxxoRed transition"
+                >
+                  <span className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">
+                    Tiendas cerradas
+                  </span>
+                  <div className="text-2xl font-extrabold text-oxxoRed mt-1">
+                    {closedCount}
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                    Seguimiento tiendas
+                  </p>
+                </div>
+
+                <div
+                  onClick={() => setSidebarTab('tiendas')}
+                  className="cursor-pointer rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm hover:border-emerald-600 transition"
+                >
+                  <span className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">
+                    Aperturas
+                  </span>
+                  <div className="text-2xl font-extrabold text-emerald-600 mt-1">
+                    {openingsCount}
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                    Seguimiento tiendas
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+                  <span className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">
+                    Total tiendas enlistadas
+                  </span>
+                  <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">
+                    {totalStoresCount}
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                    Reportes LNE guardados: {history.length}
+                  </p>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* Vista 2: Faltante operativo (con su configuración abajo) */}
           {sidebarTab === 'faltante' && (
-            <div className="space-y-6">
+            <div className="space-y-8">
               {reports && (
-                <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
+                <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
                   <button
                     type="button"
                     onClick={() => setLneSubTab('piezas')}
                     className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition ${
                       lneSubTab === 'piezas'
                         ? 'bg-oxxoRed text-white shadow-sm'
-                        : 'bg-white text-slate-600 hover:bg-slate-200 border border-slate-200'
+                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-200 border border-slate-200 dark:border-slate-800'
                     }`}
                   >
                     <Layers className="w-4 h-4" />
@@ -621,7 +771,7 @@ export default function App() {
                     className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition ${
                       lneSubTab === 'refri'
                         ? 'bg-oxxoRed text-white shadow-sm'
-                        : 'bg-white text-slate-600 hover:bg-slate-200 border border-slate-200'
+                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-200 border border-slate-200 dark:border-slate-800'
                     }`}
                   >
                     <Snowflake className="w-4 h-4" />
@@ -634,7 +784,7 @@ export default function App() {
                     className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition ${
                       lneSubTab === 'cajas'
                         ? 'bg-oxxoRed text-white shadow-sm'
-                        : 'bg-white text-slate-600 hover:bg-slate-200 border border-slate-200'
+                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-200 border border-slate-200 dark:border-slate-800'
                     }`}
                   >
                     <Package className="w-4 h-4" />
@@ -694,96 +844,57 @@ export default function App() {
                   onBulkUpdateComments={(ids, val) => handleBulkUpdateComments('cajas', ids, val)}
                 />
               )}
+
+              {/* Configuración de Faltante Operativo hasta abajo */}
+              <ConfigPanel
+                config={config}
+                onSaveConfig={handleSaveConfig}
+                onResetDefaults={() =>
+                  handleSaveConfig({
+                    ...DEFAULT_CONFIG,
+                    storesCommentsCatalog: DEFAULT_STORES_COMMENTS_CATALOG,
+                  })
+                }
+                cedisName={cedisName}
+                onChangeCedis={setCedisName}
+                darkMode={darkMode}
+                onToggleDarkMode={setDarkMode}
+                initialSection="faltante"
+              />
             </div>
           )}
 
+          {/* Vista 3: Seguimiento tiendas (SIN configuración de líneas eliminadas) */}
           {sidebarTab === 'tiendas' && (
             <StoresTab
               closedStores={storesData.closedStores}
               openingsStores={storesData.openingsStores}
+              storesCommentsCatalog={config.storesCommentsCatalog}
               onUpdateComment={handleUpdateStoreComment}
-              onReloadExcelClick={() => excelInputRef.current?.click()}
+              onFileLoaded={handleStoresFileLoaded}
+              error={storesError}
               fileName={storesData.sourceFile}
             />
           )}
 
-          {sidebarTab === 'dashboard' && (
-            <section className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-                <div>
-                  <h2 className="text-lg font-extrabold text-slate-800">
-                    Dashboard — Indicadores principales
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Portal operaciones | Cedis {displayCedis} · {activeShift.label}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => excelInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-oxxoRed hover:bg-red-700 text-white transition"
-                >
-                  <Upload className="w-3.5 h-3.5" />
-                  Cargar Excel
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <span className="text-[11px] font-bold uppercase text-slate-500">
-                    Faltante operativo (Ítems)
-                  </span>
-                  <div className="text-2xl font-extrabold text-slate-900 mt-1">
-                    {totalFaltanteCount}
-                  </div>
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    Piezas: {piezasCount} · Refri: {refriCount} · Cajas: {cajasCount}
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <span className="text-[11px] font-bold uppercase text-slate-500">
-                    Tiendas cerradas
-                  </span>
-                  <div className="text-2xl font-extrabold text-oxxoRed mt-1">
-                    {closedCount}
-                  </div>
-                  <p className="text-[11px] text-slate-500 mt-1">Seguimiento tiendas</p>
-                </div>
-
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <span className="text-[11px] font-bold uppercase text-slate-500">
-                    Aperturas
-                  </span>
-                  <div className="text-2xl font-extrabold text-emerald-700 mt-1">
-                    {openingsCount}
-                  </div>
-                  <p className="text-[11px] text-slate-500 mt-1">Seguimiento tiendas</p>
-                </div>
-
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <span className="text-[11px] font-bold uppercase text-slate-500">
-                    Reportes en histórico
-                  </span>
-                  <div className="text-2xl font-extrabold text-slate-900 mt-1">
-                    {history.length}
-                  </div>
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    Total registros tiendas: {totalStoresCount}
-                  </p>
-                </div>
-              </div>
-            </section>
-          )}
-
-          {/* Config siempre visible hasta abajo en la vista */}
-          <section id="config-bottom-section" className="pt-2">
+          {/* Vista 4: Configuración completa desde botón Configuración */}
+          {sidebarTab === 'config' && (
             <ConfigPanel
               config={config}
               onSaveConfig={handleSaveConfig}
-              onResetDefaults={() => handleSaveConfig(DEFAULT_CONFIG)}
+              onResetDefaults={() =>
+                handleSaveConfig({
+                  ...DEFAULT_CONFIG,
+                  storesCommentsCatalog: DEFAULT_STORES_COMMENTS_CATALOG,
+                })
+              }
+              cedisName={cedisName}
+              onChangeCedis={setCedisName}
+              darkMode={darkMode}
+              onToggleDarkMode={setDarkMode}
+              initialSection={configInitialSection}
             />
-          </section>
+          )}
         </main>
       </div>
     </div>

@@ -1,5 +1,15 @@
 import * as XLSX from 'xlsx';
 
+export const DEFAULT_STORES_COMMENTS_CATALOG = [
+  'ELIMINAR HASTA NUEVO AVISO',
+  'CIERRE DEFINITIVO DE TIENDA',
+  'ELIMINAR SOLAMENTE 2 PEDIDOS',
+  'SE RETIRA DEL ARCHIVO',
+  'ENTREGADA',
+  'PENDIENTE DE APERTURA',
+  'REAPERTURA CONFIRMADA',
+];
+
 function cleanRetek(val) {
   if (val === null || val === undefined) return '';
   return String(val).replace(/\.0$/, '').trim();
@@ -75,4 +85,24 @@ export function parseStoresWorkbook(workbook) {
     .filter((item) => item.retek || item.tienda);
 
   return { closedStores, openingsStores };
+}
+
+export function summarizeStoreComments(rows) {
+  const counts = new Map();
+  let sinComentario = 0;
+
+  for (const row of rows) {
+    const c = String(row.comentario || '').trim();
+    if (!c) {
+      sinComentario += 1;
+      continue;
+    }
+    counts.set(c, (counts.get(c) || 0) + 1);
+  }
+
+  const list = Array.from(counts.entries())
+    .map(([comentario, total]) => ({ comentario, total }))
+    .sort((a, b) => b.total - a.total);
+
+  return { list, sinComentario };
 }
