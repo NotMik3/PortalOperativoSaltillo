@@ -117,6 +117,14 @@ export default function App() {
     }
   });
 
+  const [translucentMode, setTranslucentMode] = useState(() => {
+    try {
+      return localStorage.getItem('portal_operaciones_translucent_mode_v1') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
   const [paletteId, setPaletteId] = useState(() => {
     try {
       return localStorage.getItem(PALETTE_STORAGE_KEY) || 'oxxo-clasico';
@@ -358,6 +366,20 @@ export default function App() {
       // Ignorar
     }
   }, [darkMode]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (translucentMode) {
+      root.classList.add('translucent');
+    } else {
+      root.classList.remove('translucent');
+    }
+    try {
+      localStorage.setItem('portal_operaciones_translucent_mode_v1', String(translucentMode));
+    } catch {
+      // Ignorar
+    }
+  }, [translucentMode]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-palette', paletteId);
@@ -849,7 +871,7 @@ export default function App() {
     });
   }, [productionData, activeShift, manualGoalsByShift, manualDemandByShift]);
 
-  // Faltante operativo en Dashboard: acumulado de los 3 turnos + turno elegido
+  // Faltante operativo en Dashboard: se actualiza dinámicamente por turno elegido o General
   const dashboardFaltanteInfo = useMemo(() => {
     const acc = buildAccumulatedReports(history, reports, activeHistoryId);
     const accumulated3Shifts =
@@ -861,15 +883,19 @@ export default function App() {
       return {
         accumulated3Shifts,
         selectedShiftLines: accumulated3Shifts,
+        activeReports: acc,
         updatedAt: lneUpdatedAt,
         scopeLabel: 'General',
       };
     }
 
-    const matchEntry = (history || []).find(
-      (h) => h.shift?.id === activeShift?.id
-    );
-    const targetReports = matchEntry?.reports || (reports ? reports : null);
+    const activeEntry = (history || []).find((h) => h.id === activeHistoryId);
+    const matchEntry =
+      activeEntry && activeEntry.shift?.id === activeShift?.id
+        ? activeEntry
+        : (history || []).find((h) => h.shift?.id === activeShift?.id);
+
+    const targetReports = matchEntry?.reports || null;
     const shiftLines = targetReports
       ? (targetReports.piezas?.reduce((s, r) => s + (Number(r.sumaTotal) || 0), 0) || 0) +
         (targetReports.refri?.reduce((s, r) => s + (Number(r.sumaTotal) || 0), 0) || 0) +
@@ -880,6 +906,7 @@ export default function App() {
     return {
       accumulated3Shifts,
       selectedShiftLines: shiftLines,
+      activeReports: targetReports,
       updatedAt: latestDate,
       scopeLabel: activeShift?.shortLabel || activeShift?.id || 'Turno',
     };
@@ -950,12 +977,13 @@ export default function App() {
     };
   }, [staffList, teamsByArea]);
 
-  // TOP 3 usuarios y TOP 3 ítems basados en las gráficas de Faltante Operativo según comentarios elegidos
+  // TOPs de Faltante Operativo sincronizados con el turno elegido o General en el Dashboard
   const dashboardTopFaltante = useMemo(() => {
+    const scopedReports = dashboardFaltanteInfo.activeReports;
     const rows = [
-      ...(effectiveReports?.piezas || []),
-      ...(effectiveReports?.refri || []),
-      ...(effectiveReports?.cajas || []),
+      ...(scopedReports?.piezas || []),
+      ...(scopedReports?.refri || []),
+      ...(scopedReports?.cajas || []),
     ];
 
     const targetUserComm = String(config?.userChartComment || '').trim().toLowerCase();
@@ -1040,7 +1068,7 @@ export default function App() {
       .slice(0, 3);
 
     return { topUsers, remainingUsers, topItems, topUda, topPosibleUda };
-  }, [effectiveReports, config]);
+  }, [dashboardFaltanteInfo.activeReports, config]);
 
   const getAreaAlertStyle = (areaKey, restantePctNum) => {
     const rulesForArea = (avanceRules || []).filter(
@@ -1447,14 +1475,7 @@ export default function App() {
                           objetivoRef > 0
                             ? Math.min(100, Math.max(0, (Number(ar.surtido) / objetivoRef) * 100))
                             : 0;
-                        const barColorClass =
-                          pctNum < 25
-                            ? 'bg-red-600'
-                            : pctNum < 50
-                            ? 'bg-orange-500'
-                            : pctNum < 75
-                            ? 'bg-amber-400'
-                            : 'bg-emerald-600';
+                        const barColorClass = 'theme-gradient-bar';
                         const surtTextColorClass =
                           pctNum < 25
                             ? 'text-red-600 dark:text-red-400'
@@ -1693,10 +1714,15 @@ export default function App() {
                     className="cursor-pointer flex-1 flex flex-col justify-between space-y-4 bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-4"
                   >
                     <div className="space-y-3">
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                        <AlertTriangle className="w-3.5 h-3.5 text-oxxoRed shrink-0" />
-                        Faltante Operativo
-                      </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          <AlertTriangle className="w-3.5 h-3.5 text-oxxoRed shrink-0" />
+                          Faltante Operativo
+                        </span>
+                        <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-oxxoDark text-white">
+                          {dashboardFaltanteInfo.scopeLabel}
+                        </span>
+                      </div>
 
                       <div className="mt-1 text-4xl md:text-5xl font-black tracking-tight text-slate-900 dark:text-white">
                         <span
@@ -2287,6 +2313,8 @@ export default function App() {
               onUpdateShiftsConfig={handleUpdateShiftsConfig}
               darkMode={darkMode}
               onToggleDarkMode={setDarkMode}
+              translucentMode={translucentMode}
+              onToggleTranslucentMode={setTranslucentMode}
               paletteId={paletteId}
               onChangePalette={setPaletteId}
               initialSection={configInitialSection}

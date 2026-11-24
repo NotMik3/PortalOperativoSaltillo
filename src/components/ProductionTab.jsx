@@ -625,14 +625,7 @@ export default function ProductionTab({
                       Number(pie.meta) > 0
                         ? Math.min(100, Math.max(0, (Number(pie.realizado) / Number(pie.meta)) * 100))
                         : 0;
-                    const barClass =
-                      pctVal < 25
-                        ? 'bg-red-600'
-                        : pctVal < 50
-                        ? 'bg-orange-500'
-                        : pctVal < 75
-                        ? 'bg-amber-400'
-                        : 'bg-emerald-600';
+                    const barClass = 'theme-gradient-bar';
                     return (
                       <div
                         key={pie.key}

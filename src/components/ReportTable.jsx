@@ -18,13 +18,8 @@ import {
 import { DEFAULT_COMMENTS_CATALOG } from '../utils/lneProcessor';
 
 const BAR_COLORS = [
-  'bg-oxxoRed',
-  'bg-emerald-600',
-  'bg-amber-500',
-  'bg-sky-600',
-  'bg-purple-600',
-  'bg-rose-500',
-  'bg-slate-700',
+  'theme-gradient-bar',
+  'theme-gradient-bar-alt',
 ];
 
 export default function ReportTable({
@@ -925,7 +920,7 @@ export default function ReportTable({
                         </div>
                         <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                           <div
-                            className="h-full bg-oxxoRed rounded-full transition-all duration-300"
+                            className="h-full theme-gradient-bar rounded-full transition-all duration-300"
                             style={{ width: `${Math.max(relPct, 5)}%` }}
                           />
                         </div>
@@ -971,7 +966,7 @@ export default function ReportTable({
                         </div>
                         <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                           <div
-                            className="h-full bg-amber-500 rounded-full transition-all duration-300"
+                            className="h-full theme-gradient-bar rounded-full transition-all duration-300"
                             style={{ width: `${Math.max(relPct, 5)}%` }}
                           />
                         </div>
@@ -1017,7 +1012,7 @@ export default function ReportTable({
                         </div>
                         <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                           <div
-                            className="h-full bg-sky-600 rounded-full transition-all duration-300"
+                            className="h-full theme-gradient-bar-alt rounded-full transition-all duration-300"
                             style={{ width: `${Math.max(relPct, 5)}%` }}
                           />
                         </div>

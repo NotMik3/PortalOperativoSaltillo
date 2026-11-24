@@ -28,14 +28,37 @@ export const COLOR_PALETTES = [
   {
     id: 'oxxo-clasico',
     name: 'OXXO Clásico (Rojo · Amarillo · Blanco)',
+    swatchA: '#E30613',
+    swatchB: '#FBB017',
+    swatchC: '#FFFFFF',
   },
   {
     id: 'ambar-dorado',
     name: 'Ámbar Dorado (Amarillo · Rojo · Blanco)',
+    swatchA: '#D99B00',
+    swatchB: '#E30613',
+    swatchC: '#FFFFFF',
   },
   {
     id: 'carmesi-intenso',
     name: 'Carmesí Intenso (Rojo · Blanco · Amarillo)',
+    swatchA: '#B5040E',
+    swatchB: '#FBB017',
+    swatchC: '#FFFFFF',
+  },
+  {
+    id: 'mono-negro-blanco',
+    name: 'Monocromático Negro / Blanco',
+    swatchA: '#0A0A0A',
+    swatchB: '#71717A',
+    swatchC: '#FFFFFF',
+  },
+  {
+    id: 'mono-blanco-negro',
+    name: 'Monocromático Blanco / Negro',
+    swatchA: '#FFFFFF',
+    swatchB: '#A1A1AA',
+    swatchC: '#0A0A0A',
   },
 ];
 
@@ -70,6 +93,8 @@ export default function ConfigPanel({
   onUpdateShiftsConfig,
   darkMode = false,
   onToggleDarkMode,
+  translucentMode = false,
+  onToggleTranslucentMode,
   paletteId = 'oxxo-clasico',
   onChangePalette,
   initialSection = 'cedis',
@@ -784,15 +809,15 @@ export default function ConfigPanel({
       {activeConfigTab === 'apariencia' && (
         <div className="max-w-xl rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-4">
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-            <Palette className="w-4 h-4 text-oxxoYellow" />
-            Tema Visual y Paletas de Color ({darkMode ? 'Modo Oscuro' : 'Modo Claro'})
+            <Palette className="w-4 h-4 text-oxxoRed" />
+            Tema Visual, Translúcido y Paletas ({darkMode ? 'Modo Oscuro' : 'Modo Claro'})
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Alterna entre modo claro y modo oscuro, y elige una paleta basada en el rojo, amarillo
-            y blanco del logo.
+            Alterna entre modo claro y oscuro, activa el modo translúcido con efectos blur y elige
+            la paleta de colores o monocromática para todo el portal y sus gráficas.
           </p>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               onClick={() => onToggleDarkMode && onToggleDarkMode(false)}
@@ -818,11 +843,24 @@ export default function ConfigPanel({
               <Moon className="w-4 h-4" />
               Modo Oscuro
             </button>
+
+            <button
+              type="button"
+              onClick={() => onToggleTranslucentMode && onToggleTranslucentMode((prev) => !prev)}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold border transition ${
+                translucentMode
+                  ? 'bg-oxxoRed text-white border-oxxoRed shadow-sm'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              <Layers className="w-4 h-4" />
+              {translucentMode ? 'Translúcido Blur: ON' : 'Modo Translúcido Blur'}
+            </button>
           </div>
 
           <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
             <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-              Paletas (Rojo · Amarillo · Blanco)
+              Paletas de Color y Monocromáticas
             </span>
             <div className="grid grid-cols-1 gap-2">
               {COLOR_PALETTES.map((pal) => {
@@ -840,9 +878,18 @@ export default function ConfigPanel({
                   >
                     <span className="truncate">{pal.name}</span>
                     <span className="inline-flex items-center gap-1 shrink-0">
-                      <span className="w-4 h-4 rounded-full bg-oxxoRed border border-black/15" />
-                      <span className="w-4 h-4 rounded-full bg-oxxoYellow border border-black/15" />
-                      <span className="w-4 h-4 rounded-full bg-white border border-slate-300" />
+                      <span
+                        className="w-4 h-4 rounded-full border border-slate-400/50"
+                        style={{ backgroundColor: pal.swatchA }}
+                      />
+                      <span
+                        className="w-4 h-4 rounded-full border border-slate-400/50"
+                        style={{ backgroundColor: pal.swatchB }}
+                      />
+                      <span
+                        className="w-4 h-4 rounded-full border border-slate-400/50"
+                        style={{ backgroundColor: pal.swatchC }}
+                      />
                     </span>
                   </button>
                 );

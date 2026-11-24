@@ -24,13 +24,8 @@ import {
 } from '../utils/storesProcessor';
 
 const BAR_COLORS = [
-  'bg-oxxoRed',
-  'bg-amber-500',
-  'bg-slate-700',
-  'bg-emerald-600',
-  'bg-blue-600',
-  'bg-purple-600',
-  'bg-rose-500',
+  'theme-gradient-bar',
+  'theme-gradient-bar-alt',
 ];
 
 export default function StoresTab({
