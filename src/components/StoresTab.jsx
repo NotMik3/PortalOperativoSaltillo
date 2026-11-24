@@ -247,8 +247,7 @@ export default function StoresTab({
     XLSX.writeFile(wb, `Tiendas_Cerradas_Aperturas_${today}.xlsx`);
   };
 
-  const hasData =
-    closedStores.length > 0 || openingsStores.length > 0 || beerStores.length > 0;
+  const hasExcelData = closedStores.length > 0 || openingsStores.length > 0;
   const totalStoresCount =
     closedStores.length + openingsStores.length + beerStores.length;
 
@@ -265,64 +264,6 @@ export default function StoresTab({
         }}
       />
 
-      {/* Antes de subir Excel: mostrar únicamente el cuadro de carga */}
-      {!hasData ? (
-        <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 p-6">
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDragging(true);
-            }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDragging(false);
-              handleFiles(e.dataTransfer.files);
-            }}
-            onClick={() => inputRef.current?.click()}
-            className={`cursor-pointer border-2 border-dashed rounded-xl p-10 text-center transition ${
-              dragging
-                ? 'border-oxxoRed bg-red-50/60 dark:bg-red-950/30'
-                : 'border-slate-300 dark:border-slate-700 hover:border-oxxoRed hover:bg-slate-50 dark:hover:bg-slate-800/60'
-            }`}
-          >
-            <div className="mx-auto w-14 h-14 rounded-full bg-red-50 dark:bg-red-950/60 text-oxxoRed flex items-center justify-center mb-4">
-              <UploadCloud className="w-7 h-7" />
-            </div>
-            <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">
-              Sube tu archivo de Tiendas Cerradas y Aperturas
-            </h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
-              Arrastra aquí tu archivo <span className="font-semibold">.xlsx</span> con las hojas{' '}
-              <code className="bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded text-xs">
-                TIENDAS CERRADAS
-              </code>{' '}
-              y{' '}
-              <code className="bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded text-xs">
-                APERTURAS
-              </code>
-              .
-            </p>
-            <button
-              type="button"
-              className="mt-5 inline-flex items-center gap-2 bg-oxxoRed hover:bg-red-700 text-white font-semibold text-sm px-5 py-2.5 rounded-lg transition shadow-sm"
-            >
-              <FileSpreadsheet className="w-4 h-4" />
-              Seleccionar archivo Excel
-            </button>
-          </div>
-
-          {error && (
-            <div className="mt-4 flex items-start gap-2.5 bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-200 px-4 py-3 rounded-lg text-sm">
-              <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-oxxoRed" />
-              <div>
-                <p className="font-semibold">Error al procesar el archivo</p>
-                <p>{error}</p>
-              </div>
-            </div>
-          )}
-        </div>
-      ) : (
         <>
           {/* KPIs de tiendas enlistadas (Cerradas, Aperturas y Total) */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -605,6 +546,54 @@ export default function StoresTab({
             </div>
           )}
 
+          {!hasExcelData && subTab !== 'cerveza' ? (
+            <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 p-6">
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragging(true);
+                }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragging(false);
+                  handleFiles(e.dataTransfer.files);
+                }}
+                onClick={() => inputRef.current?.click()}
+                className={`cursor-pointer border-2 border-dashed rounded-xl p-10 text-center transition ${
+                  dragging
+                    ? 'border-oxxoRed bg-red-50/60 dark:bg-red-950/30'
+                    : 'border-slate-300 dark:border-slate-700 hover:border-oxxoRed hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                }`}
+              >
+                <div className="mx-auto w-14 h-14 rounded-full bg-red-50 dark:bg-red-950/60 text-oxxoRed flex items-center justify-center mb-4">
+                  <UploadCloud className="w-7 h-7" />
+                </div>
+                <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">
+                  Sube tu archivo de Tiendas Cerradas y Aperturas
+                </h2>
+                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
+                  Arrastra aquí tu archivo <span className="font-semibold">.xlsx</span> con las hojas{' '}
+                  <code className="bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded text-xs">
+                    TIENDAS CERRADAS
+                  </code>{' '}
+                  y{' '}
+                  <code className="bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded text-xs">
+                    APERTURAS
+                  </code>
+                  .
+                </p>
+                <button
+                  type="button"
+                  className="mt-5 inline-flex items-center gap-2 bg-oxxoRed hover:bg-red-700 text-white font-semibold text-sm px-5 py-2.5 rounded-lg transition shadow-sm"
+                >
+                  <FileSpreadsheet className="w-4 h-4" />
+                  Seleccionar archivo Excel
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
           {/* Tabla + Gráfica por comentario homologado */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
             <div
@@ -983,8 +972,9 @@ export default function StoresTab({
               </div>
             )}
           </div>
+            </>
+          )}
         </>
-      )}
     </div>
   );
 }
