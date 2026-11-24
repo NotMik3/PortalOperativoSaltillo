@@ -30,6 +30,7 @@ import {
   DEFAULT_STORES_COMMENTS_CATALOG,
   parseStoresWorkbook,
 } from './utils/storesProcessor';
+import { parseProductionWorkbook } from './utils/productionProcessor';
 import { exportLneWorkbook } from './utils/excelExporter';
 import {
   DEFAULT_SHIFTS_CONFIG,
