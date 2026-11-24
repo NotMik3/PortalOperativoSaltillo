@@ -1,14 +1,6 @@
 import * as XLSX from 'xlsx';
 
-export const DEFAULT_COMMENTS_CATALOG = [
-  'En cero físico',
-  'Reabasto pendiente',
-  'Diferencia de inventario',
-  'Ubicación bloqueada',
-  'Merma / Dañado',
-  'Pendiente de recibo',
-  'Error de captura / sistema',
-];
+export const DEFAULT_COMMENTS_CATALOG = [];
 
 export const DEFAULT_CONFIG = {
   piezas: [],

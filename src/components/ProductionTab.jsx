@@ -1,5 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  ChevronDown,
+  ChevronUp,
   UploadCloud,
   FileSpreadsheet,
   AlertCircle,
@@ -24,6 +26,7 @@ export default function ProductionTab({
   const [search, setSearch] = useState('');
   const [shiftFilter, setShiftFilter] = useState('General');
   const [showSummary, setShowSummary] = useState(true);
+  const [trackingMinimized, setTrackingMinimized] = useState(false);
   const [showColumnFilters, setShowColumnFilters] = useState(true);
   const [colFilters, setColFilters] = useState({
     ruta: '',
@@ -249,48 +252,69 @@ export default function ProductionTab({
             })}
           </div>
 
-          {/* Ruta en seguimiento */}
+          {/* Ruta en seguimiento (minimizables) */}
           <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 space-y-3">
-            <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
-              <Navigation className="w-4 h-4 text-oxxoRed" />
-              Ruta en seguimiento
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
+                <Navigation className="w-4 h-4 text-oxxoRed" />
+                Ruta en seguimiento
+              </div>
+              <button
+                type="button"
+                onClick={() => setTrackingMinimized((prev) => !prev)}
+                className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition"
+              >
+                {trackingMinimized ? (
+                  <>
+                    <ChevronDown className="w-3.5 h-3.5" />
+                    <span>Expandir</span>
+                  </>
+                ) : (
+                  <>
+                    <ChevronUp className="w-3.5 h-3.5" />
+                    <span>Minimizar</span>
+                  </>
+                )}
+              </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              {[
-                { key: 'cajas', label: 'Cajas', items: lastThree.cajas },
-                { key: 'piezas', label: 'Piezas', items: lastThree.piezas },
-                { key: 'refri', label: 'Refri', items: lastThree.refri },
-              ].map((grp) => (
-                <div
-                  key={grp.key}
-                  className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 p-3 space-y-1.5"
-                >
-                  <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase">
-                    {grp.label}
-                  </div>
-                  {grp.items.length === 0 ? (
-                    <div className="text-[11px] text-slate-400 italic">Sin registros</div>
-                  ) : (
-                    <div className="space-y-1">
-                      {grp.items.map((pt, i) => (
-                        <div
-                          key={`${grp.key}-${pt.row}-${i}`}
-                          className="flex items-center justify-between text-xs bg-white dark:bg-slate-900 px-2.5 py-1 rounded border border-slate-100 dark:border-slate-800"
-                        >
-                          <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
-                            {pt.ruta}
-                          </span>
-                          <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                            {pt.valor.toLocaleString('es-MX')} · {pt.turno}
-                          </span>
-                        </div>
-                      ))}
+            {!trackingMinimized && (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {[
+                  { key: 'cajas', label: 'Cajas', items: lastThree.cajas },
+                  { key: 'piezas', label: 'Piezas', items: lastThree.piezas },
+                  { key: 'refri', label: 'Refri', items: lastThree.refri },
+                ].map((grp) => (
+                  <div
+                    key={grp.key}
+                    className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 p-3 space-y-1.5"
+                  >
+                    <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase">
+                      {grp.label}
                     </div>
-                  )}
-                </div>
-              ))}
-            </div>
+                    {grp.items.length === 0 ? (
+                      <div className="text-[11px] text-slate-400 italic">Sin registros</div>
+                    ) : (
+                      <div className="space-y-1">
+                        {grp.items.map((pt, i) => (
+                          <div
+                            key={`${grp.key}-${pt.row}-${i}`}
+                            className="flex items-center justify-between text-xs bg-white dark:bg-slate-900 px-2.5 py-1 rounded border border-slate-100 dark:border-slate-800"
+                          >
+                            <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
+                              {pt.ruta}
+                            </span>
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                              {pt.valor.toLocaleString('es-MX')} · {pt.turno}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Barra superior de controles */}

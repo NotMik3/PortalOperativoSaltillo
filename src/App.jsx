@@ -129,14 +129,12 @@ export default function App() {
       return {
         ...DEFAULT_CONFIG,
         ...parsed,
-        commentsCatalog:
-          parsed.commentsCatalog && parsed.commentsCatalog.length > 0
-            ? parsed.commentsCatalog
-            : DEFAULT_COMMENTS_CATALOG,
-        storesCommentsCatalog:
-          parsed.storesCommentsCatalog && parsed.storesCommentsCatalog.length > 0
-            ? parsed.storesCommentsCatalog
-            : DEFAULT_STORES_COMMENTS_CATALOG,
+        commentsCatalog: Array.isArray(parsed.commentsCatalog)
+          ? parsed.commentsCatalog
+          : [],
+        storesCommentsCatalog: Array.isArray(parsed.storesCommentsCatalog)
+          ? parsed.storesCommentsCatalog
+          : [],
       };
     } catch {
       return {
@@ -636,6 +634,12 @@ export default function App() {
       const restante = demanda - surtido;
       const surtidoPct = demanda > 0 ? ((surtido / demanda) * 100).toFixed(1) : '0.0';
       const restantePct = demanda > 0 ? ((restante / demanda) * 100).toFixed(1) : '0.0';
+      const areaLastThree = productionData?.lastThreePainted?.[ar.key] || [];
+      const currentRoute =
+        areaLastThree.length > 0
+          ? areaLastThree[areaLastThree.length - 1]?.ruta || '—'
+          : '—';
+      const recentRoutes = areaLastThree.map((x) => x.ruta).filter(Boolean);
       return {
         key: ar.key,
         label: ar.label,
@@ -644,6 +648,8 @@ export default function App() {
         demanda,
         surtidoPct,
         restantePct,
+        currentRoute,
+        recentRoutes,
       };
     });
   }, [productionData, activeShift]);
@@ -713,19 +719,25 @@ export default function App() {
       (r) => restantePctNum < Number(r.maxRemainingPct || 0)
     );
     if (!matched) {
-      return 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800';
+      return {
+        containerClass: '',
+        textClass: 'text-slate-600 dark:text-slate-300',
+      };
     }
 
     const blinkClass = matched.blink ? 'animate-pulse' : '';
-    const palette = {
-      emerald: `bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-2 ring-emerald-400/40 ${blinkClass}`,
-      amber: `bg-amber-50 dark:bg-amber-950/40 border-amber-500 ring-2 ring-amber-400/40 ${blinkClass}`,
-      red: `bg-red-50 dark:bg-red-950/40 border-red-500 ring-2 ring-red-400/40 ${blinkClass}`,
-      sky: `bg-sky-50 dark:bg-sky-950/40 border-sky-500 ring-2 ring-sky-400/40 ${blinkClass}`,
-      purple: `bg-purple-50 dark:bg-purple-950/40 border-purple-500 ring-2 ring-purple-400/40 ${blinkClass}`,
+    const colorMap = {
+      emerald: `text-emerald-600 dark:text-emerald-400 ${blinkClass}`,
+      amber: `text-amber-600 dark:text-amber-300 ${blinkClass}`,
+      red: `text-red-600 dark:text-red-400 ${blinkClass}`,
+      sky: `text-sky-600 dark:text-sky-300 ${blinkClass}`,
+      purple: `text-purple-600 dark:text-purple-300 ${blinkClass}`,
     };
 
-    return palette[matched.color] || 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800';
+    return {
+      containerClass: '',
+      textClass: colorMap[matched.color] || `text-slate-700 dark:text-slate-200 ${blinkClass}`,
+    };
   };
 
   return (
@@ -991,27 +1003,27 @@ export default function App() {
 
 
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-6 gap-6 items-start">
-                {/* 1. Demanda minimalista sin cajas ni recuadros + áreas con animación dinámica */}
+                {/* 1. Indicador de avance/demanda más compacto y minimalista; solo el texto parpadea */}
                 <div
                   onClick={() => setSidebarTab('produccion')}
-                  className="xl:col-span-3 cursor-pointer py-2 space-y-5"
+                  className="xl:col-span-3 cursor-pointer py-1.5 space-y-3.5"
                 >
-                  <div className="text-center space-y-1">
-                    <div className="text-5xl md:text-6xl font-black tracking-tight text-oxxoRed">
+                  <div className="text-center space-y-0.5">
+                    <div className="text-3xl md:text-4xl font-black tracking-tight text-oxxoRed">
                       {demandTotalNumber.toLocaleString('es-MX')}
                     </div>
-                    <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                    <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                       Restante: {demandRestanteNumber.toLocaleString('es-MX')}
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-4 pt-1">
+                  <div className="grid grid-cols-3 gap-3 pt-0.5">
                     {dashboardAreaBreakdown.map((ar) => {
-                      const areaAlertClass = getAreaAlertStyle(ar.key, Number(ar.restantePct) || 0);
+                      const areaStyle = getAreaAlertStyle(ar.key, Number(ar.restantePct) || 0);
                       return (
                         <div
                           key={ar.key}
-                          className={`py-2 px-1 flex flex-col items-center text-center space-y-1 transition ${areaAlertClass}`}
+                          className="py-1.5 px-1 flex flex-col items-center text-center space-y-1"
                         >
                           <PastelPieChart
                             value={ar.surtido}
@@ -1019,15 +1031,23 @@ export default function App() {
                             label={ar.label}
                             primaryColor="#16a34a"
                             secondaryColor="#94a3b8"
-                            size={76}
-                            strokeWidth={9}
+                            size={60}
+                            strokeWidth={8}
                           />
-                          <div className="text-[11px] font-extrabold text-emerald-600 leading-tight">
+                          <div className="text-[10px] font-bold text-emerald-600 leading-tight">
                             {ar.surtido.toLocaleString('es-MX')} ({ar.surtidoPct}%)
                           </div>
-                          <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 leading-tight">
+                          <div className={`text-[10px] font-semibold leading-tight ${areaStyle.textClass}`}>
                             Rest: {ar.restante.toLocaleString('es-MX')} ({ar.restantePct}%)
                           </div>
+                          <div className="text-[10px] font-mono font-bold text-slate-700 dark:text-slate-200 leading-tight">
+                            Ruta: {ar.currentRoute}
+                          </div>
+                          {ar.recentRoutes?.length > 0 && (
+                            <div className="text-[9px] text-slate-400 leading-tight truncate max-w-full">
+                              Últ. 3: {ar.recentRoutes.join(' · ')}
+                            </div>
+                          )}
                         </div>
                       );
                     })}
@@ -1038,8 +1058,8 @@ export default function App() {
                   </p>
                 </div>
 
-                {/* 2. Tiendas cerradas minimalista con punto rojo parpadeante */}
-                <div className="xl:col-span-1 py-2 space-y-2">
+                {/* 2. Tiendas cerradas con punto rojo fijo y texto de tienda/retek */}
+                <div className="xl:col-span-1 py-1.5 space-y-2">
                   <div
                     onClick={() => setSidebarTab('tiendas')}
                     className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
@@ -1061,7 +1081,7 @@ export default function App() {
                       storesData.closedStores.map((st) => (
                         <div key={st.id} className="py-2 flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2 truncate">
-                            <span className="w-2.5 h-2.5 rounded-full bg-red-600 animate-pulse shrink-0" />
+                            <span className="w-2.5 h-2.5 rounded-full bg-red-600 shrink-0" />
                             <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
                               {st.retek || '—'}
                             </span>
@@ -1078,8 +1098,8 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* 3. Aperturas pendientes minimalista con botón amarillo parpadeante */}
-                <div className="xl:col-span-1 py-2 space-y-2">
+                {/* 3. Aperturas pendientes con botón amarillo y texto parpadeante */}
+                <div className="xl:col-span-1 py-1.5 space-y-2">
                   <div
                     onClick={() => setSidebarTab('tiendas')}
                     className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
@@ -1111,11 +1131,13 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => setSidebarTab('tiendas')}
-                            className="px-2 py-0.5 rounded bg-yellow-400 text-slate-900 font-mono text-[10px] font-extrabold animate-pulse shrink-0"
+                            className="px-2 py-0.5 rounded bg-yellow-400 text-slate-900 font-mono text-[10px] font-extrabold shrink-0"
                           >
-                            {typeof op.diasRestantesEntrega === 'number'
-                              ? `${op.diasRestantesEntrega}d`
-                              : 'Abrir'}
+                            <span className="animate-pulse">
+                              {typeof op.diasRestantesEntrega === 'number'
+                                ? `${op.diasRestantesEntrega}d`
+                                : 'Abrir'}
+                            </span>
                           </button>
                         </div>
                       ))
@@ -1123,29 +1145,28 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* 4. Faltante operativo minimalista sin recuadro */}
+                {/* 4. Faltante operativo minimalista sin etiqueta de turno redundante */}
                 <div
                   onClick={() => setSidebarTab('faltante')}
-                  className="xl:col-span-1 cursor-pointer py-2 flex flex-col justify-between space-y-2"
+                  className="xl:col-span-1 cursor-pointer py-1.5 flex flex-col justify-between space-y-2"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                         Faltante Operativo
                       </span>
-                      <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
-                        {dashboardFaltanteInfo.scopeLabel}
-                      </span>
                     </div>
 
-                    <div
-                      className={`mt-2 text-4xl font-black tracking-tight ${
-                        dashboardFaltanteInfo.selectedShiftLines > 50
-                          ? 'text-red-600 animate-pulse'
-                          : 'text-slate-900 dark:text-white'
-                      }`}
-                    >
-                      {dashboardFaltanteInfo.selectedShiftLines.toLocaleString('es-MX')}
+                    <div className="mt-2 text-4xl font-black tracking-tight text-slate-900 dark:text-white">
+                      <span
+                        className={
+                          dashboardFaltanteInfo.selectedShiftLines > 50
+                            ? 'text-red-600 animate-pulse'
+                            : ''
+                        }
+                      >
+                        {dashboardFaltanteInfo.selectedShiftLines.toLocaleString('es-MX')}
+                      </span>
                     </div>
 
                     <div className="mt-1.5 text-xs font-bold text-slate-700 dark:text-slate-200">

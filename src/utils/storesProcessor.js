@@ -1,14 +1,6 @@
 import * as XLSX from 'xlsx';
 
-export const DEFAULT_STORES_COMMENTS_CATALOG = [
-  'ELIMINAR HASTA NUEVO AVISO',
-  'CIERRE DEFINITIVO DE TIENDA',
-  'ELIMINAR SOLAMENTE 2 PEDIDOS',
-  'SE RETIRA DEL ARCHIVO',
-  'ENTREGADA',
-  'PENDIENTE DE APERTURA',
-  'REAPERTURA CONFIRMADA',
-];
+export const DEFAULT_STORES_COMMENTS_CATALOG = [];
 
 function cleanRetek(val) {
   if (val === null || val === undefined) return '';
