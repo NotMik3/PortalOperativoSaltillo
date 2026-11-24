@@ -17,6 +17,12 @@ import {
   Package,
   Layers,
   Snowflake,
+  Users,
+  AlertTriangle,
+  Beer,
+  Award,
+  UserCheck,
+  ListChecks,
 } from 'lucide-react';
 import FileUploader from './components/FileUploader';
 import ConfigPanel, { DEFAULT_CEDIS_LIST, DEFAULT_AVANCE_RULES } from './components/ConfigPanel';
@@ -902,11 +908,17 @@ export default function App() {
       const commLower = String(r.comentario || '').trim().toLowerCase();
       if (chosenSet.size > 0 && !chosenSet.has(commLower)) continue;
       const code = String(r.item || 'SIN ITEM').trim();
+      const desc = String(r.producto || '').trim();
       const qty = Number(r.sumaTotal) || 0;
-      itemMap.set(code, (itemMap.get(code) || 0) + qty);
+      if (!itemMap.has(code)) {
+        itemMap.set(code, { label: code, desc, total: qty });
+      } else {
+        const cur = itemMap.get(code);
+        cur.total += qty;
+        if (!cur.desc && desc) cur.desc = desc;
+      }
     }
-    const topItems = Array.from(itemMap.entries())
-      .map(([label, total]) => ({ label, total }))
+    const topItems = Array.from(itemMap.values())
       .sort((a, b) => b.total - a.total)
       .slice(0, 3);
 
@@ -1379,7 +1391,8 @@ export default function App() {
                       onClick={() => setSidebarTab('plantillas')}
                       className="cursor-pointer pb-1 border-b border-slate-200/80 dark:border-slate-800/80"
                     >
-                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        <Users className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                         Surtidores por área
                       </span>
                     </div>
@@ -1459,7 +1472,8 @@ export default function App() {
                     onClick={() => setSidebarTab('tiendas')}
                     className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
                   >
-                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <Store className="w-3.5 h-3.5 text-oxxoRed shrink-0" />
                       Tiendas Cerradas
                     </span>
                     <div className="text-3xl font-extrabold text-oxxoRed mt-0.5">
@@ -1499,7 +1513,8 @@ export default function App() {
                     onClick={() => setSidebarTab('tiendas')}
                     className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
                   >
-                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <DoorOpen className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                       Aperturas Pendientes
                     </span>
                     <div className="text-3xl font-extrabold text-emerald-600 mt-0.5">
@@ -1547,7 +1562,8 @@ export default function App() {
                     className="cursor-pointer flex flex-col justify-between space-y-2.5 pb-4 border-b border-slate-200/80 dark:border-slate-800/80"
                   >
                     <div>
-                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        <AlertTriangle className="w-3.5 h-3.5 text-oxxoRed shrink-0" />
                         Faltante Operativo
                       </span>
 
@@ -1572,7 +1588,8 @@ export default function App() {
                     </div>
 
                     <div className="space-y-1 pt-1 border-t border-slate-200/60 dark:border-slate-800/60 text-xs">
-                      <div className="text-[10px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
+                      <div className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
+                        <UserCheck className="w-3 h-3 text-slate-500 shrink-0" />
                         TOP 3 Usuario
                       </div>
                       {dashboardTopFaltante.topUsers.length === 0 ? (
@@ -1592,18 +1609,26 @@ export default function App() {
                     </div>
 
                     <div className="space-y-1 pt-1 border-t border-slate-200/60 dark:border-slate-800/60 text-xs">
-                      <div className="text-[10px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
+                      <div className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
+                        <ListChecks className="w-3 h-3 text-oxxoRed shrink-0" />
                         TOP 3 Ítems que impactan
                       </div>
                       {dashboardTopFaltante.topItems.length === 0 ? (
                         <div className="text-[11px] text-slate-400">Sin datos</div>
                       ) : (
                         dashboardTopFaltante.topItems.map((it, idx) => (
-                          <div key={`top-i-${idx}`} className="flex items-center justify-between">
-                            <span className="truncate font-mono font-bold text-slate-700 dark:text-slate-200">
-                              {idx + 1}. {it.label}
-                            </span>
-                            <span className="font-bold text-oxxoRed">
+                          <div key={`top-i-${idx}`} className="flex items-center justify-between gap-2">
+                            <div className="truncate text-slate-700 dark:text-slate-200">
+                              <span className="font-mono font-bold">
+                                {idx + 1}. {it.label}
+                              </span>
+                              {it.desc && (
+                                <span className="ml-1 font-sans font-normal text-slate-500 dark:text-slate-400">
+                                  · {it.desc}
+                                </span>
+                              )}
+                            </div>
+                            <span className="font-bold text-oxxoRed shrink-0">
                               {it.total.toLocaleString('es-MX')}
                             </span>
                           </div>
@@ -1622,7 +1647,8 @@ export default function App() {
                       onClick={() => setSidebarTab('tiendas')}
                       className="cursor-pointer pb-2 border-b border-slate-200/60 dark:border-slate-800/60"
                     >
-                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        <Beer className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                         Tiendas de SAL300 sin cerveza
                       </span>
                       <div className="text-3xl font-extrabold text-amber-500 mt-0.5">
@@ -1669,7 +1695,8 @@ export default function App() {
                       onClick={() => setSidebarTab('tiendas')}
                       className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
                     >
-                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        <Award className="w-3.5 h-3.5 text-oxxoRed shrink-0" />
                         Tiendas TOP FNE
                       </span>
                       <div className="text-3xl font-extrabold text-oxxoRed mt-0.5">
