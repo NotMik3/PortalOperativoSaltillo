@@ -1,15 +1,11 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import * as XLSX from 'xlsx';
 import {
-  Download,
   Settings,
   Layers,
-  Snowflake,
-  Package,
   FileSpreadsheet,
   History,
   Clock,
-  Upload,
   Store,
   LayoutDashboard,
   ChevronLeft,
@@ -33,18 +29,26 @@ import {
   parseStoresWorkbook,
 } from './utils/storesProcessor';
 import { exportLneWorkbook } from './utils/excelExporter';
-import { detectShiftFromRecords, getShiftFromDate } from './utils/shiftUtils';
+import {
+  DEFAULT_SHIFTS_CONFIG,
+  buildShiftOptions,
+  detectShiftFromRecords,
+  getShiftFromDate,
+  buildAccumulatedReports,
+} from './utils/shiftUtils';
 
 const CONFIG_STORAGE_KEY = 'lne_cedis_saltillo_config_v2';
 const HISTORY_STORAGE_KEY = 'lne_cedis_saltillo_history_v2';
 const STORES_STORAGE_KEY = 'lne_cedis_saltillo_stores_v2';
 const CEDIS_STORAGE_KEY = 'portal_operaciones_cedis_v1';
 const CEDIS_LIST_STORAGE_KEY = 'portal_operaciones_cedis_list_v1';
+const SHIFTS_STORAGE_KEY = 'portal_operaciones_shifts_v1';
 const DARK_MODE_STORAGE_KEY = 'portal_operaciones_dark_mode_v1';
 const MAX_HISTORY_ITEMS = 25;
 
 export default function App() {
   const collapseTimeoutRef = useRef(null);
+  const lneFileInputRef = useRef(null);
 
   const [cedisList, setCedisList] = useState(() => {
     try {
@@ -63,6 +67,17 @@ export default function App() {
       return saved && saved.trim() ? saved.trim() : 'Saltillo';
     } catch {
       return 'Saltillo';
+    }
+  });
+
+  const [shiftsConfig, setShiftsConfig] = useState(() => {
+    try {
+      const saved = localStorage.getItem(SHIFTS_STORAGE_KEY);
+      if (!saved) return DEFAULT_SHIFTS_CONFIG;
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_SHIFTS_CONFIG;
+    } catch {
+      return DEFAULT_SHIFTS_CONFIG;
     }
   });
 
@@ -128,19 +143,22 @@ export default function App() {
     }
   });
 
-  // Pestañas laterales: 'dashboard' (titular) | 'faltante' | 'tiendas' | 'config'
-  const [sidebarTab, setSidebarTab] = useState('dashboard');
+  const [sidebarTab, setSidebarTab] = useState('dashboard'); // 'dashboard' | 'faltante' | 'tiendas' | 'config'
   const [configInitialSection, setConfigInitialSection] = useState('faltante');
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
 
   const [activeHistoryId, setActiveHistoryId] = useState(null);
   const [baseRecords, setBaseRecords] = useState(null);
   const [fileName, setFileName] = useState('');
-  const [activeShift, setActiveShift] = useState(() => getShiftFromDate(new Date()));
+  const [activeShift, setActiveShift] = useState(() =>
+    getShiftFromDate(new Date(), DEFAULT_SHIFTS_CONFIG)
+  );
   const [reports, setReports] = useState(null);
   const [lneSubTab, setLneSubTab] = useState('piezas'); // 'piezas' | 'refri' | 'cajas' | 'history'
   const [error, setError] = useState('');
   const [storesError, setStoresError] = useState('');
+
+  const shiftOptions = useMemo(() => buildShiftOptions(shiftsConfig), [shiftsConfig]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -174,6 +192,14 @@ export default function App() {
 
   useEffect(() => {
     try {
+      localStorage.setItem(SHIFTS_STORAGE_KEY, JSON.stringify(shiftsConfig));
+    } catch {
+      // Ignorar
+    }
+  }, [shiftsConfig]);
+
+  useEffect(() => {
+    try {
       localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(config));
     } catch {
       // Ignorar
@@ -204,20 +230,20 @@ export default function App() {
     };
   }, []);
 
+  // Títulos superiores de pestaña en MAYÚSCULAS
   const currentTabTitle =
     sidebarTab === 'dashboard'
-      ? 'Dashboard'
+      ? 'DASHBOARD'
       : sidebarTab === 'faltante'
-      ? 'Faltante operativo'
+      ? 'FALTANTE OPERATIVO'
       : sidebarTab === 'tiendas'
-      ? 'Seguimiento tiendas'
-      : 'Configuración';
+      ? 'SEGUIMIENTO TIENDAS'
+      : 'CONFIGURACIÓN';
 
-  const displayCedis = (cedisName || 'Saltillo').trim();
+  const displayCedis = (cedisName || 'Saltillo').trim().toUpperCase();
 
-  // Título de la pestaña con el CEDIS sin paréntesis
   useEffect(() => {
-    document.title = `${currentTabTitle} | Portal operaciones ${displayCedis}`;
+    document.title = `${currentTabTitle} | PORTAL OPERACIONES ${displayCedis}`;
   }, [currentTabTitle, displayCedis]);
 
   const handleSidebarMouseEnter = () => {
@@ -244,7 +270,6 @@ export default function App() {
     );
   };
 
-  // Carga de archivo para Faltante Operativo
   const handleFileLoaded = (file) => {
     setError('');
     const reader = new FileReader();
@@ -267,7 +292,7 @@ export default function App() {
         }
 
         const { records } = parseBaseRecords(workbook);
-        const detectedShift = detectShiftFromRecords(records);
+        const detectedShift = detectShiftFromRecords(records, shiftsConfig);
         const generated = runLneAnalysis(records, activeConfig);
 
         const newEntryId = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -296,7 +321,6 @@ export default function App() {
     reader.readAsArrayBuffer(file);
   };
 
-  // Carga de archivo exclusiva para Seguimiento Tiendas
   const handleStoresFileLoaded = (file) => {
     setStoresError('');
     const reader = new FileReader();
@@ -357,6 +381,15 @@ export default function App() {
     }
   };
 
+  const handleUpdateShiftsConfig = (updatedShifts) => {
+    setShiftsConfig(updatedShifts);
+    if (!activeShift.isGeneral) {
+      const refreshedOptions = buildShiftOptions(updatedShifts);
+      const match = refreshedOptions.find((o) => o.id === activeShift.id);
+      if (match) setActiveShift(match);
+    }
+  };
+
   const handleUpdateComment = (area, rowId, value) => {
     setReports((prev) => {
       if (!prev) return prev;
@@ -389,7 +422,9 @@ export default function App() {
   const handleLoadHistoryEntry = (entry) => {
     setBaseRecords(null);
     setFileName(entry.fileName);
-    setActiveShift(entry.shift || getShiftFromDate(new Date(entry.uploadedAt)));
+    setActiveShift(
+      entry.shift || getShiftFromDate(new Date(entry.uploadedAt), shiftsConfig)
+    );
     setReports(entry.reports);
     setActiveHistoryId(entry.id);
     setError('');
@@ -410,36 +445,29 @@ export default function App() {
     setActiveHistoryId(null);
   };
 
-  const handleResetAll = () => {
-    setBaseRecords(null);
-    setReports(null);
-    setFileName('');
-    setActiveHistoryId(null);
-    setActiveShift(getShiftFromDate(new Date()));
-    setError('');
-    setLneSubTab('piezas');
-  };
-
-  const shiftOptions = [
-    { id: '1er Turno', label: '1er Turno (06:30 - 13:30)', shortLabel: '1er Turno', schedule: '06:30 a 13:30' },
-    { id: '2do Turno', label: '2do Turno (13:30 - 22:30)', shortLabel: '2do Turno', schedule: '13:30 a 22:30' },
-    { id: '3er Turno', label: '3er Turno (22:30 - 06:30)', shortLabel: '3er Turno', schedule: '22:30 a 06:30' },
-  ];
-
   const handleShiftChange = (shiftId) => {
     const found = shiftOptions.find((s) => s.id === shiftId);
     if (!found) return;
     setActiveShift(found);
-    if (activeHistoryId) {
+    if (activeHistoryId && !found.isGeneral) {
       setHistory((prev) =>
         prev.map((item) => (item.id === activeHistoryId ? { ...item, shift: found } : item))
       );
     }
   };
 
-  const piezasCount = reports?.piezas?.length ?? 0;
-  const refriCount = reports?.refri?.length ?? 0;
-  const cajasCount = reports?.cajas?.length ?? 0;
+  // Reporte efectivo: si está seleccionado "General", acumula los 3 turnos
+  const effectiveReports = useMemo(() => {
+    if (activeShift.isGeneral) {
+      if (!reports && history.length === 0) return null;
+      return buildAccumulatedReports(history, reports, activeHistoryId);
+    }
+    return reports;
+  }, [activeShift, reports, history, activeHistoryId]);
+
+  const piezasCount = effectiveReports?.piezas?.length ?? 0;
+  const refriCount = effectiveReports?.refri?.length ?? 0;
+  const cajasCount = effectiveReports?.cajas?.length ?? 0;
   const totalFaltanteCount = piezasCount + refriCount + cajasCount;
   const closedCount = storesData.closedStores.length;
   const openingsCount = storesData.openingsStores.length;
@@ -447,6 +475,19 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors">
+      <input
+        ref={lneFileInputRef}
+        type="file"
+        accept=".xlsx,.xls,.xlsm,.csv"
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files?.[0]) {
+            handleFileLoaded(e.target.files[0]);
+            e.target.value = '';
+          }
+        }}
+      />
+
       <header className="bg-oxxoRed text-white shadow-md">
         <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
@@ -459,8 +500,8 @@ export default function App() {
               <div className="text-[11px] font-bold uppercase tracking-wider text-oxxoYellow">
                 {currentTabTitle}
               </div>
-              <h1 className="text-base md:text-lg font-extrabold tracking-tight leading-tight">
-                Portal operaciones {displayCedis}
+              <h1 className="text-base md:text-lg font-extrabold tracking-tight leading-tight uppercase">
+                PORTAL OPERACIONES {displayCedis}
               </h1>
               <div className="flex flex-wrap items-center gap-2 mt-0.5">
                 <span className="inline-flex items-center gap-1 text-[11px] bg-black/25 text-white px-2 py-0.5 rounded font-semibold">
@@ -493,7 +534,9 @@ export default function App() {
             {sidebarTab === 'faltante' && (
               <button
                 type="button"
-                onClick={() => setLneSubTab('history')}
+                onClick={() =>
+                  setLneSubTab((prev) => (prev === 'history' ? 'piezas' : 'history'))
+                }
                 className={`inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-lg transition ${
                   lneSubTab === 'history'
                     ? 'bg-oxxoYellow text-slate-900'
@@ -504,34 +547,12 @@ export default function App() {
                 Histórico ({history.length})
               </button>
             )}
-
-            {reports && sidebarTab === 'faltante' && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => exportLneWorkbook(reports, activeShift.label)}
-                  className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3.5 py-2 rounded-lg transition shadow-sm"
-                >
-                  <Download className="w-4 h-4" />
-                  Exportar Excel
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleResetAll}
-                  className="inline-flex items-center gap-1.5 bg-white text-oxxoRed hover:bg-red-50 text-xs font-bold px-3.5 py-2 rounded-lg transition shadow-sm"
-                >
-                  <Upload className="w-4 h-4" />
-                  Nuevo archivo
-                </button>
-              </>
-            )}
           </div>
         </div>
       </header>
 
       <div className="flex-1 flex relative">
-        {/* Pestañas laterales: Dashboard titular arriba y subcarpetas debajo */}
+        {/* Barra lateral colapsable solo con iconos */}
         <aside
           onMouseEnter={handleSidebarMouseEnter}
           onMouseLeave={handleSidebarMouseLeave}
@@ -545,7 +566,7 @@ export default function App() {
                 sidebarExpanded ? 'justify-between px-1' : 'justify-center'
               } text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1`}
             >
-              {sidebarExpanded && <span>Módulos</span>}
+              {sidebarExpanded && <span>MÓDULOS</span>}
               <button
                 type="button"
                 onClick={() => setSidebarExpanded((prev) => !prev)}
@@ -560,27 +581,27 @@ export default function App() {
               </button>
             </div>
 
-            {/* Titular principal: Dashboard */}
+            {/* Titular principal en MAYÚSCULAS: DASHBOARD */}
             <button
               type="button"
               onClick={() => {
                 setSidebarTab('dashboard');
                 setSidebarExpanded(false);
               }}
-              title="Dashboard"
+              title="DASHBOARD"
               className={`w-full flex items-center ${
                 sidebarExpanded ? 'gap-3 px-3' : 'justify-center px-0'
-              } py-2.5 rounded-lg text-xs font-extrabold transition ${
+              } py-2.5 rounded-lg text-xs font-extrabold uppercase tracking-wide transition ${
                 sidebarTab === 'dashboard'
                   ? 'bg-emerald-600 text-white shadow-sm'
                   : 'bg-white/10 text-white hover:bg-white/20'
               }`}
             >
               <LayoutDashboard className="w-4 h-4 shrink-0" />
-              {sidebarExpanded && <span className="truncate">Dashboard</span>}
+              {sidebarExpanded && <span className="truncate">DASHBOARD</span>}
             </button>
 
-            {/* Sub-carpetas debajo de Dashboard */}
+            {/* Sub-carpetas debajo de DASHBOARD */}
             <div
               className={`space-y-1.5 pt-1 ${
                 sidebarExpanded
@@ -602,7 +623,7 @@ export default function App() {
                   if (lneSubTab === 'history') setLneSubTab('piezas');
                   setSidebarExpanded(false);
                 }}
-                title="Faltante operativo"
+                title="FALTANTE OPERATIVO"
                 className={`w-full flex items-center ${
                   sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
                 } py-2 rounded-lg text-xs font-bold transition ${
@@ -625,7 +646,7 @@ export default function App() {
                   setSidebarTab('tiendas');
                   setSidebarExpanded(false);
                 }}
-                title="Seguimiento tiendas"
+                title="SEGUIMIENTO TIENDAS"
                 className={`w-full flex items-center ${
                   sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
                 } py-2 rounded-lg text-xs font-bold transition ${
@@ -654,7 +675,7 @@ export default function App() {
                 setSidebarTab('config');
                 setSidebarExpanded(false);
               }}
-              title="Configuración"
+              title="CONFIGURACIÓN"
               className={`w-full flex items-center ${
                 sidebarExpanded ? 'gap-3 px-3' : 'justify-center px-0'
               } py-2.5 rounded-lg text-xs font-bold transition ${
@@ -675,13 +696,13 @@ export default function App() {
 
         {/* Contenido principal */}
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-6 space-y-6">
-          {/* Vista 1: Dashboard */}
+          {/* Vista 1: DASHBOARD */}
           {sidebarTab === 'dashboard' && (
             <section className="space-y-6">
               <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-lg font-extrabold text-slate-800 dark:text-white">
-                    Dashboard — Portal operaciones {displayCedis}
+                  <h2 className="text-lg font-extrabold text-slate-800 dark:text-white uppercase">
+                    DASHBOARD — PORTAL OPERACIONES {displayCedis}
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     Resumen general por módulo · {activeShift.label}
@@ -768,52 +789,9 @@ export default function App() {
             </section>
           )}
 
-          {/* Vista 2: Faltante operativo (SIN panel de configuración aquí) */}
+          {/* Vista 2: FALTANTE OPERATIVO */}
           {sidebarTab === 'faltante' && (
             <div className="space-y-6">
-              {reports && (
-                <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
-                  <button
-                    type="button"
-                    onClick={() => setLneSubTab('piezas')}
-                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition ${
-                      lneSubTab === 'piezas'
-                        ? 'bg-oxxoRed text-white shadow-sm'
-                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-200 border border-slate-200 dark:border-slate-800'
-                    }`}
-                  >
-                    <Layers className="w-4 h-4" />
-                    LNE PIEZAS ({reports.piezas.length})
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setLneSubTab('refri')}
-                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition ${
-                      lneSubTab === 'refri'
-                        ? 'bg-oxxoRed text-white shadow-sm'
-                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-200 border border-slate-200 dark:border-slate-800'
-                    }`}
-                  >
-                    <Snowflake className="w-4 h-4" />
-                    LNE REFRI ({reports.refri.length})
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setLneSubTab('cajas')}
-                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition ${
-                      lneSubTab === 'cajas'
-                        ? 'bg-oxxoRed text-white shadow-sm'
-                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-200 border border-slate-200 dark:border-slate-800'
-                    }`}
-                  >
-                    <Package className="w-4 h-4" />
-                    LNE CAJAS ({reports.cajas.length})
-                  </button>
-                </div>
-              )}
-
               {lneSubTab === 'history' && (
                 <HistoryPanel
                   history={history}
@@ -824,7 +802,7 @@ export default function App() {
                 />
               )}
 
-              {!reports && lneSubTab !== 'history' && (
+              {!effectiveReports && lneSubTab !== 'history' && (
                 <FileUploader
                   onFileLoaded={handleFileLoaded}
                   error={error}
@@ -833,42 +811,78 @@ export default function App() {
                 />
               )}
 
-              {reports && lneSubTab === 'piezas' && (
+              {effectiveReports && lneSubTab === 'piezas' && (
                 <ReportTable
                   title={`FALTANTE OPERATIVO (PIEZAS) • ${activeShift.shortLabel.toUpperCase()}`}
-                  rows={reports.piezas}
+                  rows={effectiveReports.piezas}
                   includeUda={false}
                   commentsCatalog={config.commentsCatalog}
                   onUpdateComment={(id, val) => handleUpdateComment('piezas', id, val)}
                   onBulkUpdateComments={(ids, val) => handleBulkUpdateComments('piezas', ids, val)}
+                  activeArea="piezas"
+                  onSelectArea={setLneSubTab}
+                  counts={{
+                    piezas: effectiveReports.piezas.length,
+                    refri: effectiveReports.refri.length,
+                    cajas: effectiveReports.cajas.length,
+                  }}
+                  onReloadExcelClick={() => lneFileInputRef.current?.click()}
+                  onExportExcelClick={() =>
+                    exportLneWorkbook(effectiveReports, activeShift.label)
+                  }
+                  isGeneralShift={Boolean(activeShift.isGeneral)}
                 />
               )}
 
-              {reports && lneSubTab === 'refri' && (
+              {effectiveReports && lneSubTab === 'refri' && (
                 <ReportTable
                   title={`FALTANTE OPERATIVO (REFRI) • ${activeShift.shortLabel.toUpperCase()}`}
-                  rows={reports.refri}
+                  rows={effectiveReports.refri}
                   includeUda={true}
                   commentsCatalog={config.commentsCatalog}
                   onUpdateComment={(id, val) => handleUpdateComment('refri', id, val)}
                   onBulkUpdateComments={(ids, val) => handleBulkUpdateComments('refri', ids, val)}
+                  activeArea="refri"
+                  onSelectArea={setLneSubTab}
+                  counts={{
+                    piezas: effectiveReports.piezas.length,
+                    refri: effectiveReports.refri.length,
+                    cajas: effectiveReports.cajas.length,
+                  }}
+                  onReloadExcelClick={() => lneFileInputRef.current?.click()}
+                  onExportExcelClick={() =>
+                    exportLneWorkbook(effectiveReports, activeShift.label)
+                  }
+                  isGeneralShift={Boolean(activeShift.isGeneral)}
                 />
               )}
 
-              {reports && lneSubTab === 'cajas' && (
+              {effectiveReports && lneSubTab === 'cajas' && (
                 <ReportTable
                   title={`FALTANTE OPERATIVO (CAJAS) • ${activeShift.shortLabel.toUpperCase()}`}
-                  rows={reports.cajas}
+                  rows={effectiveReports.cajas}
                   includeUda={false}
                   commentsCatalog={config.commentsCatalog}
                   onUpdateComment={(id, val) => handleUpdateComment('cajas', id, val)}
                   onBulkUpdateComments={(ids, val) => handleBulkUpdateComments('cajas', ids, val)}
+                  activeArea="cajas"
+                  onSelectArea={setLneSubTab}
+                  counts={{
+                    piezas: effectiveReports.piezas.length,
+                    refri: effectiveReports.refri.length,
+                    cajas: effectiveReports.cajas.length,
+                  }}
+                  onReloadExcelClick={() => lneFileInputRef.current?.click()}
+                  onExportExcelClick={() =>
+                    exportLneWorkbook(effectiveReports, activeShift.label)
+                  }
+                  isGeneralShift={Boolean(activeShift.isGeneral)}
                 />
               )}
             </div>
           )}
 
-          {/* Vista 3: Seguimiento tiendas */}
+          {/* Vista 3: SEGUIMIENTO TIENDAS */}
           {sidebarTab === 'tiendas' && (
             <StoresTab
               closedStores={storesData.closedStores}
@@ -881,21 +895,24 @@ export default function App() {
             />
           )}
 
-          {/* Vista 4: Configuración (solo accesible desde botón Configuración en la barra lateral) */}
+          {/* Vista 4: CONFIGURACIÓN */}
           {sidebarTab === 'config' && (
             <ConfigPanel
               config={config}
               onSaveConfig={handleSaveConfig}
-              onResetDefaults={() =>
+              onResetDefaults={() => {
                 handleSaveConfig({
                   ...DEFAULT_CONFIG,
                   storesCommentsCatalog: DEFAULT_STORES_COMMENTS_CATALOG,
-                })
-              }
+                });
+                handleUpdateShiftsConfig(DEFAULT_SHIFTS_CONFIG);
+              }}
               cedisName={cedisName}
               cedisList={cedisList}
               onUpdateCedisList={setCedisList}
               onChangeCedis={setCedisName}
+              shiftsConfig={shiftsConfig}
+              onUpdateShiftsConfig={handleUpdateShiftsConfig}
               darkMode={darkMode}
               onToggleDarkMode={setDarkMode}
               initialSection={configInitialSection}

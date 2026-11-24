@@ -16,9 +16,11 @@ import {
   Pencil,
   Check,
   X,
+  Clock,
 } from 'lucide-react';
 import { DEFAULT_COMMENTS_CATALOG } from '../utils/lneProcessor';
 import { DEFAULT_STORES_COMMENTS_CATALOG } from '../utils/storesProcessor';
+import { DEFAULT_SHIFTS_CONFIG } from '../utils/shiftUtils';
 
 export const DEFAULT_CEDIS_LIST = [
   'Saltillo',
@@ -39,17 +41,20 @@ export default function ConfigPanel({
   cedisList = DEFAULT_CEDIS_LIST,
   onUpdateCedisList,
   onChangeCedis,
+  shiftsConfig = DEFAULT_SHIFTS_CONFIG,
+  onUpdateShiftsConfig,
   darkMode = false,
   onToggleDarkMode,
   initialSection = 'faltante',
 }) {
-  const [activeConfigTab, setActiveConfigTab] = useState(initialSection); // 'faltante' | 'tiendas' | 'apariencia'
+  const [activeConfigTab, setActiveConfigTab] = useState(initialSection); // 'faltante' | 'tiendas' | 'turnos' | 'apariencia'
   const [piezasText, setPiezasText] = useState('');
   const [refriText, setRefriText] = useState('');
   const [cajasText, setCajasText] = useState('');
   const [uda5Text, setUda5Text] = useState('');
   const [commentsText, setCommentsText] = useState('');
   const [storesCommentsText, setStoresCommentsText] = useState('');
+  const [localShifts, setLocalShifts] = useState(shiftsConfig);
   const [savedNotice, setSavedNotice] = useState(false);
 
   // Estados para agregar, editar y borrar CEDIS
@@ -60,6 +65,14 @@ export default function ConfigPanel({
   useEffect(() => {
     setActiveConfigTab(initialSection);
   }, [initialSection]);
+
+  useEffect(() => {
+    setLocalShifts(
+      Array.isArray(shiftsConfig) && shiftsConfig.length > 0
+        ? shiftsConfig
+        : DEFAULT_SHIFTS_CONFIG
+    );
+  }, [shiftsConfig]);
 
   useEffect(() => {
     setPiezasText((config.piezas || []).join('\n'));
@@ -82,6 +95,12 @@ export default function ConfigPanel({
       )
     );
 
+  const handleShiftFieldChange = (idx, field, val) => {
+    setLocalShifts((prev) =>
+      prev.map((s, i) => (i === idx ? { ...s, [field]: val } : s))
+    );
+  };
+
   const handleSave = (e) => {
     e.preventDefault();
     const parsedComments = parseLines(commentsText);
@@ -97,6 +116,9 @@ export default function ConfigPanel({
           ? parsedStoresComments
           : DEFAULT_STORES_COMMENTS_CATALOG,
     });
+    if (onUpdateShiftsConfig) {
+      onUpdateShiftsConfig(localShifts);
+    }
     setSavedNotice(true);
     setTimeout(() => setSavedNotice(false), 2500);
   };
@@ -164,7 +186,8 @@ export default function ConfigPanel({
               Configuración del Portal
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Administra parámetros de Faltante operativo, Seguimiento tiendas, CEDIS y apariencia.
+              Administra parámetros de Faltante operativo, Seguimiento tiendas, Turnos, CEDIS y
+              apariencia.
             </p>
           </div>
         </div>
@@ -220,6 +243,19 @@ export default function ConfigPanel({
         >
           <Store className="w-3.5 h-3.5" />
           Seguimiento tiendas (Comentarios homologados)
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveConfigTab('turnos')}
+          className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition ${
+            activeConfigTab === 'turnos'
+              ? 'bg-emerald-700 text-white shadow-sm'
+              : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
+          }`}
+        >
+          <Clock className="w-3.5 h-3.5" />
+          Turnos operativos
         </button>
 
         <button
@@ -346,7 +382,80 @@ export default function ConfigPanel({
         </div>
       )}
 
-      {/* Sección 3: Gestión de CEDIS (Agregar, Modificar, Borrar) y Modo Oscuro */}
+      {/* Sección 3: Configuración de Turnos Operativos */}
+      {activeConfigTab === 'turnos' && (
+        <div className="space-y-4 max-w-3xl">
+          <div>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
+              <Clock className="w-4 h-4 text-oxxoRed" />
+              Horarios de Turnos Operativos (y opción General acumulada)
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              Configura el nombre y rango horario de cada turno para la detección automática y el
+              selector superior. Además de estos 3 turnos, el selector incluye{' '}
+              <strong>General (Acumulado 3 Turnos)</strong>.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {localShifts.map((shift, idx) => (
+              <div
+                key={shift.id}
+                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 p-4 space-y-3"
+              >
+                <div className="text-xs font-extrabold text-oxxoRed uppercase">
+                  {shift.id}
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                    Nombre visible
+                  </label>
+                  <input
+                    type="text"
+                    value={shift.shortLabel}
+                    onChange={(e) =>
+                      handleShiftFieldChange(idx, 'shortLabel', e.target.value)
+                    }
+                    className="w-full px-2.5 py-1.5 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      Hora inicio
+                    </label>
+                    <input
+                      type="time"
+                      value={shift.startTime}
+                      onChange={(e) =>
+                        handleShiftFieldChange(idx, 'startTime', e.target.value)
+                      }
+                      className="w-full px-2 py-1.5 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      Hora fin
+                    </label>
+                    <input
+                      type="time"
+                      value={shift.endTime}
+                      onChange={(e) =>
+                        handleShiftFieldChange(idx, 'endTime', e.target.value)
+                      }
+                      className="w-full px-2 py-1.5 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
+                    />
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Sección 4: Gestión de CEDIS (Agregar, Modificar, Borrar) y Modo Oscuro */}
       {activeConfigTab === 'apariencia' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-4">
@@ -359,7 +468,6 @@ export default function ConfigPanel({
               <strong>Portal operaciones {cedisName || 'Saltillo'}</strong>.
             </p>
 
-            {/* Agregar nuevo CEDIS */}
             <div className="flex items-center gap-2">
               <input
                 type="text"
@@ -384,7 +492,6 @@ export default function ConfigPanel({
               </button>
             </div>
 
-            {/* Listado editable y eliminable de CEDIS */}
             <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden max-h-64 overflow-y-auto">
               {cedisList.map((item, idx) => {
                 const isSelected = cedisName.toLowerCase() === item.toLowerCase();

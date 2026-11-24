@@ -8,6 +8,11 @@ import {
   Filter,
   CheckSquare,
   XCircle,
+  Layers,
+  Snowflake,
+  Package,
+  RefreshCw,
+  Download,
 } from 'lucide-react';
 import { summarizeComments, DEFAULT_COMMENTS_CATALOG } from '../utils/lneProcessor';
 
@@ -28,6 +33,12 @@ export default function ReportTable({
   commentsCatalog = DEFAULT_COMMENTS_CATALOG,
   onUpdateComment,
   onBulkUpdateComments,
+  activeArea = 'piezas',
+  onSelectArea,
+  counts = { piezas: 0, refri: 0, cajas: 0 },
+  onReloadExcelClick,
+  onExportExcelClick,
+  isGeneralShift = false,
 }) {
   const [search, setSearch] = useState('');
   const [showSummary, setShowSummary] = useState(true);
@@ -211,14 +222,51 @@ export default function ReportTable({
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl overflow-hidden shadow-sm border border-slate-200">
+      {/* Barra unificada idéntica a Seguimiento Tiendas */}
+      <div className="rounded-xl overflow-hidden shadow-sm border border-slate-200 dark:border-slate-800">
         <div className="bg-oxxoRed text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base md:text-lg font-bold tracking-wide">{title}</h2>
-            <p className="text-xs text-red-100">CONTROL Y SEGUIMIENTO • CEDIS SALTILLO</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onSelectArea && onSelectArea('piezas')}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition ${
+                activeArea === 'piezas'
+                  ? 'bg-oxxoYellow text-slate-900 shadow-sm'
+                  : 'bg-white/15 hover:bg-white/25 text-white'
+              }`}
+            >
+              <Layers className="w-4 h-4" />
+              LNE PIEZAS ({counts.piezas})
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onSelectArea && onSelectArea('refri')}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition ${
+                activeArea === 'refri'
+                  ? 'bg-oxxoYellow text-slate-900 shadow-sm'
+                  : 'bg-white/15 hover:bg-white/25 text-white'
+              }`}
+            >
+              <Snowflake className="w-4 h-4" />
+              LNE REFRI ({counts.refri})
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onSelectArea && onSelectArea('cajas')}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition ${
+                activeArea === 'cajas'
+                  ? 'bg-oxxoYellow text-slate-900 shadow-sm'
+                  : 'bg-white/15 hover:bg-white/25 text-white'
+              }`}
+            >
+              <Package className="w-4 h-4" />
+              LNE CAJAS ({counts.cajas})
+            </button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setShowColumnFilters((prev) => !prev)}
@@ -229,22 +277,45 @@ export default function ReportTable({
               }`}
             >
               <Filter className="w-3.5 h-3.5" />
-              Filtros de columna
+              Filtros
             </button>
 
             <button
               type="button"
               onClick={() => setShowSummary((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 bg-white/15 hover:bg-white/25 text-white border border-white/40 text-xs font-bold px-3.5 py-2 rounded-lg transition"
+              className="inline-flex items-center gap-1.5 bg-white/15 hover:bg-white/25 text-white border border-white/40 text-xs font-bold px-3 py-2 rounded-lg transition"
             >
               <BarChart3 className="w-4 h-4" />
               {showSummary ? 'Ocultar Gráfica' : 'Ver Gráfica'}
             </button>
+
+            {onReloadExcelClick && (
+              <button
+                type="button"
+                onClick={onReloadExcelClick}
+                className="inline-flex items-center gap-1.5 bg-white text-oxxoRed hover:bg-red-50 text-xs font-bold px-3 py-2 rounded-lg transition shadow-sm"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Actualizar Excel
+              </button>
+            )}
+
+            {onExportExcelClick && (
+              <button
+                type="button"
+                onClick={onExportExcelClick}
+                className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-2 rounded-lg transition shadow-sm"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Exportar Excel
+              </button>
+            )}
           </div>
         </div>
 
         <div className="bg-oxxoDark text-white px-5 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex flex-wrap items-center gap-4">
+            <span className="font-bold text-red-100 uppercase tracking-wide">{title}</span>
             <span>
               Mostrando: <strong className="text-oxxoYellow">{processedRows.length}</strong> de{' '}
               {rows.length} ítems
@@ -253,6 +324,11 @@ export default function ReportTable({
               Suma de Total:{' '}
               <strong className="text-oxxoYellow">{grandTotal.toLocaleString('es-MX')}</strong>
             </span>
+            {isGeneralShift && (
+              <span className="bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 px-2 py-0.5 rounded font-semibold">
+                Acumulado 3 Turnos
+              </span>
+            )}
             {hasActiveFilters && (
               <button
                 type="button"
@@ -325,7 +401,7 @@ export default function ReportTable({
         <div
           className={`${
             showSummary ? 'lg:col-span-8' : 'lg:col-span-12'
-          } bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden`}
+          } bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden`}
         >
           <div className="overflow-x-auto max-h-[68vh]">
             <table className="w-full text-left border-collapse text-xs">
@@ -458,7 +534,7 @@ export default function ReportTable({
                 )}
               </thead>
 
-              <tbody className="divide-y divide-slate-200">
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                 {processedRows.length === 0 ? (
                   <tr>
                     <td
@@ -475,7 +551,9 @@ export default function ReportTable({
                       <tr
                         key={row.id}
                         className={`transition-colors ${
-                          isSelected ? 'bg-amber-50/80' : 'hover:bg-slate-50'
+                          isSelected
+                            ? 'bg-amber-50/80 dark:bg-amber-950/30'
+                            : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
                         }`}
                       >
                         <td className="py-2 px-2.5 text-center">
@@ -486,14 +564,16 @@ export default function ReportTable({
                             className="rounded border-slate-300 text-oxxoRed focus:ring-oxxoRed cursor-pointer"
                           />
                         </td>
-                        <td className="py-2 px-3 font-mono font-semibold text-slate-800 whitespace-nowrap">
+                        <td className="py-2 px-3 font-mono font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
                           {row.item}
                         </td>
-                        <td className="py-2 px-3 text-slate-700">{row.producto}</td>
-                        <td className="py-2 px-3 font-mono text-slate-600 whitespace-nowrap">
+                        <td className="py-2 px-3 text-slate-700 dark:text-slate-200">
+                          {row.producto}
+                        </td>
+                        <td className="py-2 px-3 font-mono text-slate-600 dark:text-slate-300 whitespace-nowrap">
                           {row.pivote}
                         </td>
-                        <td className="py-2 px-3 text-right font-mono text-slate-700">
+                        <td className="py-2 px-3 text-right font-mono text-slate-700 dark:text-slate-200">
                           {row.paqexist}
                         </td>
                         {includeUda && (
@@ -507,7 +587,7 @@ export default function ReportTable({
                             )}
                           </td>
                         )}
-                        <td className="py-2 px-3 text-right font-bold text-slate-900">
+                        <td className="py-2 px-3 text-right font-bold text-slate-900 dark:text-white">
                           {row.sumaTotal.toLocaleString('es-MX')}
                         </td>
                         <td className="py-1.5 px-3">
@@ -516,8 +596,8 @@ export default function ReportTable({
                             onChange={(e) => onUpdateComment(row.id, e.target.value)}
                             className={`w-full border rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-oxxoRed ${
                               row.comentario
-                                ? 'border-emerald-300 bg-emerald-50/50 text-slate-800 font-medium'
-                                : 'border-slate-200 bg-white text-slate-500'
+                                ? 'border-emerald-300 bg-emerald-50/50 dark:bg-emerald-950/30 text-slate-800 dark:text-slate-100 font-medium'
+                                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-500 dark:text-slate-400'
                             }`}
                           >
                             <option value="">-- Seleccionar motivo --</option>
@@ -535,7 +615,7 @@ export default function ReportTable({
               </tbody>
 
               {processedRows.length > 0 && (
-                <tfoot className="bg-slate-100 font-bold text-slate-800 border-t-2 border-slate-300">
+                <tfoot className="bg-slate-100 dark:bg-slate-800 font-bold text-slate-800 dark:text-slate-100 border-t-2 border-slate-300 dark:border-slate-700">
                   <tr>
                     <td></td>
                     <td colSpan={includeUda ? 5 : 4} className="py-2.5 px-3">
@@ -553,7 +633,7 @@ export default function ReportTable({
         </div>
 
         {showSummary && (
-          <div className="lg:col-span-4 bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+          <div className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
             <div className="bg-oxxoDark text-white px-4 py-2.5 flex items-center justify-between text-xs font-bold">
               <span className="flex items-center gap-2">
                 <BarChart3 className="w-4 h-4 text-oxxoYellow" />
@@ -582,17 +662,17 @@ export default function ReportTable({
                       return (
                         <div key={item.comentario} className="space-y-1">
                           <div className="flex items-center justify-between text-xs">
-                            <span className="font-semibold text-slate-700 truncate pr-2">
+                            <span className="font-semibold text-slate-700 dark:text-slate-200 truncate pr-2">
                               {item.comentario}
                             </span>
-                            <span className="font-bold text-slate-900 whitespace-nowrap">
+                            <span className="font-bold text-slate-900 dark:text-white whitespace-nowrap">
                               {item.totalItems}{' '}
-                              <span className="text-[11px] font-normal text-slate-500">
+                              <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
                                 ({pctOfTotal}%)
                               </span>
                             </span>
                           </div>
-                          <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
+                          <div className="w-full h-3 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                             <div
                               className={`h-full ${barColor} rounded-full transition-all duration-300`}
                               style={{ width: `${Math.max(pctOfMax, 6)}%` }}
@@ -603,15 +683,15 @@ export default function ReportTable({
                     })}
                   </div>
 
-                  <div className="pt-3 border-t border-slate-200">
+                  <div className="pt-3 border-t border-slate-200 dark:border-slate-800">
                     <table className="w-full text-xs border-collapse">
                       <thead>
-                        <tr className="border-b border-slate-200 text-slate-500">
+                        <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
                           <th className="py-1.5 px-2 text-left font-semibold">Motivo</th>
                           <th className="py-1.5 px-2 text-right font-semibold">Ítems</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                         {commentSummary.map((item) => (
                           <tr
                             key={item.comentario}
@@ -622,9 +702,11 @@ export default function ReportTable({
                               )
                             }
                             title="Clic para filtrar la tabla por este comentario"
-                            className="cursor-pointer hover:bg-slate-50"
+                            className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60"
                           >
-                            <td className="py-1.5 px-2 text-slate-700">{item.comentario}</td>
+                            <td className="py-1.5 px-2 text-slate-700 dark:text-slate-200">
+                              {item.comentario}
+                            </td>
                             <td className="py-1.5 px-2 text-right font-bold text-oxxoRed">
                               {item.totalItems}
                             </td>
@@ -640,7 +722,7 @@ export default function ReportTable({
                                   : '__SIN_COMENTARIO__'
                               )
                             }
-                            className="cursor-pointer hover:bg-slate-50 text-slate-400 italic"
+                            className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 text-slate-400 italic"
                           >
                             <td className="py-1.5 px-2">Sin comentario asignado</td>
                             <td className="py-1.5 px-2 text-right font-semibold">
