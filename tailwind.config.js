@@ -5,9 +5,9 @@ export default {
   theme: {
     extend: {
       colors: {
-        oxxoRed: '#E30613',
-        oxxoDark: '#373737',
-        oxxoYellow: '#FBB017',
+        oxxoRed: 'var(--color-primary, #E30613)',
+        oxxoDark: 'var(--color-dark, #373737)',
+        oxxoYellow: 'var(--color-secondary, #FBB017)',
       },
     },
   },

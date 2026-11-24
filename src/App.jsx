@@ -184,6 +184,7 @@ export default function App() {
   }, [darkMode]);
 
   useEffect(() => {
+    document.documentElement.setAttribute('data-palette', paletteId);
     try {
       localStorage.setItem(PALETTE_STORAGE_KEY, paletteId);
     } catch {
@@ -499,7 +500,7 @@ export default function App() {
         }}
       />
 
-      <header style={{ backgroundColor: paletteId === 'ambar-dorado' ? '#D99B00' : paletteId === 'carmesi-intenso' ? '#B9040E' : '#E30613' }} className="text-white shadow-md transition-colors">
+      <header className="bg-oxxoRed text-white shadow-md transition-colors">
         <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <img
@@ -563,11 +564,11 @@ export default function App() {
       </header>
 
       <div className="flex-1 flex relative">
-        {/* Barra lateral colapsable solo con iconos */}
+        {/* Barra lateral del mismo color que el fondo de las pestañas y sincronizada con tema y paleta */}
         <aside
           onMouseEnter={handleSidebarMouseEnter}
           onMouseLeave={handleSidebarMouseLeave}
-          className={`bg-oxxoDark text-white border-r border-slate-700 shrink-0 transition-all duration-200 flex flex-col justify-between py-4 z-20 ${
+          className={`bg-slate-100 dark:bg-slate-950 text-slate-700 dark:text-slate-200 border-r border-slate-200 dark:border-slate-800 shrink-0 transition-all duration-200 flex flex-col justify-between py-4 z-20 ${
             sidebarExpanded ? 'w-60 px-3' : 'w-14 items-center px-1.5'
           }`}
         >
@@ -575,14 +576,14 @@ export default function App() {
             <div
               className={`flex items-center ${
                 sidebarExpanded ? 'justify-between px-1' : 'justify-center'
-              } text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1`}
+              } text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1`}
             >
               {sidebarExpanded && <span>MÓDULOS</span>}
               <button
                 type="button"
                 onClick={() => setSidebarExpanded((prev) => !prev)}
                 title={sidebarExpanded ? 'Contraer barra' : 'Expandir barra'}
-                className="p-1 rounded hover:bg-white/10 text-slate-300"
+                className="p-1 rounded hover:bg-slate-200/80 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"
               >
                 {sidebarExpanded ? (
                   <ChevronLeft className="w-3.5 h-3.5" />
@@ -604,8 +605,8 @@ export default function App() {
                 sidebarExpanded ? 'gap-3 px-3' : 'justify-center px-0'
               } py-2.5 rounded-lg text-xs font-extrabold uppercase tracking-wide transition ${
                 sidebarTab === 'dashboard'
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'bg-white/10 text-white hover:bg-white/20'
+                  ? 'bg-oxxoRed text-white shadow-sm'
+                  : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-800 hover:border-oxxoRed'
               }`}
             >
               <LayoutDashboard className="w-4 h-4 shrink-0" />
@@ -616,12 +617,12 @@ export default function App() {
             <div
               className={`space-y-1.5 pt-1 ${
                 sidebarExpanded
-                  ? 'pl-2.5 ml-2 border-l border-slate-600/80'
-                  : 'border-t border-slate-700/70 pt-2'
+                  ? 'pl-2.5 ml-2 border-l border-slate-300 dark:border-slate-700'
+                  : 'border-t border-slate-200 dark:border-slate-800 pt-2'
               }`}
             >
               {sidebarExpanded && (
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 px-1 pb-0.5">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 px-1 pb-0.5">
                   Subcarpetas
                 </div>
               )}
@@ -640,7 +641,7 @@ export default function App() {
                 } py-2 rounded-lg text-xs font-bold transition ${
                   sidebarTab === 'faltante'
                     ? 'bg-oxxoRed text-white shadow-sm'
-                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                    : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
                 }`}
               >
                 {sidebarExpanded && (
@@ -663,7 +664,7 @@ export default function App() {
                 } py-2 rounded-lg text-xs font-bold transition ${
                   sidebarTab === 'tiendas'
                     ? 'bg-oxxoYellow text-slate-900 shadow-sm'
-                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                    : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
                 }`}
               >
                 {sidebarExpanded && (
@@ -676,7 +677,7 @@ export default function App() {
           </div>
 
           {/* Botón Configuración abajo en la barra lateral */}
-          <div className="w-full pt-4 border-t border-slate-700/80">
+          <div className="w-full pt-4 border-t border-slate-200 dark:border-slate-800">
             <button
               type="button"
               onClick={() => {
@@ -692,12 +693,12 @@ export default function App() {
               } py-2.5 rounded-lg text-xs font-bold transition ${
                 sidebarTab === 'config'
                   ? 'bg-oxxoYellow text-slate-900 shadow-sm'
-                  : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                  : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
               }`}
             >
               <Settings
                 className={`w-4 h-4 shrink-0 ${
-                  sidebarTab === 'config' ? 'text-slate-900' : 'text-oxxoYellow'
+                  sidebarTab === 'config' ? 'text-slate-900' : 'text-oxxoRed'
                 }`}
               />
               {sidebarExpanded && <span className="truncate">Configuración</span>}
