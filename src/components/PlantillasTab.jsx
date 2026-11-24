@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 
 export const WORK_AREAS = ['Cajas', 'Secos', 'Refri'];
-export const TRIPULACION_SHIFTS = ['1er Turno', '2do Turno', '3er Turno'];
+export const TRIPULACION_SHIFTS = ['Tripulacion A', 'Tripulacion B', 'Tripulacion C'];
 
 export const DEFAULT_TEAMS_BY_AREA = {
   Cajas: ['Alimentacion', 'Surtido'],
@@ -29,7 +29,7 @@ export const DEFAULT_STAFF = [
     id: 'st-1',
     nombre: 'Carlos Mendoza',
     nomina: '10482',
-    turno: '1er Turno',
+    turno: 'Tripulacion A',
     area: 'Secos',
     equipo: 'Surtido',
     asistencia: 'ASISTIO',
@@ -39,7 +39,7 @@ export const DEFAULT_STAFF = [
     id: 'st-2',
     nombre: 'Ana Torres',
     nomina: '10519',
-    turno: '1er Turno',
+    turno: 'Tripulacion A',
     area: 'Secos',
     equipo: 'Alimentacion',
     asistencia: 'ASISTIO',
@@ -49,7 +49,7 @@ export const DEFAULT_STAFF = [
     id: 'st-3',
     nombre: 'Luis Herrera',
     nomina: '10604',
-    turno: '2do Turno',
+    turno: 'Tripulacion B',
     area: 'Cajas',
     equipo: 'Surtido',
     asistencia: 'FALTA',
@@ -71,7 +71,7 @@ export default function PlantillasTab({
   onUpdateStaff,
   onDeleteStaff,
 }) {
-  const currentTurno = TRIPULACION_SHIFTS.includes(activeTurno) ? activeTurno : '1er Turno';
+  const currentTurno = TRIPULACION_SHIFTS.includes(activeTurno) ? activeTurno : 'Tripulacion A';
 
   const currentAreaTeams = useMemo(
     () => (Array.isArray(teamsByArea?.[activeArea]) ? teamsByArea[activeArea] : []),
@@ -92,7 +92,7 @@ export default function PlantillasTab({
   const [minimizedStaffBox, setMinimizedStaffBox] = useState(false);
 
   const turnoStaff = useMemo(
-    () => staff.filter((m) => (m.turno || '1er Turno') === currentTurno),
+    () => staff.filter((m) => (m.turno || 'Tripulacion A') === currentTurno),
     [staff, currentTurno]
   );
 
@@ -128,7 +128,7 @@ export default function PlantillasTab({
     if (onUpdateStaff) {
       staff.forEach((m) => {
         if (
-          (m.turno || '1er Turno') === currentTurno &&
+          (m.turno || 'Tripulacion A') === currentTurno &&
           (m.area || 'Secos') === activeArea &&
           m.equipo === oldName
         ) {
@@ -264,7 +264,7 @@ export default function PlantillasTab({
         <div className="flex flex-wrap items-center gap-2">
           {TRIPULACION_SHIFTS.map((tr) => {
             const isTrAct = currentTurno === tr;
-            const trCount = staff.filter((m) => (m.turno || '1er Turno') === tr).length;
+            const trCount = staff.filter((m) => (m.turno || 'Tripulacion A') === tr).length;
             return (
               <button
                 key={`trip-${tr}`}
@@ -276,7 +276,7 @@ export default function PlantillasTab({
                     : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
                 }`}
               >
-                Tripulación {tr} ({trCount})
+                {tr} ({trCount})
               </button>
             );
           })}

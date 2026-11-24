@@ -225,7 +225,7 @@ export default function App() {
   });
 
   const [plantillaArea, setPlantillaArea] = useState('Secos');
-  const [plantillaTurno, setPlantillaTurno] = useState('1er Turno');
+  const [plantillaTurno, setPlantillaTurno] = useState('Tripulacion A');
   const [manualDemandByShift, setManualDemandByShift] = useState(() => {
     try {
       const saved = localStorage.getItem('portal_operaciones_manual_demand_v1');
@@ -817,7 +817,7 @@ export default function App() {
         ? (Number(dByShift['1er Turno']?.[ar.key]) || 0) +
           (Number(dByShift['2do Turno']?.[ar.key]) || 0) +
           (Number(dByShift['3er Turno']?.[ar.key]) || 0)
-        : Number(dByShift[shiftKey]?.[ar.key]) || 0;
+        : surtido;
       const restante = demanda - surtido;
       const metaASurtir = isAllTurns
         ? (Number(pByShift['1er Turno']?.[ar.key]) || 0) +
@@ -1350,7 +1350,9 @@ export default function App() {
                         className="cursor-pointer space-y-0.5"
                       >
                         <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                          Demanda manual · {activeShift?.isGeneral ? 'General' : (activeShift?.id || '1er Turno')}
+                          {activeShift?.isGeneral
+                            ? 'Demanda manual · General'
+                            : `Suma pintado · ${activeShift?.id || '1er Turno'}`}
                         </div>
                         <div className="text-4xl md:text-5xl font-black tracking-tight text-oxxoRed">
                           {demandTotalNumber.toLocaleString('es-MX')}
@@ -1360,40 +1362,41 @@ export default function App() {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-3 gap-1.5 pt-1 text-left">
-                        {[
-                          { key: 'cajas', label: 'Cajas' },
-                          { key: 'piezas', label: 'Piezas' },
-                          { key: 'refri', label: 'Refri' },
-                        ].map((dItem) => {
-                          const targetTr = activeShift?.isGeneral ? '1er Turno' : (activeShift?.id || '1er Turno');
-                          const valNum = manualDemandByShift?.[targetTr]?.[dItem.key] ?? 0;
-                          return (
-                            <div key={`md-${dItem.key}`} className="space-y-0.5">
-                              <label className="block text-[9px] font-bold uppercase text-slate-500 dark:text-slate-400">
-                                {dItem.label}
-                              </label>
-                              <input
-                                type="number"
-                                min="0"
-                                step="1"
-                                value={valNum}
-                                onChange={(e) => {
-                                  const n = Math.max(0, Number(e.target.value) || 0);
-                                  setManualDemandByShift((prev) => ({
-                                    ...prev,
-                                    [targetTr]: {
-                                      ...(prev?.[targetTr] || { cajas: 0, piezas: 0, refri: 0 }),
-                                      [dItem.key]: n,
-                                    },
-                                  }));
-                                }}
-                                className="w-full px-1.5 py-1 text-[11px] font-mono font-bold rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
-                              />
-                            </div>
-                          );
-                        })}
-                      </div>
+                      {activeShift?.isGeneral && (
+                        <div className="grid grid-cols-3 gap-1.5 pt-1 text-left">
+                          {[
+                            { key: 'cajas', label: 'Cajas' },
+                            { key: 'piezas', label: 'Piezas' },
+                            { key: 'refri', label: 'Refri' },
+                          ].map((dItem) => {
+                            const valNum = manualDemandByShift?.['1er Turno']?.[dItem.key] ?? 0;
+                            return (
+                              <div key={`md-${dItem.key}`} className="space-y-0.5">
+                                <label className="block text-[9px] font-bold uppercase text-slate-500 dark:text-slate-400">
+                                  {dItem.label}
+                                </label>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="1"
+                                  value={valNum}
+                                  onChange={(e) => {
+                                    const n = Math.max(0, Number(e.target.value) || 0);
+                                    setManualDemandByShift((prev) => ({
+                                      ...prev,
+                                      '1er Turno': {
+                                        ...(prev?.['1er Turno'] || { cajas: 0, piezas: 0, refri: 0 }),
+                                        [dItem.key]: n,
+                                      },
+                                    }));
+                                  }}
+                                  className="w-full px-1.5 py-1 text-[11px] font-mono font-bold rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-1 gap-3 pt-0.5">
