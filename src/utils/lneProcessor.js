@@ -19,7 +19,7 @@ export const DEFAULT_CONFIG = {
 };
 
 export function extractConfigFromWorkbook(workbook) {
-  const configSheet = workbook.Sheets['Config'];
+  const configSheet = workbook.Sheets['Config'] || workbook.Sheets['CONFIG'];
   if (!configSheet) return null;
 
   const rows = XLSX.utils.sheet_to_json(configSheet, { header: 1, defval: '' });
@@ -49,27 +49,41 @@ export function extractConfigFromWorkbook(workbook) {
   };
 }
 
+function findDataStartRow(rows) {
+  // Busca una fila de encabezados que contenga 'item' o 'pivote' o 'producto'
+  for (let i = 0; i < Math.min(rows.length, 15); i++) {
+    const r = (rows[i] || []).map((c) => String(c ?? '').trim().toLowerCase());
+    if (r.includes('item') || r.includes('pivote') || r.includes('producto')) {
+      const hasTotalCol = r[0] === 'total';
+      return { startIndex: i + 1, offset: hasTotalCol ? 1 : 0 };
+    }
+  }
+  // Respaldo original: fila 6 (índice 5) y detección en fila 5 (índice 4)
+  const headerA5 = String(rows[4]?.[0] ?? '').trim().toLowerCase();
+  const hasTotalCol = headerA5 === 'total';
+  return { startIndex: 5, offset: hasTotalCol ? 1 : 0 };
+}
+
 export function parseBaseRecords(workbook) {
-  const sheetName = workbook.Sheets['CancelacionPiezas']
-    ? 'CancelacionPiezas'
-    : workbook.SheetNames[0];
+  const matchedName = workbook.SheetNames.find(
+    (name) => name.trim().toLowerCase() === 'cancelacionpiezas'
+  );
+  const sheetName = matchedName || workbook.SheetNames[0];
 
   const sheet = workbook.Sheets[sheetName];
   if (!sheet) {
-    throw new Error("No se encontró la hoja base 'CancelacionPiezas'.");
+    throw new Error("No se encontró ninguna hoja válida en el archivo Excel.");
   }
 
   const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
-  if (rows.length < 6) {
-    throw new Error('La hoja no contiene datos a partir de la fila 6.');
+  if (!rows || rows.length < 2) {
+    throw new Error('La hoja no contiene suficientes filas con datos.');
   }
 
-  const headerA5 = String(rows[4]?.[0] ?? '').trim().toLowerCase();
-  const hasTotalCol = headerA5 === 'total';
-  const offset = hasTotalCol ? 1 : 0;
+  const { startIndex, offset } = findDataStartRow(rows);
 
   const records = [];
-  for (let i = 5; i < rows.length; i++) {
+  for (let i = startIndex; i < rows.length; i++) {
     const r = rows[i] || [];
     const fecha = r[0 + offset] ?? '';
     const item = String(r[1 + offset] ?? '').trim();
@@ -79,7 +93,7 @@ export function parseBaseRecords(workbook) {
     const producto = String(r[5 + offset] ?? '').trim();
     const usuario = String(r[6 + offset] ?? '').trim();
 
-    if (!fecha && !item && !pivote) continue;
+    if (!fecha && !item && !pivote && !producto) continue;
 
     records.push({
       total: 1,
@@ -91,6 +105,12 @@ export function parseBaseRecords(workbook) {
       producto,
       usuario,
     });
+  }
+
+  if (records.length === 0) {
+    throw new Error(
+      `No se encontraron registros en la hoja '${sheetName}'. Verifica que contenga datos de Item, Pivote o Producto.`
+    );
   }
 
   return { records, sheetName };
@@ -141,7 +161,15 @@ function aggregateReport(filteredRows, { includeUda = false, sortDescending = tr
 export function runLneAnalysis(baseRecords, config) {
   const uda5Set = new Set((config.uda5 || []).map((x) => String(x).trim()));
 
-  const rawPiezas = baseRecords.filter((r) => matchesAllowedAisle(r.pivote, config.piezas));
+  const hasConfiguredAisles =
+    (config.piezas && config.piezas.length > 0) ||
+    (config.refri && config.refri.length > 0) ||
+    (config.cajas && config.cajas.length > 0);
+
+  // Si no hay pasillos configurados aún, muestra todos los registros base en Piezas para que el usuario vea el Excel de inmediato
+  const rawPiezas = hasConfiguredAisles
+    ? baseRecords.filter((r) => matchesAllowedAisle(r.pivote, config.piezas))
+    : baseRecords;
   const piezas = aggregateReport(rawPiezas, { includeUda: false, sortDescending: true });
 
   const rawRefri = baseRecords

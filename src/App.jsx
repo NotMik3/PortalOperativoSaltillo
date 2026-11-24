@@ -270,78 +270,72 @@ export default function App() {
     );
   };
 
-  const handleFileLoaded = (file) => {
+  const handleFileLoaded = async (file) => {
+    if (!file) return;
     setError('');
-    const reader = new FileReader();
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      const data = new Uint8Array(arrayBuffer);
+      const workbook = XLSX.read(data, { type: 'array' });
 
-    reader.onload = (evt) => {
-      try {
-        const data = new Uint8Array(evt.target.result);
-        const workbook = XLSX.read(data, { type: 'array' });
+      const extractedConfig = extractConfigFromWorkbook(workbook);
+      const activeConfig = extractedConfig
+        ? {
+            ...config,
+            ...extractedConfig,
+          }
+        : config;
 
-        const extractedConfig = extractConfigFromWorkbook(workbook);
-        const activeConfig = extractedConfig
-          ? {
-              ...config,
-              ...extractedConfig,
-            }
-          : config;
-
-        if (extractedConfig) {
-          setConfig(activeConfig);
-        }
-
-        const { records } = parseBaseRecords(workbook);
-        const detectedShift = detectShiftFromRecords(records, shiftsConfig);
-        const generated = runLneAnalysis(records, activeConfig);
-
-        const newEntryId = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-        const newHistoryEntry = {
-          id: newEntryId,
-          fileName: file.name,
-          uploadedAt: new Date().toISOString(),
-          shift: detectedShift,
-          reports: generated,
-        };
-
-        setBaseRecords(records);
-        setFileName(file.name);
-        setActiveShift(detectedShift);
-        setReports(generated);
-        setActiveHistoryId(newEntryId);
-        setHistory((prev) => [newHistoryEntry, ...prev].slice(0, MAX_HISTORY_ITEMS));
-
-        setSidebarTab('faltante');
-        setLneSubTab('piezas');
-      } catch (err) {
-        setError(err.message || 'No se pudo leer el archivo Excel.');
+      if (extractedConfig) {
+        setConfig(activeConfig);
       }
-    };
 
-    reader.readAsArrayBuffer(file);
+      const { records } = parseBaseRecords(workbook);
+      const detectedShift = detectShiftFromRecords(records, shiftsConfig);
+      const generated = runLneAnalysis(records, activeConfig);
+
+      const newEntryId = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const newHistoryEntry = {
+        id: newEntryId,
+        fileName: file.name,
+        uploadedAt: new Date().toISOString(),
+        shift: detectedShift,
+        reports: generated,
+      };
+
+      setBaseRecords(records);
+      setFileName(file.name);
+      setActiveShift(detectedShift);
+      setReports(generated);
+      setActiveHistoryId(newEntryId);
+      setHistory((prev) => [newHistoryEntry, ...prev].slice(0, MAX_HISTORY_ITEMS));
+
+      setSidebarTab('faltante');
+      setLneSubTab('piezas');
+    } catch (err) {
+      setError(err?.message || 'No se pudo leer el archivo Excel.');
+      setSidebarTab('faltante');
+      setLneSubTab('piezas');
+    }
   };
 
-  const handleStoresFileLoaded = (file) => {
+  const handleStoresFileLoaded = async (file) => {
+    if (!file) return;
     setStoresError('');
-    const reader = new FileReader();
-
-    reader.onload = (evt) => {
-      try {
-        const data = new Uint8Array(evt.target.result);
-        const workbook = XLSX.read(data, { type: 'array', cellDates: true });
-        const parsedStores = parseStoresWorkbook(workbook);
-        setStoresData({
-          ...parsedStores,
-          sourceFile: file.name,
-        });
-      } catch (err) {
-        setStoresError(
-          err.message || "No se pudieron leer las hojas 'TIENDAS CERRADAS' / 'APERTURAS'."
-        );
-      }
-    };
-
-    reader.readAsArrayBuffer(file);
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      const data = new Uint8Array(arrayBuffer);
+      const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+      const parsedStores = parseStoresWorkbook(workbook);
+      setStoresData({
+        ...parsedStores,
+        sourceFile: file.name,
+      });
+    } catch (err) {
+      setStoresError(
+        err?.message || "No se pudieron leer las hojas 'TIENDAS CERRADAS' / 'APERTURAS'."
+      );
+    }
   };
 
   const handleUpdateStoreComment = (subTab, rowId, newComment) => {
@@ -809,6 +803,12 @@ export default function App() {
                   historyCount={history.length}
                   onOpenHistory={() => setLneSubTab('history')}
                 />
+              )}
+
+              {error && (
+                <div className="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-xl text-xs font-semibold">
+                  {error}
+                </div>
               )}
 
               {effectiveReports && lneSubTab === 'piezas' && (
