@@ -34,6 +34,8 @@ export default function ReportTable({
   commentsCatalog = DEFAULT_COMMENTS_CATALOG,
   chartableComments = [],
   userChartComment = '',
+  uda5List = [],
+  posibleUdaList = [],
   onUpdateComment,
   onBulkUpdateComments,
   activeArea = 'piezas',
@@ -274,6 +276,65 @@ export default function ReportTable({
     if (impactedItems.length === 0) return 1;
     return Math.max(...impactedItems.map((i) => i.totalLineas), 1);
   }, [impactedItems]);
+
+  // 4. Gráfica automática de UDA (UDA5) y 5. Gráfica automática de Posible UDA
+  const { udaChartItems, posibleUdaChartItems } = useMemo(() => {
+    const udaSet = new Set((uda5List || []).map((x) => String(x).trim()));
+    const posibleSet = new Set((posibleUdaList || []).map((x) => String(x).trim()));
+    const uMap = new Map();
+    const pMap = new Map();
+
+    for (const r of rows) {
+      const code = String(r.item || 'SIN ITEM').trim();
+      const qty = Number(r.sumaTotal) || 0;
+      const tag = String(r.uda || '').trim().toUpperCase();
+      const isU = tag === 'UDA5' || tag === 'UDA' || udaSet.has(code);
+      const isP = !isU && (tag === 'POSIBLE UDA' || posibleSet.has(code));
+
+      if (isU) {
+        if (!uMap.has(code)) {
+          uMap.set(code, { item: code, producto: r.producto || '', totalLineas: qty });
+        } else {
+          uMap.get(code).totalLineas += qty;
+        }
+      } else if (isP) {
+        if (!pMap.has(code)) {
+          pMap.set(code, { item: code, producto: r.producto || '', totalLineas: qty });
+        } else {
+          pMap.get(code).totalLineas += qty;
+        }
+      }
+    }
+
+    const uList = Array.from(uMap.values())
+      .sort((a, b) => b.totalLineas - a.totalLineas)
+      .map((it) => ({
+        ...it,
+        pct: totalEliminatedLines > 0 ? ((it.totalLineas / totalEliminatedLines) * 100).toFixed(1) : '0.0',
+      }));
+
+    const pList = Array.from(pMap.values())
+      .sort((a, b) => b.totalLineas - a.totalLineas)
+      .map((it) => ({
+        ...it,
+        pct: totalEliminatedLines > 0 ? ((it.totalLineas / totalEliminatedLines) * 100).toFixed(1) : '0.0',
+      }));
+
+    return { udaChartItems: uList, posibleUdaChartItems: pList };
+  }, [rows, uda5List, posibleUdaList, totalEliminatedLines]);
+
+  const maxUdaChartVal = useMemo(
+    () => (udaChartItems.length > 0 ? Math.max(...udaChartItems.map((i) => i.totalLineas), 1) : 1),
+    [udaChartItems]
+  );
+
+  const maxPosibleUdaChartVal = useMemo(
+    () =>
+      posibleUdaChartItems.length > 0
+        ? Math.max(...posibleUdaChartItems.map((i) => i.totalLineas), 1)
+        : 1,
+    [posibleUdaChartItems]
+  );
 
   const allVisibleSelected =
     processedRows.length > 0 && processedRows.every((r) => selectedIds.has(r.id));
@@ -865,6 +926,98 @@ export default function ReportTable({
                         <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                           <div
                             className="h-full bg-oxxoRed rounded-full transition-all duration-300"
+                            style={{ width: `${Math.max(relPct, 5)}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            {/* 4. Gráfica automática UDA */}
+            <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
+              <div className="bg-oxxoDark text-white px-4 py-2.5 flex items-center justify-between text-xs font-bold">
+                <span className="flex items-center gap-2">
+                  <BarChart3 className="w-4 h-4 text-amber-400" />
+                  Gráfica UDA (Detección automática)
+                </span>
+                <span className="text-[11px] font-normal text-slate-300">
+                  {udaChartItems.length} ítems
+                </span>
+              </div>
+              <div className="p-4 space-y-2.5 max-h-56 overflow-y-auto">
+                {udaChartItems.length === 0 ? (
+                  <div className="text-center py-4 text-xs text-slate-400">
+                    Sin ítems UDA detectados en esta área.
+                  </div>
+                ) : (
+                  udaChartItems.map((it) => {
+                    const relPct = Math.round((it.totalLineas / maxUdaChartVal) * 100);
+                    return (
+                      <div
+                        key={`uda-ch-${it.item}`}
+                        onClick={() => handleColFilterChange('item', it.item)}
+                        className="cursor-pointer space-y-1 text-xs"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-mono font-bold text-slate-800 dark:text-slate-100 truncate pr-2">
+                            {it.item} · <span className="font-sans font-normal">{it.producto}</span>
+                          </span>
+                          <span className="font-bold text-amber-600 dark:text-amber-400 whitespace-nowrap">
+                            {it.totalLineas.toLocaleString('es-MX')} ({it.pct}%)
+                          </span>
+                        </div>
+                        <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-amber-500 rounded-full transition-all duration-300"
+                            style={{ width: `${Math.max(relPct, 5)}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            {/* 5. Gráfica automática Posible UDA */}
+            <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
+              <div className="bg-oxxoDark text-white px-4 py-2.5 flex items-center justify-between text-xs font-bold">
+                <span className="flex items-center gap-2">
+                  <BarChart3 className="w-4 h-4 text-sky-400" />
+                  Gráfica Posible UDA (Detección automática)
+                </span>
+                <span className="text-[11px] font-normal text-slate-300">
+                  {posibleUdaChartItems.length} ítems
+                </span>
+              </div>
+              <div className="p-4 space-y-2.5 max-h-56 overflow-y-auto">
+                {posibleUdaChartItems.length === 0 ? (
+                  <div className="text-center py-4 text-xs text-slate-400">
+                    Sin ítems Posible UDA detectados en esta área.
+                  </div>
+                ) : (
+                  posibleUdaChartItems.map((it) => {
+                    const relPct = Math.round((it.totalLineas / maxPosibleUdaChartVal) * 100);
+                    return (
+                      <div
+                        key={`puda-ch-${it.item}`}
+                        onClick={() => handleColFilterChange('item', it.item)}
+                        className="cursor-pointer space-y-1 text-xs"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-mono font-bold text-slate-800 dark:text-slate-100 truncate pr-2">
+                            {it.item} · <span className="font-sans font-normal">{it.producto}</span>
+                          </span>
+                          <span className="font-bold text-sky-600 dark:text-sky-400 whitespace-nowrap">
+                            {it.totalLineas.toLocaleString('es-MX')} ({it.pct}%)
+                          </span>
+                        </div>
+                        <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-sky-600 rounded-full transition-all duration-300"
                             style={{ width: `${Math.max(relPct, 5)}%` }}
                           />
                         </div>

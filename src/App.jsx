@@ -819,14 +819,15 @@ export default function App() {
           (Number(dByShift['2do Turno']?.[ar.key]) || 0) +
           (Number(dByShift['3er Turno']?.[ar.key]) || 0)
         : surtido;
-      const restante = demanda - surtido;
       const metaASurtir = isAllTurns
         ? (Number(pByShift['1er Turno']?.[ar.key]) || 0) +
           (Number(pByShift['2do Turno']?.[ar.key]) || 0) +
           (Number(pByShift['3er Turno']?.[ar.key]) || 0)
         : Number(pByShift[shiftKey]?.[ar.key]) || 0;
-      const surtidoPct = demanda > 0 ? ((surtido / demanda) * 100).toFixed(1) : '0.0';
-      const restantePct = demanda > 0 ? ((restante / demanda) * 100).toFixed(1) : '0.0';
+      const baseObjetivo = metaASurtir > 0 ? metaASurtir : demanda;
+      const restante = Math.max(0, baseObjetivo - surtido);
+      const surtidoPct = baseObjetivo > 0 ? ((surtido / baseObjetivo) * 100).toFixed(1) : '0.0';
+      const restantePct = baseObjetivo > 0 ? ((restante / baseObjetivo) * 100).toFixed(1) : '0.0';
       const areaLastThree = productionData?.lastThreePainted?.[ar.key] || [];
       const currentRoute =
         areaLastThree.length > 0
@@ -985,23 +986,29 @@ export default function App() {
     const udaMap = new Map();
     const posibleUdaMap = new Map();
 
+    const uda5CfgSet = new Set((config?.uda5 || []).map((x) => String(x).trim()));
+    const posibleUdaCfgSet = new Set((config?.posibleUda || []).map((x) => String(x).trim()));
+
     for (const r of rows) {
       const commLower = String(r.comentario || '').trim().toLowerCase();
-      if (chosenSet.size > 0 && !chosenSet.has(commLower)) continue;
       const code = String(r.item || 'SIN ITEM').trim();
       const desc = String(r.producto || '').trim();
       const qty = Number(r.sumaTotal) || 0;
-      const udaTag = String(r.uda || '').trim().toUpperCase();
+      const rawUdaTag = String(r.uda || '').trim().toUpperCase();
+      const isUda = rawUdaTag === 'UDA5' || rawUdaTag === 'UDA' || uda5CfgSet.has(code);
+      const isPosibleUda = !isUda && (rawUdaTag === 'POSIBLE UDA' || posibleUdaCfgSet.has(code));
 
-      if (!itemMap.has(code)) {
-        itemMap.set(code, { label: code, desc, total: qty });
-      } else {
-        const cur = itemMap.get(code);
-        cur.total += qty;
-        if (!cur.desc && desc) cur.desc = desc;
+      if (chosenSet.size === 0 || chosenSet.has(commLower)) {
+        if (!itemMap.has(code)) {
+          itemMap.set(code, { label: code, desc, total: qty });
+        } else {
+          const cur = itemMap.get(code);
+          cur.total += qty;
+          if (!cur.desc && desc) cur.desc = desc;
+        }
       }
 
-      if (udaTag === 'UDA5' || udaTag === 'UDA') {
+      if (isUda) {
         if (!udaMap.has(code)) {
           udaMap.set(code, { label: code, desc, total: qty });
         } else {
@@ -1009,7 +1016,7 @@ export default function App() {
           curU.total += qty;
           if (!curU.desc && desc) curU.desc = desc;
         }
-      } else if (udaTag === 'POSIBLE UDA') {
+      } else if (isPosibleUda) {
         if (!posibleUdaMap.has(code)) {
           posibleUdaMap.set(code, { label: code, desc, total: qty });
         } else {
@@ -1435,9 +1442,10 @@ export default function App() {
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-1 gap-3 pt-0.5">
                       {dashboardAreaBreakdown.map((ar) => {
+                        const objetivoRef = Number(ar.metaASurtir) > 0 ? Number(ar.metaASurtir) : Number(ar.demanda);
                         const pctNum =
-                          Number(ar.demanda) > 0
-                            ? Math.min(100, Math.max(0, (Number(ar.surtido) / Number(ar.demanda)) * 100))
+                          objetivoRef > 0
+                            ? Math.min(100, Math.max(0, (Number(ar.surtido) / objetivoRef) * 100))
                             : 0;
                         const barColorClass =
                           pctNum < 25
@@ -2113,6 +2121,12 @@ export default function App() {
                   commentsCatalog={config.commentsCatalog}
                   chartableComments={config.chartableComments || []}
                   userChartComment={config.userChartComment || ''}
+                  uda5List={config.uda5 || []}
+                  posibleUdaList={config.posibleUda || []}
+                  uda5List={config.uda5 || []}
+                  posibleUdaList={config.posibleUda || []}
+                  uda5List={config.uda5 || []}
+                  posibleUdaList={config.posibleUda || []}
                   onUpdateComment={(id, val) => handleUpdateComment('piezas', id, val)}
                   onBulkUpdateComments={(ids, val) => handleBulkUpdateComments('piezas', ids, val)}
                   activeArea="piezas"
