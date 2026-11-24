@@ -176,6 +176,34 @@ export default function App() {
       return '';
     }
   });
+  const [productionUpdatedAt, setProductionUpdatedAt] = useState(() => {
+    try {
+      const saved = localStorage.getItem(PRODUCTION_STORAGE_KEY);
+      if (!saved) return '';
+      return JSON.parse(saved)?.updatedAt || '';
+    } catch {
+      return '';
+    }
+  });
+  const [storesUpdatedAt, setStoresUpdatedAt] = useState(() => {
+    try {
+      const saved = localStorage.getItem(STORES_STORAGE_KEY);
+      if (!saved) return '';
+      return JSON.parse(saved)?.updatedAt || '';
+    } catch {
+      return '';
+    }
+  });
+  const [lneUpdatedAt, setLneUpdatedAt] = useState(() => {
+    try {
+      const saved = localStorage.getItem(HISTORY_STORAGE_KEY);
+      if (!saved) return '';
+      const arr = JSON.parse(saved);
+      return Array.isArray(arr) && arr[0]?.uploadedAt ? arr[0].uploadedAt : '';
+    } catch {
+      return '';
+    }
+  });
   const [productionError, setProductionError] = useState('');
 
   const [sidebarTab, setSidebarTab] = useState('dashboard'); // 'dashboard' | 'faltante' | 'tiendas' | 'produccion' | 'config'
@@ -258,13 +286,7 @@ export default function App() {
     }
   }, [history]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORES_STORAGE_KEY, JSON.stringify(storesData));
-    } catch {
-      // Ignorar
-    }
-  }, [storesData]);
+
 
   useEffect(() => {
     return () => {
@@ -280,13 +302,38 @@ export default function App() {
       if (productionData) {
         localStorage.setItem(
           PRODUCTION_STORAGE_KEY,
-          JSON.stringify({ ...productionData, sourceFile: productionFileName })
+          JSON.stringify({
+            ...productionData,
+            sourceFile: productionFileName,
+            updatedAt: productionUpdatedAt,
+          })
         );
       }
     } catch {
       // Ignorar
     }
-  }, [productionData, productionFileName]);
+  }, [productionData, productionFileName, productionUpdatedAt]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        STORES_STORAGE_KEY,
+        JSON.stringify({ ...storesData, updatedAt: storesUpdatedAt })
+      );
+    } catch {
+      // Ignorar
+    }
+  }, [storesData, storesUpdatedAt]);
+
+  const formatLastUpdated = (isoStr) => {
+    if (!isoStr) return 'Sin actualización registrada';
+    const d = new Date(isoStr);
+    if (Number.isNaN(d.getTime())) return 'Sin actualización registrada';
+    return `Act.: ${d.toLocaleString('es-MX', {
+      dateStyle: 'short',
+      timeStyle: 'short',
+    })}`;
+  };
 
   const currentTabTitle =
     sidebarTab === 'dashboard'
@@ -362,8 +409,10 @@ export default function App() {
         reports: generated,
       };
 
+      const nowIso = new Date().toISOString();
       setBaseRecords(records);
       setFileName(file.name);
+      setLneUpdatedAt(nowIso);
       setActiveShift(detectedShift);
       setReports(generated);
       setActiveHistoryId(newEntryId);
@@ -385,8 +434,10 @@ export default function App() {
       const arrayBuffer = await file.arrayBuffer();
       const workbook = XLSX.read(arrayBuffer, { type: 'array', cellStyles: true });
       const parsed = parseProductionWorkbook(workbook);
+      const nowIso = new Date().toISOString();
       setProductionData(parsed);
       setProductionFileName(file.name);
+      setProductionUpdatedAt(nowIso);
     } catch (err) {
       setProductionError(
         err?.message || 'No se pudo leer el archivo de Plan de producción.'
@@ -402,10 +453,12 @@ export default function App() {
       const data = new Uint8Array(arrayBuffer);
       const workbook = XLSX.read(data, { type: 'array', cellDates: true });
       const parsedStores = parseStoresWorkbook(workbook);
+      const nowIso = new Date().toISOString();
       setStoresData({
         ...parsedStores,
         sourceFile: file.name,
       });
+      setStoresUpdatedAt(nowIso);
     } catch (err) {
       setStoresError(
         err?.message || "No se pudieron leer las hojas 'TIENDAS CERRADAS' / 'APERTURAS'."
@@ -542,7 +595,7 @@ export default function App() {
   const openingsCount = storesData.openingsStores.length;
   const totalStoresCount = closedCount + openingsCount;
 
-  const prodAvanceTotal = productionData
+  const prodSurtidoTotal = productionData
     ? (productionData.areaTotals?.cajas || 0) +
       (productionData.areaTotals?.piezas || 0) +
       (productionData.areaTotals?.refri || 0)
@@ -552,8 +605,19 @@ export default function App() {
       (productionData.demand?.piezas || 0) +
       (productionData.demand?.refri || 0)
     : 0;
-  const prodPct =
-    prodDemandaTotal > 0 ? ((prodAvanceTotal / prodDemandaTotal) * 100).toFixed(1) : '0.0';
+  const prodRestanteTotal = prodDemandaTotal - prodSurtidoTotal;
+  const prodSurtidoPct =
+    prodDemandaTotal > 0 ? ((prodSurtidoTotal / prodDemandaTotal) * 100).toFixed(1) : '0.0';
+  const prodRestantePct =
+    prodDemandaTotal > 0 ? ((prodRestanteTotal / prodDemandaTotal) * 100).toFixed(1) : '0.0';
+
+  const pendingOpenings = useMemo(
+    () =>
+      (storesData.openingsStores || []).filter(
+        (o) => String(o.estatus || '').trim().toUpperCase() === 'PENDIENTE'
+      ),
+    [storesData.openingsStores]
+  );
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors">
@@ -837,17 +901,38 @@ export default function App() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div
-                  onClick={() => setSidebarTab('faltante')}
+                  onClick={() => setSidebarTab('produccion')}
+                  className="cursor-pointer rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm hover:border-emerald-600 transition"
+                >
+                  <span className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">
+                    Total surtido ({prodSurtidoPct}%)
+                  </span>
+                  <div className="text-2xl font-extrabold text-emerald-600 mt-1">
+                    {prodSurtidoTotal.toLocaleString('es-MX')}
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                    Porcentaje surtido: {prodSurtidoPct}% de {prodDemandaTotal.toLocaleString('es-MX')}
+                  </p>
+                  <p className="text-[10px] text-slate-400 mt-1.5">
+                    {formatLastUpdated(productionUpdatedAt)}
+                  </p>
+                </div>
+
+                <div
+                  onClick={() => setSidebarTab('produccion')}
                   className="cursor-pointer rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm hover:border-oxxoRed transition"
                 >
                   <span className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">
-                    Faltante operativo (Ítems)
+                    Restante por surtir ({prodRestantePct}%)
                   </span>
-                  <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">
-                    {totalFaltanteCount}
+                  <div className="text-2xl font-extrabold text-oxxoRed mt-1">
+                    {prodRestanteTotal.toLocaleString('es-MX')}
                   </div>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                    Piezas: {piezasCount} · Refri: {refriCount} · Cajas: {cajasCount}
+                    Porcentaje restante: {prodRestantePct}%
+                  </p>
+                  <p className="text-[10px] text-slate-400 mt-1.5">
+                    {formatLastUpdated(productionUpdatedAt)}
                   </p>
                 </div>
 
@@ -862,38 +947,109 @@ export default function App() {
                     {closedCount}
                   </div>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                    Seguimiento tiendas
+                    Total enlistadas: {totalStoresCount}
+                  </p>
+                  <p className="text-[10px] text-slate-400 mt-1.5">
+                    {formatLastUpdated(storesUpdatedAt)}
                   </p>
                 </div>
 
                 <div
-                  onClick={() => setSidebarTab('tiendas')}
-                  className="cursor-pointer rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm hover:border-emerald-600 transition"
-                >
-                  <span className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">
-                    Aperturas
-                  </span>
-                  <div className="text-2xl font-extrabold text-emerald-600 mt-1">
-                    {openingsCount}
-                  </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                    Seguimiento tiendas
-                  </p>
-                </div>
-
-                <div
-                  onClick={() => setSidebarTab('produccion')}
+                  onClick={() => setSidebarTab('faltante')}
                   className="cursor-pointer rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm hover:border-oxxoRed transition"
                 >
                   <span className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">
-                    Plan de produccion ({prodPct}%)
+                    Faltante operativo ({totalFaltanteCount})
                   </span>
                   <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">
-                    {prodAvanceTotal.toLocaleString('es-MX')}
+                    {pendingOpenings.length}
                   </div>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                    Demanda: {prodDemandaTotal.toLocaleString('es-MX')} · Tiendas: {totalStoresCount}
+                    Aperturas pendientes · Piezas: {piezasCount} · Refri: {refriCount} · Cajas: {cajasCount}
                   </p>
+                  <p className="text-[10px] text-slate-400 mt-1.5">
+                    Faltante: {formatLastUpdated(lneUpdatedAt)} · Aperturas: {formatLastUpdated(storesUpdatedAt)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* Todas las tiendas cerradas */}
+                <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                  <div className="bg-oxxoDark text-white px-4 py-3 flex items-center justify-between text-xs font-bold">
+                    <span>TODAS LAS TIENDAS CERRADAS ({closedCount})</span>
+                  </div>
+                  <div className="overflow-x-auto max-h-80">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 sticky top-0">
+                        <tr>
+                          <th className="py-2 px-3 font-bold">RETEK</th>
+                          <th className="py-2 px-3 font-bold">Tienda</th>
+                          <th className="py-2 px-3 font-bold">Fecha aviso</th>
+                          <th className="py-2 px-3 font-bold">Notificó</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                        {storesData.closedStores.length === 0 ? (
+                          <tr>
+                            <td colSpan={4} className="py-8 text-center text-slate-400">
+                              No hay tiendas cerradas cargadas.
+                            </td>
+                          </tr>
+                        ) : (
+                          storesData.closedStores.map((st) => (
+                            <tr key={st.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                              <td className="py-2 px-3 font-mono font-bold">{st.retek || '—'}</td>
+                              <td className="py-2 px-3">{st.tienda || '—'}</td>
+                              <td className="py-2 px-3 whitespace-nowrap">{st.fechaAviso || '—'}</td>
+                              <td className="py-2 px-3 whitespace-nowrap">{st.notifico || '—'}</td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Aperturas pendientes y días que faltan para entregarla */}
+                <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                  <div className="bg-oxxoDark text-white px-4 py-3 flex items-center justify-between text-xs font-bold">
+                    <span>APERTURAS PENDIENTES ({pendingOpenings.length})</span>
+                  </div>
+                  <div className="overflow-x-auto max-h-80">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 sticky top-0">
+                        <tr>
+                          <th className="py-2 px-3 font-bold">RETEK</th>
+                          <th className="py-2 px-3 font-bold">Tienda</th>
+                          <th className="py-2 px-3 font-bold">Entrega</th>
+                          <th className="py-2 px-3 font-bold text-right">Días faltantes</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                        {pendingOpenings.length === 0 ? (
+                          <tr>
+                            <td colSpan={4} className="py-8 text-center text-slate-400">
+                              No hay aperturas pendientes cargadas.
+                            </td>
+                          </tr>
+                        ) : (
+                          pendingOpenings.map((op) => (
+                            <tr key={op.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                              <td className="py-2 px-3 font-mono font-bold">{op.retek || '—'}</td>
+                              <td className="py-2 px-3">{op.tienda || '—'}</td>
+                              <td className="py-2 px-3 whitespace-nowrap">{op.fechaEntrega || '—'}</td>
+                              <td className="py-2 px-3 text-right font-mono font-bold whitespace-nowrap">
+                                {typeof op.diasRestantesEntrega === 'number'
+                                  ? `${op.diasRestantesEntrega} días`
+                                  : '—'}
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               </div>
             </section>

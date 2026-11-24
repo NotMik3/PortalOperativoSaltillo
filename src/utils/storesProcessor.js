@@ -34,6 +34,35 @@ function formatExcelDate(val) {
   return String(val).trim();
 }
 
+function calcDaysUntilDelivery(rawDeliveryDate) {
+  if (!rawDeliveryDate) return null;
+  let targetDate = null;
+  if (rawDeliveryDate instanceof Date && !Number.isNaN(rawDeliveryDate.getTime())) {
+    targetDate = new Date(
+      rawDeliveryDate.getFullYear(),
+      rawDeliveryDate.getMonth(),
+      rawDeliveryDate.getDate()
+    );
+  } else if (typeof rawDeliveryDate === 'number' && rawDeliveryDate > 20000) {
+    const parsed = XLSX.SSF.parse_date_code(rawDeliveryDate);
+    if (parsed && parsed.y) {
+      targetDate = new Date(parsed.y, parsed.m - 1, parsed.d);
+    }
+  } else {
+    const str = String(rawDeliveryDate).trim();
+    const m = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) {
+      targetDate = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    }
+  }
+
+  if (!targetDate || Number.isNaN(targetDate.getTime())) return null;
+  const now = new Date();
+  const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffMs = targetDate.getTime() - todayMidnight.getTime();
+  return Math.round(diffMs / (1000 * 60 * 60 * 24));
+}
+
 export function parseStoresWorkbook(workbook) {
   const closedSheet = workbook.Sheets['TIENDAS CERRADAS'];
   const openingsSheet = workbook.Sheets['APERTURAS'];
@@ -68,12 +97,16 @@ export function parseStoresWorkbook(workbook) {
   const openingsStores = openingsRaw
     .map((row, idx) => {
       const retek = cleanRetek(row['RETEK']);
+      const rawEntrega = row['ENTREGA EN TIENDA'] || row['FECHA DE ENTREGA'] || '';
+      const diasRestantesEntrega = calcDaysUntilDelivery(rawEntrega);
       return {
         id: `open-${idx}`,
         retek,
         tienda: String(row['TIENDA'] || '').trim(),
         fechaAviso: formatExcelDate(row['FECHA aviso'] || row['FECHA DE AVISO']),
         notifico: String(row['NOTIFICO'] || 'Sin especificar').trim() || 'Sin especificar',
+        fechaEntrega: formatExcelDate(rawEntrega),
+        diasRestantesEntrega,
         fechaApertura: formatExcelDate(row['FECHA DE APERTURA']),
         estatus: String(row['ESTATUS'] || '').trim(),
         mes: String(row['MES'] || '').trim(),

@@ -111,17 +111,24 @@ export default function ProductionTab({
         realizado = shiftTotals[shiftFilter]?.[ar.key] || 0;
       }
 
+      const restante = ar.dem - realizado;
       const pctRaw = ar.dem > 0 ? (realizado / ar.dem) * 100 : 0;
+      const pctRestanteRaw = ar.dem > 0 ? (restante / ar.dem) * 100 : 0;
       const pctDisplay = pctRaw.toFixed(1);
+      const pctRestanteDisplay = pctRestanteRaw.toFixed(1);
       const barWidth = Math.min(Math.max(pctRaw, realizado > 0 ? 4 : 0), 100);
+      const barRestanteWidth = Math.min(Math.max(pctRestanteRaw, restante > 0 ? 4 : 0), 100);
 
       return {
         key: ar.key,
         label: ar.label,
         realizado,
+        restante,
         demanda: ar.dem,
         pctDisplay,
+        pctRestanteDisplay,
         barWidth,
+        barRestanteWidth,
         color: ar.color,
       };
     });
@@ -503,23 +510,39 @@ export default function ProductionTab({
                       >
                         <div className="flex items-center justify-between text-xs font-bold">
                           <span className="text-slate-800 dark:text-slate-100">{bar.label}</span>
-                          <span className="text-sm font-extrabold text-oxxoRed">
-                            {bar.pctDisplay}%
-                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-extrabold text-emerald-600">
+                              Surtido {bar.pctDisplay}%
+                            </span>
+                            <span className="text-xs font-extrabold text-oxxoRed">
+                              Restante {bar.pctRestanteDisplay}%
+                            </span>
+                          </div>
                         </div>
 
-                        <div className="relative w-full h-5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                          <div
-                            className={`h-full ${bar.color} rounded-full transition-all duration-500 ${
-                              isHovered ? 'brightness-110' : ''
-                            }`}
-                            style={{ width: `${bar.barWidth}%` }}
-                          />
+                        <div className="space-y-1.5">
+                          <div className="relative w-full h-3.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                            <div
+                              className={`h-full ${bar.color} rounded-full transition-all duration-500 ${
+                                isHovered ? 'brightness-110' : ''
+                              }`}
+                              style={{ width: `${bar.barWidth}%` }}
+                            />
+                          </div>
+                          <div className="relative w-full h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-slate-400 dark:bg-slate-500 rounded-full transition-all duration-500"
+                              style={{ width: `${bar.barRestanteWidth}%` }}
+                            />
+                          </div>
                         </div>
 
-                        <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                        <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-500 dark:text-slate-400">
                           <span>
                             Surtido: <strong className="text-slate-700 dark:text-slate-200">{bar.realizado.toLocaleString('es-MX')}</strong>
+                          </span>
+                          <span>
+                            Restante: <strong className="text-oxxoRed">{bar.restante.toLocaleString('es-MX')}</strong>
                           </span>
                           <span>
                             Demanda: <strong className="text-slate-700 dark:text-slate-200">{bar.demanda.toLocaleString('es-MX')}</strong>

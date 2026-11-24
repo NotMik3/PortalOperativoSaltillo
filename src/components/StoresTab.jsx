@@ -524,6 +524,12 @@ export default function StoresTab({
                       {subTab === 'aperturas' && (
                         <>
                           <th className="py-2.5 px-3 font-bold whitespace-nowrap">
+                            Fecha entrega
+                          </th>
+                          <th className="py-2.5 px-3 font-bold whitespace-nowrap">
+                            Días para entrega
+                          </th>
+                          <th className="py-2.5 px-3 font-bold whitespace-nowrap">
                             Fecha apertura
                           </th>
                           <th className="py-2.5 px-3 font-bold whitespace-nowrap">Estatus</th>
@@ -572,6 +578,8 @@ export default function StoresTab({
                         </th>
                         {subTab === 'aperturas' && (
                           <>
+                            <th className="p-1.5"></th>
+                            <th className="p-1.5"></th>
                             <th className="p-1.5">
                               <input
                                 type="text"
@@ -617,7 +625,7 @@ export default function StoresTab({
                     {filteredRows.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={subTab === 'aperturas' ? 7 : 5}
+                          colSpan={subTab === 'aperturas' ? 9 : 5}
                           className="py-10 px-4 text-center text-slate-400 text-sm"
                         >
                           No hay registros que coincidan con los filtros seleccionados.
@@ -650,6 +658,26 @@ export default function StoresTab({
                             </td>
                             {subTab === 'aperturas' && (
                               <>
+                                <td className="py-2 px-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                                  {row.fechaEntrega || '—'}
+                                </td>
+                                <td className="py-2 px-3 font-mono font-bold whitespace-nowrap">
+                                  {typeof row.diasRestantesEntrega === 'number' ? (
+                                    <span
+                                      className={`inline-block px-2 py-0.5 rounded text-[11px] ${
+                                        row.diasRestantesEntrega < 0
+                                          ? 'bg-red-100 text-red-800'
+                                          : row.diasRestantesEntrega <= 7
+                                          ? 'bg-amber-100 text-amber-800'
+                                          : 'bg-emerald-100 text-emerald-800'
+                                      }`}
+                                    >
+                                      {row.diasRestantesEntrega} días
+                                    </span>
+                                  ) : (
+                                    '—'
+                                  )}
+                                </td>
                                 <td className="py-2 px-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">
                                   {row.fechaApertura || '—'}
                                 </td>
