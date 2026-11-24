@@ -602,16 +602,12 @@ export default function App() {
       { key: 'piezas', label: 'Piezas' },
       { key: 'refri', label: 'Refri' },
     ];
-    const isAllTurns = Boolean(activeShift?.isGeneral);
-    const shiftKey = activeShift?.id || '1er Turno';
 
     return areas.map((ar) => {
       const surtido = productionData
-        ? isAllTurns
-          ? (productionData.shiftTotals?.['1er Turno']?.[ar.key] || 0) +
-            (productionData.shiftTotals?.['2do Turno']?.[ar.key] || 0) +
-            (productionData.shiftTotals?.['3er Turno']?.[ar.key] || 0)
-          : productionData.shiftTotals?.[shiftKey]?.[ar.key] || 0
+        ? (productionData.shiftTotals?.['1er Turno']?.[ar.key] || 0) +
+          (productionData.shiftTotals?.['2do Turno']?.[ar.key] || 0) +
+          (productionData.shiftTotals?.['3er Turno']?.[ar.key] || 0)
         : 0;
       const demanda = productionData?.demand?.[ar.key] || 0;
       const restante = demanda - surtido;
@@ -627,7 +623,7 @@ export default function App() {
         restantePct,
       };
     });
-  }, [productionData, activeShift]);
+  }, [productionData]);
 
   // Faltante operativo en Dashboard: muestra el último actualizado por turno a menos que elija General
   const dashboardFaltanteInfo = useMemo(() => {
@@ -945,25 +941,13 @@ export default function App() {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 items-start">
-                {/* 1. Demanda diaria: énfasis en demanda total + gráficas en pastel por área actualizadas por turno o General */}
+                {/* 1. Demanda diaria: siempre General, solo el número arriba, surtido en verde y restante en gris */}
                 <div
                   onClick={() => setSidebarTab('produccion')}
                   className="cursor-pointer rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm hover:border-oxxoRed transition space-y-3"
                 >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                      Demanda diaria
-                    </span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
-                      {activeShift?.isGeneral ? 'General' : activeShift?.shortLabel || 'Turno'}
-                    </span>
-                  </div>
-
-                  <div className="rounded-xl bg-oxxoDark text-white px-3.5 py-2.5 flex items-baseline justify-between">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-oxxoYellow">
-                      Demanda Total
-                    </span>
-                    <span className="text-xl font-black">
+                  <div className="rounded-xl bg-oxxoDark text-white px-3.5 py-2.5 text-right">
+                    <span className="text-2xl font-black">
                       {dashboardAreaBreakdown
                         .reduce((acc, a) => acc + a.demanda, 0)
                         .toLocaleString('es-MX')}
@@ -980,13 +964,15 @@ export default function App() {
                           value={ar.surtido}
                           total={ar.demanda}
                           label={ar.label}
+                          primaryColor="#16a34a"
+                          secondaryColor="#94a3b8"
                           size={62}
                           strokeWidth={8}
                         />
-                        <div className="text-[10px] font-extrabold text-oxxoRed leading-tight">
+                        <div className="text-[10px] font-extrabold text-emerald-600 leading-tight">
                           {ar.surtido.toLocaleString('es-MX')} ({ar.surtidoPct}%)
                         </div>
-                        <div className="text-[9px] font-semibold text-slate-600 dark:text-slate-400 leading-tight">
+                        <div className="text-[9px] font-semibold text-slate-500 dark:text-slate-400 leading-tight">
                           Rest: {ar.restante.toLocaleString('es-MX')} ({ar.restantePct}%)
                         </div>
                       </div>

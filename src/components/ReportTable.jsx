@@ -13,17 +13,18 @@ import {
   Package,
   RefreshCw,
   Download,
+  ListChecks,
 } from 'lucide-react';
-import { summarizeComments, DEFAULT_COMMENTS_CATALOG } from '../utils/lneProcessor';
+import { DEFAULT_COMMENTS_CATALOG } from '../utils/lneProcessor';
 
 const BAR_COLORS = [
   'bg-oxxoRed',
-  'bg-amber-500',
-  'bg-slate-700',
   'bg-emerald-600',
-  'bg-blue-600',
+  'bg-amber-500',
+  'bg-sky-600',
   'bg-purple-600',
   'bg-rose-500',
+  'bg-slate-700',
 ];
 
 export default function ReportTable({
@@ -60,6 +61,9 @@ export default function ReportTable({
 
   const [selectedIds, setSelectedIds] = useState(new Set());
   const [bulkComment, setBulkComment] = useState('');
+
+  // Comentarios seleccionados para graficar (vacío por defecto hasta que el usuario elija cuáles graficar)
+  const [selectedChartComments, setSelectedChartComments] = useState(new Set());
 
   const handleSort = (key) => {
     setSortConfig((prev) => {
@@ -156,20 +160,74 @@ export default function ReportTable({
     });
   }, [rows, search, colFilters, sortConfig, includeUda]);
 
-  const grandTotal = useMemo(
-    () => processedRows.reduce((acc, r) => acc + r.sumaTotal, 0),
-    [processedRows]
-  );
-
-  const { list: commentSummary, sinComentario } = useMemo(
-    () => summarizeComments(rows),
+  // Total de líneas eliminadas sumando "sumaTotal"
+  const totalEliminatedLines = useMemo(
+    () => rows.reduce((acc, r) => acc + (Number(r.sumaTotal) || 0), 0),
     [rows]
   );
 
-  const maxChartCount = useMemo(() => {
-    if (commentSummary.length === 0) return 1;
-    return Math.max(...commentSummary.map((c) => c.totalItems));
-  }, [commentSummary]);
+  const grandTotal = useMemo(
+    () => processedRows.reduce((acc, r) => acc + (Number(r.sumaTotal) || 0), 0),
+    [processedRows]
+  );
+
+  // Listado de ítems que impactaron (ordenados por impacto de sumaTotal)
+  const impactedItems = useMemo(() => {
+    const map = new Map();
+    for (const r of rows) {
+      const code = String(r.item || 'SIN ITEM').trim();
+      const qty = Number(r.sumaTotal) || 0;
+      if (!map.has(code)) {
+        map.set(code, { item: code, producto: r.producto || '', totalLineas: qty });
+      } else {
+        map.get(code).totalLineas += qty;
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => b.totalLineas - a.totalLineas);
+  }, [rows]);
+
+  // Suma de "sumaTotal" por comentario homologado
+  const commentSums = useMemo(() => {
+    const counts = new Map();
+    for (const row of rows) {
+      const c = String(row.comentario || '').trim();
+      if (!c) continue;
+      counts.set(c, (counts.get(c) || 0) + (Number(row.sumaTotal) || 0));
+    }
+    return Array.from(counts.entries())
+      .map(([comentario, totalLineas]) => ({ comentario, totalLineas }))
+      .sort((a, b) => b.totalLineas - a.totalLineas);
+  }, [rows]);
+
+  const availableCommentChoices = useMemo(() => {
+    const set = new Set(commentsCatalog);
+    commentSums.forEach((c) => set.add(c.comentario));
+    return Array.from(set);
+  }, [commentsCatalog, commentSums]);
+
+  const toggleChartComment = (commentName) => {
+    setSelectedChartComments((prev) => {
+      const next = new Set(prev);
+      if (next.has(commentName)) next.delete(commentName);
+      else next.add(commentName);
+      return next;
+    });
+  };
+
+  // Filas graficadas: solo los comentarios que el usuario haya marcado para graficar
+  const chartedComments = useMemo(() => {
+    if (selectedChartComments.size === 0) return [];
+    const map = new Map(commentSums.map((c) => [c.comentario, c.totalLineas]));
+    return Array.from(selectedChartComments).map((commentName) => ({
+      comentario: commentName,
+      totalLineas: map.get(commentName) || 0,
+    }));
+  }, [selectedChartComments, commentSums]);
+
+  const maxChartVal = useMemo(() => {
+    if (chartedComments.length === 0) return 1;
+    return Math.max(...chartedComments.map((c) => c.totalLineas), 1);
+  }, [chartedComments]);
 
   const allVisibleSelected =
     processedRows.length > 0 && processedRows.every((r) => selectedIds.has(r.id));
@@ -212,17 +270,8 @@ export default function ReportTable({
     );
   };
 
-  const allCommentOptions = useMemo(() => {
-    const set = new Set(commentsCatalog);
-    rows.forEach((r) => {
-      if (r.comentario) set.add(r.comentario);
-    });
-    return Array.from(set);
-  }, [commentsCatalog, rows]);
-
   return (
     <div className="space-y-4">
-      {/* Barra unificada idéntica a Seguimiento Tiendas */}
       <div className="rounded-xl overflow-hidden shadow-sm border border-slate-200 dark:border-slate-800">
         <div className="bg-oxxoRed text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -317,11 +366,13 @@ export default function ReportTable({
           <div className="flex flex-wrap items-center gap-4">
             <span className="font-bold text-red-100 uppercase tracking-wide">{title}</span>
             <span>
-              Mostrando: <strong className="text-oxxoYellow">{processedRows.length}</strong> de{' '}
-              {rows.length} ítems
+              Líneas eliminadas (Suma Total):{' '}
+              <strong className="text-oxxoYellow">
+                {totalEliminatedLines.toLocaleString('es-MX')}
+              </strong>
             </span>
             <span>
-              Suma de Total:{' '}
+              Filtrado:{' '}
               <strong className="text-oxxoYellow">{grandTotal.toLocaleString('es-MX')}</strong>
             </span>
             {isGeneralShift && (
@@ -370,8 +421,8 @@ export default function ReportTable({
               onChange={(e) => setBulkComment(e.target.value)}
               className="text-xs border border-slate-300 rounded-lg px-3 py-1.5 bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-oxxoRed"
             >
-              <option value="">-- Seleccionar comentario homologado (o limpiar) --</option>
-              {allCommentOptions.map((c) => (
+              <option value="">-- Elegir texto homologado (o limpiar) --</option>
+              {availableCommentChoices.map((c) => (
                 <option key={c} value={c}>
                   {c}
                 </option>
@@ -401,9 +452,9 @@ export default function ReportTable({
         <div
           className={`${
             showSummary ? 'lg:col-span-8' : 'lg:col-span-12'
-          } bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden`}
+          } bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden space-y-4`}
         >
-          <div className="overflow-x-auto max-h-[68vh]">
+          <div className="overflow-x-auto max-h-[56vh]">
             <table className="w-full text-left border-collapse text-xs">
               <thead className="bg-oxxoDark text-white sticky top-0 z-10 select-none">
                 <tr>
@@ -521,9 +572,9 @@ export default function ReportTable({
                         onChange={(e) => handleColFilterChange('comentario', e.target.value)}
                         className="w-full bg-white text-slate-800 rounded px-1.5 py-1 text-[11px] font-normal focus:outline-none"
                       >
-                        <option value="">Todos los comentarios</option>
-                        <option value="__SIN_COMENTARIO__">-- Sin comentario --</option>
-                        {allCommentOptions.map((c) => (
+                        <option value="">Todos</option>
+                        <option value="__SIN_COMENTARIO__">Sin texto</option>
+                        {availableCommentChoices.map((c) => (
                           <option key={c} value={c}>
                             {c}
                           </option>
@@ -588,11 +639,11 @@ export default function ReportTable({
                           </td>
                         )}
                         <td className="py-2 px-3 text-right font-bold text-slate-900 dark:text-white">
-                          {row.sumaTotal.toLocaleString('es-MX')}
+                          {(Number(row.sumaTotal) || 0).toLocaleString('es-MX')}
                         </td>
                         <td className="py-1.5 px-3">
                           <select
-                            value={row.comentario}
+                            value={row.comentario || ''}
                             onChange={(e) => onUpdateComment(row.id, e.target.value)}
                             className={`w-full border rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-oxxoRed ${
                               row.comentario
@@ -600,8 +651,8 @@ export default function ReportTable({
                                 : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-500 dark:text-slate-400'
                             }`}
                           >
-                            <option value="">-- Seleccionar motivo --</option>
-                            {allCommentOptions.map((c) => (
+                            <option value="">-- Elegir texto homologado --</option>
+                            {availableCommentChoices.map((c) => (
                               <option key={c} value={c}>
                                 {c}
                               </option>
@@ -619,7 +670,7 @@ export default function ReportTable({
                   <tr>
                     <td></td>
                     <td colSpan={includeUda ? 5 : 4} className="py-2.5 px-3">
-                      Total general
+                      Total líneas eliminadas (Suma Total)
                     </td>
                     <td className="py-2.5 px-3 text-right">
                       {grandTotal.toLocaleString('es-MX')}
@@ -630,110 +681,109 @@ export default function ReportTable({
               )}
             </table>
           </div>
+
+          {/* Listado de ítems que impactaron */}
+          <div className="px-4 pb-4 pt-2 border-t border-slate-200 dark:border-slate-800">
+            <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200 mb-2">
+              <ListChecks className="w-4 h-4 text-oxxoRed" />
+              Ítems que impactaron ({impactedItems.length})
+            </div>
+            <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+              {impactedItems.map((it) => (
+                <button
+                  key={it.item}
+                  type="button"
+                  onClick={() => handleColFilterChange('item', it.item)}
+                  title={`${it.producto} — ${it.totalLineas.toLocaleString('es-MX')} líneas`}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono bg-slate-100 dark:bg-slate-800 hover:bg-oxxoRed hover:text-white text-slate-800 dark:text-slate-200 transition"
+                >
+                  <span className="font-bold">{it.item}</span>
+                  <span className="text-[10px] opacity-75">
+                    ({it.totalLineas.toLocaleString('es-MX')})
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
 
+        {/* Gráfica y selección de qué textos homologados graficar */}
         {showSummary && (
           <div className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
             <div className="bg-oxxoDark text-white px-4 py-2.5 flex items-center justify-between text-xs font-bold">
               <span className="flex items-center gap-2">
                 <BarChart3 className="w-4 h-4 text-oxxoYellow" />
-                Gráfica y Resumen por Comentario
+                Gráfico de Líneas Eliminadas
               </span>
               <span className="text-[11px] font-normal text-slate-300">
-                {rows.length - sinComentario}/{rows.length} clasificados
+                Total: {totalEliminatedLines.toLocaleString('es-MX')}
               </span>
             </div>
 
             <div className="p-4 space-y-4">
-              {commentSummary.length === 0 ? (
-                <div className="text-center py-8 text-xs text-slate-400">
-                  Selecciona comentarios en la tabla (individual o masivamente) para generar la
-                  gráfica automáticamente.
+              {/* Selector de qué comentarios homologados graficar */}
+              <div className="space-y-1.5">
+                <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                  Elige qué comentarios graficar:
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {availableCommentChoices.map((cName) => {
+                    const active = selectedChartComments.has(cName);
+                    return (
+                      <button
+                        key={cName}
+                        type="button"
+                        onClick={() => toggleChartComment(cName)}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
+                          active
+                            ? 'bg-oxxoRed text-white border-oxxoRed'
+                            : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-oxxoRed'
+                        }`}
+                      >
+                        {cName}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {chartedComments.length === 0 ? (
+                <div className="text-center py-6 text-xs text-slate-400 border-t border-slate-100 dark:border-slate-800">
+                  Selecciona arriba el comentario homologado que deseas graficar.
                 </div>
               ) : (
-                <>
-                  <div className="space-y-3">
-                    {commentSummary.map((item, idx) => {
-                      const pctOfMax = Math.round((item.totalItems / maxChartCount) * 100);
-                      const pctOfTotal =
-                        rows.length > 0 ? ((item.totalItems / rows.length) * 100).toFixed(1) : 0;
-                      const barColor = BAR_COLORS[idx % BAR_COLORS.length];
+                <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+                  {chartedComments.map((item, idx) => {
+                    const pctOfMax = Math.round((item.totalLineas / maxChartVal) * 100);
+                    const pctOfTotal =
+                      totalEliminatedLines > 0
+                        ? ((item.totalLineas / totalEliminatedLines) * 100).toFixed(1)
+                        : '0.0';
+                    const barColor = BAR_COLORS[idx % BAR_COLORS.length];
 
-                      return (
-                        <div key={item.comentario} className="space-y-1">
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-semibold text-slate-700 dark:text-slate-200 truncate pr-2">
-                              {item.comentario}
+                    return (
+                      <div key={item.comentario} className="space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-semibold text-slate-700 dark:text-slate-200 truncate pr-2">
+                            {item.comentario}
+                          </span>
+                          <span className="font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                            {item.totalLineas.toLocaleString('es-MX')}{' '}
+                            <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                              ({pctOfTotal}%)
                             </span>
-                            <span className="font-bold text-slate-900 dark:text-white whitespace-nowrap">
-                              {item.totalItems}{' '}
-                              <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
-                                ({pctOfTotal}%)
-                              </span>
-                            </span>
-                          </div>
-                          <div className="w-full h-3 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                            <div
-                              className={`h-full ${barColor} rounded-full transition-all duration-300`}
-                              style={{ width: `${Math.max(pctOfMax, 6)}%` }}
-                            />
-                          </div>
+                          </span>
                         </div>
-                      );
-                    })}
-                  </div>
-
-                  <div className="pt-3 border-t border-slate-200 dark:border-slate-800">
-                    <table className="w-full text-xs border-collapse">
-                      <thead>
-                        <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
-                          <th className="py-1.5 px-2 text-left font-semibold">Motivo</th>
-                          <th className="py-1.5 px-2 text-right font-semibold">Ítems</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                        {commentSummary.map((item) => (
-                          <tr
-                            key={item.comentario}
-                            onClick={() =>
-                              handleColFilterChange(
-                                'comentario',
-                                colFilters.comentario === item.comentario ? '' : item.comentario
-                              )
-                            }
-                            title="Clic para filtrar la tabla por este comentario"
-                            className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60"
-                          >
-                            <td className="py-1.5 px-2 text-slate-700 dark:text-slate-200">
-                              {item.comentario}
-                            </td>
-                            <td className="py-1.5 px-2 text-right font-bold text-oxxoRed">
-                              {item.totalItems}
-                            </td>
-                          </tr>
-                        ))}
-                        {sinComentario > 0 && (
-                          <tr
-                            onClick={() =>
-                              handleColFilterChange(
-                                'comentario',
-                                colFilters.comentario === '__SIN_COMENTARIO__'
-                                  ? ''
-                                  : '__SIN_COMENTARIO__'
-                              )
-                            }
-                            className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 text-slate-400 italic"
-                          >
-                            <td className="py-1.5 px-2">Sin comentario asignado</td>
-                            <td className="py-1.5 px-2 text-right font-semibold">
-                              {sinComentario}
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </>
+                        <div className="w-full h-3 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full ${barColor} rounded-full transition-all duration-300`}
+                            style={{ width: `${Math.max(pctOfMax, 5)}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               )}
             </div>
           </div>

@@ -499,10 +499,10 @@ export default function ProductionTab({
                         size={74}
                         strokeWidth={10}
                       />
-                      <div className="text-[10px] font-bold text-oxxoRed">
+                      <div className="text-[10px] font-bold text-emerald-600">
                         Surtido: {pie.realizado.toLocaleString('es-MX')} ({pie.pctSurtido}%)
                       </div>
-                      <div className="text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                      <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
                         Restante: {pie.restante.toLocaleString('es-MX')} ({pie.pctRestante}%)
                       </div>
                     </div>

@@ -2,14 +2,14 @@ import React from 'react';
 
 /**
  * Gráfica circular / de pastel en SVG con porcentaje central y tooltip al pasar el cursor.
- * Usa los colores de la paleta activa (oxxoRed, oxxoYellow, oxxoDark).
+ * Surtido en verde (#16a34a) y restante en gris (#94a3b8) por defecto.
  */
 export default function PastelPieChart({
   value = 0,
   total = 0,
   label = '',
-  primaryColor = 'var(--color-primary, #E30613)',
-  secondaryColor = 'var(--color-secondary, #FBB017)',
+  primaryColor = '#16a34a',
+  secondaryColor = '#94a3b8',
   trackColor = 'rgba(148, 163, 184, 0.22)',
   size = 76,
   strokeWidth = 10,
