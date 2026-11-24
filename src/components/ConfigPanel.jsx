@@ -60,6 +60,48 @@ export const COLOR_PALETTES = [
     swatchB: '#A1A1AA',
     swatchC: '#0A0A0A',
   },
+  {
+    id: 'azul-ejecutivo',
+    name: 'Azul Ejecutivo (Zafiro · Cian)',
+    swatchA: '#1D4ED8',
+    swatchB: '#38BDF8',
+    swatchC: '#1E293B',
+  },
+  {
+    id: 'verde-esmeralda',
+    name: 'Verde Esmeralda (Bosque · Lima)',
+    swatchA: '#047857',
+    swatchB: '#A3E635',
+    swatchC: '#14332B',
+  },
+  {
+    id: 'purpura-imperial',
+    name: 'Púrpura Imperial (Índigo · Lavanda)',
+    swatchA: '#6D28D9',
+    swatchB: '#F472B6',
+    swatchC: '#25173D',
+  },
+  {
+    id: 'terracota-cobre',
+    name: 'Terracota Cobre (Naranja · Arena)',
+    swatchA: '#C2410C',
+    swatchB: '#FACC15',
+    swatchC: '#331D14',
+  },
+  {
+    id: 'turquesa-oceano',
+    name: 'Turquesa Océano (Petróleo · Menta)',
+    swatchA: '#0F766E',
+    swatchB: '#2DD4BF',
+    swatchC: '#132E35',
+  },
+  {
+    id: 'grafito-ambar',
+    name: 'Grafito Neón (Pizarra · Ámbar)',
+    swatchA: '#334155',
+    swatchB: '#F59E0B',
+    swatchC: '#1E293B',
+  },
 ];
 
 // Pestañas ordenadas alfabéticamente:

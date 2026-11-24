@@ -28,14 +28,7 @@ export default function ProductionTab({
   const inputRef = useRef(null);
   const [dragging, setDragging] = useState(false);
   const [search, setSearch] = useState('');
-  const [shiftFilter, setShiftFilter] = useState(() =>
-    activeShift?.isGeneral ? 'General' : activeShift?.id || 'General'
-  );
-
-  useEffect(() => {
-    if (!activeShift) return;
-    setShiftFilter(activeShift.isGeneral ? 'General' : activeShift.id || 'General');
-  }, [activeShift]);
+  const [shiftFilter, setShiftFilter] = useState('General');
   const [showSummary, setShowSummary] = useState(true);
   const [trackingMinimized, setTrackingMinimized] = useState(false);
   const [showColumnFilters, setShowColumnFilters] = useState(true);
@@ -241,42 +234,6 @@ export default function ProductionTab({
         </div>
       ) : (
         <>
-          {/* Metas manuales por área para el Dashboard */}
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
-                Metas manuales del Dashboard · {targetGoalShift}
-              </div>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                Se reflejan directamente en las metas de cada área en el Dashboard
-              </span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {[
-                { key: 'cajas', label: 'Meta Cajas' },
-                { key: 'piezas', label: 'Meta Piezas' },
-                { key: 'refri', label: 'Meta Refri' },
-              ].map((g) => (
-                <div
-                  key={`goal-${g.key}`}
-                  className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 p-3 space-y-1.5"
-                >
-                  <label className="block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-300">
-                    {g.label}
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={currentShiftGoals[g.key] ?? 0}
-                    onChange={(e) => handleGoalChange(g.key, e.target.value)}
-                    className="w-full px-3 py-1.5 text-sm font-mono font-bold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:border-oxxoRed"
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
-
           {/* Tarjetas por Turno */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {['1er Turno', '2do Turno', '3er Turno'].map((turnKey, idx) => {
@@ -506,121 +463,123 @@ export default function ProductionTab({
             </div>
           )}
 
-          {/* Tabla + Gráficas en pastel por área vs demanda */}
+          {/* Tabla centrada y ajustada al texto + Gráficas por área */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
             <div
               className={`${
                 showSummary ? 'lg:col-span-8' : 'lg:col-span-12'
-              } bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden`}
+              } flex justify-center`}
             >
-              <div className="overflow-x-auto max-h-[68vh]">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead className="bg-oxxoDark text-white sticky top-0 z-10 select-none">
-                    <tr>
-                      <th className="py-2.5 px-3 font-bold">Ruta</th>
-                      <th className="py-2.5 px-3 font-bold text-right">Cajas</th>
-                      <th className="py-2.5 px-3 font-bold text-right">Piezas</th>
-                      <th className="py-2.5 px-3 font-bold text-right">Refri</th>
-                    </tr>
-
-                    {showColumnFilters && (
-                      <tr className="bg-slate-800 border-t border-slate-600">
-                        <th className="p-1.5">
-                          <input
-                            type="text"
-                            value={colFilters.ruta}
-                            onChange={(e) => handleColFilterChange('ruta', e.target.value)}
-                            placeholder="Filtrar ruta..."
-                            className="w-full bg-white text-slate-800 rounded px-2 py-1 text-[11px] font-normal focus:outline-none"
-                          />
-                        </th>
-                        <th className="p-1.5">
-                          <input
-                            type="text"
-                            value={colFilters.cajas}
-                            onChange={(e) => handleColFilterChange('cajas', e.target.value)}
-                            placeholder="Cajas..."
-                            className="w-full bg-white text-slate-800 rounded px-2 py-1 text-[11px] font-normal text-right focus:outline-none"
-                          />
-                        </th>
-                        <th className="p-1.5">
-                          <input
-                            type="text"
-                            value={colFilters.piezas}
-                            onChange={(e) => handleColFilterChange('piezas', e.target.value)}
-                            placeholder="Piezas..."
-                            className="w-full bg-white text-slate-800 rounded px-2 py-1 text-[11px] font-normal text-right focus:outline-none"
-                          />
-                        </th>
-                        <th className="p-1.5">
-                          <input
-                            type="text"
-                            value={colFilters.refri}
-                            onChange={(e) => handleColFilterChange('refri', e.target.value)}
-                            placeholder="Refri..."
-                            className="w-full bg-white text-slate-800 rounded px-2 py-1 text-[11px] font-normal text-right focus:outline-none"
-                          />
-                        </th>
-                      </tr>
-                    )}
-                  </thead>
-
-                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                    {filteredRoutes.length === 0 ? (
+              <div className="w-fit max-w-full bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
+                <div className="overflow-x-auto max-h-[68vh]">
+                  <table className="w-auto table-auto text-center border-collapse text-xs">
+                    <thead className="bg-oxxoDark text-white sticky top-0 z-10 select-none">
                       <tr>
-                        <td colSpan={4} className="py-10 text-center text-slate-400 text-sm">
-                          No hay rutas que coincidan con el filtro seleccionado.
-                        </td>
+                        <th className="py-2 px-3 font-bold text-center whitespace-nowrap">Ruta</th>
+                        <th className="py-2 px-3 font-bold text-center whitespace-nowrap">Cajas</th>
+                        <th className="py-2 px-3 font-bold text-center whitespace-nowrap">Piezas</th>
+                        <th className="py-2 px-3 font-bold text-center whitespace-nowrap">Refri</th>
                       </tr>
-                    ) : (
-                      filteredRoutes.map((row) => {
-                        const shiftColorStyle = (shiftName, hexCode) => {
-                          if (shiftName === '1er Turno') {
-                            return { backgroundColor: '#FFFF00', color: '#0f172a', fontWeight: 800 };
-                          }
-                          if (shiftName === '2do Turno') {
-                            return { backgroundColor: '#00FF00', color: '#0f172a', fontWeight: 800 };
-                          }
-                          if (shiftName === '3er Turno') {
-                            return { backgroundColor: '#00B0F0', color: '#0f172a', fontWeight: 800 };
-                          }
-                          if (hexCode && /^[0-9A-F]{6}$/.test(hexCode) && hexCode !== 'FFFFFF' && hexCode !== '000000') {
-                            return { backgroundColor: `#${hexCode}`, color: '#0f172a', fontWeight: 800 };
-                          }
-                          return undefined;
-                        };
-                        return (
-                          <tr
-                            key={row.id}
-                            className="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
-                          >
-                            <td className="py-2 px-3 font-mono font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
-                              {row.ruta}
-                            </td>
-                            <td
-                              style={shiftColorStyle(row.cajasShift, row.cajasHex)}
-                              className="py-2 px-3 text-right font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap"
+
+                      {showColumnFilters && (
+                        <tr className="bg-slate-800 border-t border-slate-600">
+                          <th className="p-1">
+                            <input
+                              type="text"
+                              value={colFilters.ruta}
+                              onChange={(e) => handleColFilterChange('ruta', e.target.value)}
+                              placeholder="Ruta..."
+                              className="w-24 bg-white text-slate-800 rounded px-1.5 py-0.5 text-[11px] text-center font-normal focus:outline-none"
+                            />
+                          </th>
+                          <th className="p-1">
+                            <input
+                              type="text"
+                              value={colFilters.cajas}
+                              onChange={(e) => handleColFilterChange('cajas', e.target.value)}
+                              placeholder="Cajas..."
+                              className="w-20 bg-white text-slate-800 rounded px-1.5 py-0.5 text-[11px] text-center font-normal focus:outline-none"
+                            />
+                          </th>
+                          <th className="p-1">
+                            <input
+                              type="text"
+                              value={colFilters.piezas}
+                              onChange={(e) => handleColFilterChange('piezas', e.target.value)}
+                              placeholder="Piezas..."
+                              className="w-20 bg-white text-slate-800 rounded px-1.5 py-0.5 text-[11px] text-center font-normal focus:outline-none"
+                            />
+                          </th>
+                          <th className="p-1">
+                            <input
+                              type="text"
+                              value={colFilters.refri}
+                              onChange={(e) => handleColFilterChange('refri', e.target.value)}
+                              placeholder="Refri..."
+                              className="w-20 bg-white text-slate-800 rounded px-1.5 py-0.5 text-[11px] text-center font-normal focus:outline-none"
+                            />
+                          </th>
+                        </tr>
+                      )}
+                    </thead>
+
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                      {filteredRoutes.length === 0 ? (
+                        <tr>
+                          <td colSpan={4} className="py-8 px-6 text-center text-slate-400 text-sm">
+                            No hay rutas que coincidan con el filtro seleccionado.
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredRoutes.map((row) => {
+                          const shiftColorStyle = (shiftName, hexCode) => {
+                            if (shiftName === '1er Turno') {
+                              return { backgroundColor: '#FFFF00', color: '#0f172a', fontWeight: 800 };
+                            }
+                            if (shiftName === '2do Turno') {
+                              return { backgroundColor: '#00FF00', color: '#0f172a', fontWeight: 800 };
+                            }
+                            if (shiftName === '3er Turno') {
+                              return { backgroundColor: '#00B0F0', color: '#0f172a', fontWeight: 800 };
+                            }
+                            if (hexCode && /^[0-9A-F]{6}$/.test(hexCode) && hexCode !== 'FFFFFF' && hexCode !== '000000') {
+                              return { backgroundColor: `#${hexCode}`, color: '#0f172a', fontWeight: 800 };
+                            }
+                            return undefined;
+                          };
+                          return (
+                            <tr
+                              key={row.id}
+                              className="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
                             >
-                              {row.cajas.toLocaleString('es-MX')}
-                            </td>
-                            <td
-                              style={shiftColorStyle(row.piezasShift, row.piezasHex)}
-                              className="py-2 px-3 text-right font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap"
-                            >
-                              {row.piezas.toLocaleString('es-MX')}
-                            </td>
-                            <td
-                              style={shiftColorStyle(row.refriShift, row.refriHex)}
-                              className="py-2 px-3 text-right font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap"
-                            >
-                              {row.refri.toLocaleString('es-MX')}
-                            </td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
+                              <td className="py-1.5 px-3 text-center font-mono font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                                {row.ruta}
+                              </td>
+                              <td
+                                style={shiftColorStyle(row.cajasShift, row.cajasHex)}
+                                className="py-1.5 px-3 text-center font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap"
+                              >
+                                {row.cajas.toLocaleString('es-MX')}
+                              </td>
+                              <td
+                                style={shiftColorStyle(row.piezasShift, row.piezasHex)}
+                                className="py-1.5 px-3 text-center font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap"
+                              >
+                                {row.piezas.toLocaleString('es-MX')}
+                              </td>
+                              <td
+                                style={shiftColorStyle(row.refriShift, row.refriHex)}
+                                className="py-1.5 px-3 text-center font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap"
+                              >
+                                {row.refri.toLocaleString('es-MX')}
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
 

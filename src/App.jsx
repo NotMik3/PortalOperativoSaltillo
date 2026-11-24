@@ -1271,7 +1271,7 @@ export default function App() {
       />
 
       <header className="bg-oxxoRed text-white shadow-md transition-colors">
-        <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-4">
+        <div className="w-full px-4 md:px-6 py-3 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <img
               src="/logo-oxxo.png"

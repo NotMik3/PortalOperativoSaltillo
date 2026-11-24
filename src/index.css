@@ -17,61 +17,187 @@
   --page-bg: #020617;
 }
 
+/* 1. OXXO Clásico */
 [data-palette='oxxo-clasico'] {
   --color-primary: #E30613;
   --color-secondary: #FBB017;
   --color-dark: #373737;
-  --color-on-primary: #ffffff;
-  --color-on-secondary: #0f172a;
   --color-chart-start: #E30613;
   --color-chart-end: #FBB017;
 }
+.dark[data-palette='oxxo-clasico'] {
+  --color-primary: #B90510;
+  --color-secondary: #FBB017;
+  --color-dark: #1E293B;
+  --color-chart-start: #EF4444;
+  --color-chart-end: #FBB017;
+}
 
+/* 2. Ámbar Dorado */
 [data-palette='ambar-dorado'] {
   --color-primary: #D99B00;
   --color-secondary: #E30613;
   --color-dark: #2D2618;
-  --color-on-primary: #ffffff;
-  --color-on-secondary: #ffffff;
   --color-chart-start: #D99B00;
   --color-chart-end: #E30613;
 }
+.dark[data-palette='ambar-dorado'] {
+  --color-primary: #B47B00;
+  --color-secondary: #EF4444;
+  --color-dark: #261F14;
+  --color-chart-start: #F59E0B;
+  --color-chart-end: #EF4444;
+}
 
+/* 3. Carmesí Intenso */
 [data-palette='carmesi-intenso'] {
   --color-primary: #B5040E;
   --color-secondary: #FBB017;
   --color-dark: #2B1215;
-  --color-on-primary: #ffffff;
-  --color-on-secondary: #0f172a;
   --color-chart-start: #B5040E;
   --color-chart-end: #FBB017;
 }
+.dark[data-palette='carmesi-intenso'] {
+  --color-primary: #991B1B;
+  --color-secondary: #F59E0B;
+  --color-dark: #241013;
+  --color-chart-start: #DC2626;
+  --color-chart-end: #FBB017;
+}
 
+/* 4. Monocromático Negro / Blanco */
 [data-palette='mono-negro-blanco'] {
   --color-primary: #0a0a0a;
   --color-secondary: #f8fafc;
   --color-dark: #171717;
-  --color-on-primary: #ffffff;
-  --color-on-secondary: #09090b;
   --color-chart-start: #0a0a0a;
-  --color-chart-end: #a1a1aa;
+  --color-chart-end: #71717a;
+}
+.dark[data-palette='mono-negro-blanco'] {
+  --color-primary: #18181b;
+  --color-secondary: #f4f4f5;
+  --color-dark: #27272a;
+  --color-chart-start: #52525b;
+  --color-chart-end: #f4f4f5;
 }
 
+/* 5. Monocromático Blanco / Negro */
 [data-palette='mono-blanco-negro'] {
   --color-primary: #ffffff;
   --color-secondary: #0a0a0a;
   --color-dark: #e4e4e7;
-  --color-on-primary: #09090b;
-  --color-on-secondary: #ffffff;
-  --color-chart-start: #e4e4e7;
+  --color-chart-start: #a1a1aa;
   --color-chart-end: #18181b;
 }
+.dark[data-palette='mono-blanco-negro'] {
+  --color-primary: #f4f4f5;
+  --color-secondary: #09090b;
+  --color-dark: #d4d4d8;
+  --color-chart-start: #e4e4e7;
+  --color-chart-end: #27272a;
+}
 
-/* Adaptación global de contrastes en monocromático Blanco / Negro */
+/* 6. Azul Ejecutivo (Zafiro · Cian) */
+[data-palette='azul-ejecutivo'] {
+  --color-primary: #1D4ED8;
+  --color-secondary: #38BDF8;
+  --color-dark: #1E293B;
+  --color-chart-start: #1D4ED8;
+  --color-chart-end: #38BDF8;
+}
+.dark[data-palette='azul-ejecutivo'] {
+  --color-primary: #1E40AF;
+  --color-secondary: #38BDF8;
+  --color-dark: #0F172A;
+  --color-chart-start: #3B82F6;
+  --color-chart-end: #38BDF8;
+}
+
+/* 7. Verde Esmeralda (Bosque · Lima) */
+[data-palette='verde-esmeralda'] {
+  --color-primary: #047857;
+  --color-secondary: #A3E635;
+  --color-dark: #14332B;
+  --color-chart-start: #047857;
+  --color-chart-end: #34D399;
+}
+.dark[data-palette='verde-esmeralda'] {
+  --color-primary: #065F46;
+  --color-secondary: #A3E635;
+  --color-dark: #0D2620;
+  --color-chart-start: #10B981;
+  --color-chart-end: #A3E635;
+}
+
+/* 8. Púrpura Imperial (Índigo · Lavanda) */
+[data-palette='purpura-imperial'] {
+  --color-primary: #6D28D9;
+  --color-secondary: #F472B6;
+  --color-dark: #25173D;
+  --color-chart-start: #6D28D9;
+  --color-chart-end: #F472B6;
+}
+.dark[data-palette='purpura-imperial'] {
+  --color-primary: #5B21B6;
+  --color-secondary: #F472B6;
+  --color-dark: #1E1333;
+  --color-chart-start: #8B5CF6;
+  --color-chart-end: #F472B6;
+}
+
+/* 9. Terracota Cobre (Naranja · Arena) */
+[data-palette='terracota-cobre'] {
+  --color-primary: #C2410C;
+  --color-secondary: #FACC15;
+  --color-dark: #331D14;
+  --color-chart-start: #C2410C;
+  --color-chart-end: #F59E0B;
+}
+.dark[data-palette='terracota-cobre'] {
+  --color-primary: #9A3412;
+  --color-secondary: #FACC15;
+  --color-dark: #29160F;
+  --color-chart-start: #EA580C;
+  --color-chart-end: #FACC15;
+}
+
+/* 10. Turquesa Océano (Petróleo · Menta) */
+[data-palette='turquesa-oceano'] {
+  --color-primary: #0F766E;
+  --color-secondary: #2DD4BF;
+  --color-dark: #132E35;
+  --color-chart-start: #0F766E;
+  --color-chart-end: #2DD4BF;
+}
+.dark[data-palette='turquesa-oceano'] {
+  --color-primary: #115E59;
+  --color-secondary: #2DD4BF;
+  --color-dark: #0E2329;
+  --color-chart-start: #14B8A6;
+  --color-chart-end: #5EEAD4;
+}
+
+/* 11. Grafito Neón (Pizarra · Ámbar) */
+[data-palette='grafito-ambar'] {
+  --color-primary: #334155;
+  --color-secondary: #F59E0B;
+  --color-dark: #1E293B;
+  --color-chart-start: #334155;
+  --color-chart-end: #F59E0B;
+}
+.dark[data-palette='grafito-ambar'] {
+  --color-primary: #1E293B;
+  --color-secondary: #FBBF24;
+  --color-dark: #0F172A;
+  --color-chart-start: #64748B;
+  --color-chart-end: #FBBF24;
+}
+
+/* Adaptación global de contrastes en monocromático Blanco / Negro (Claro y Oscuro) */
 [data-palette='mono-blanco-negro'] header.bg-oxxoRed,
 [data-palette='mono-blanco-negro'] .bg-oxxoRed {
   color: #09090b !important;
-  border-bottom: 1px solid rgba(15, 23, 42, 0.14);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.16);
 }
 [data-palette='mono-blanco-negro'] header.bg-oxxoRed .text-oxxoYellow {
   color: #18181b !important;
@@ -98,8 +224,8 @@
 /* Modo Translúcido con efectos Blur en todo el portal */
 html.translucent body {
   background-image:
-    radial-gradient(circle at 12% 18%, color-mix(in srgb, var(--color-primary) 16%, transparent), transparent 45%),
-    radial-gradient(circle at 88% 82%, color-mix(in srgb, var(--color-secondary) 18%, transparent), transparent 48%);
+    radial-gradient(circle at 12% 18%, color-mix(in srgb, var(--color-primary) 18%, transparent), transparent 45%),
+    radial-gradient(circle at 88% 82%, color-mix(in srgb, var(--color-secondary) 20%, transparent), transparent 48%);
   background-attachment: fixed;
 }
 
