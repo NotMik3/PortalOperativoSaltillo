@@ -11,11 +11,16 @@ import {
   Moon,
   Sun,
   Building2,
+  Plus,
+  Trash2,
+  Pencil,
+  Check,
+  X,
 } from 'lucide-react';
 import { DEFAULT_COMMENTS_CATALOG } from '../utils/lneProcessor';
 import { DEFAULT_STORES_COMMENTS_CATALOG } from '../utils/storesProcessor';
 
-export const CEDIS_OPTIONS = [
+export const DEFAULT_CEDIS_LIST = [
   'Saltillo',
   'Monterrey',
   'Laguna',
@@ -31,6 +36,8 @@ export default function ConfigPanel({
   onSaveConfig,
   onResetDefaults,
   cedisName = 'Saltillo',
+  cedisList = DEFAULT_CEDIS_LIST,
+  onUpdateCedisList,
   onChangeCedis,
   darkMode = false,
   onToggleDarkMode,
@@ -43,16 +50,16 @@ export default function ConfigPanel({
   const [uda5Text, setUda5Text] = useState('');
   const [commentsText, setCommentsText] = useState('');
   const [storesCommentsText, setStoresCommentsText] = useState('');
-  const [customCedis, setCustomCedis] = useState(cedisName);
   const [savedNotice, setSavedNotice] = useState(false);
+
+  // Estados para agregar, editar y borrar CEDIS
+  const [newCedisInput, setNewCedisInput] = useState('');
+  const [editingCedisIdx, setEditingCedisIdx] = useState(null);
+  const [editingCedisValue, setEditingCedisValue] = useState('');
 
   useEffect(() => {
     setActiveConfigTab(initialSection);
   }, [initialSection]);
-
-  useEffect(() => {
-    setCustomCedis(cedisName);
-  }, [cedisName]);
 
   useEffect(() => {
     setPiezasText((config.piezas || []).join('\n'));
@@ -90,11 +97,56 @@ export default function ConfigPanel({
           ? parsedStoresComments
           : DEFAULT_STORES_COMMENTS_CATALOG,
     });
-    if (onChangeCedis && customCedis.trim()) {
-      onChangeCedis(customCedis.trim());
-    }
     setSavedNotice(true);
     setTimeout(() => setSavedNotice(false), 2500);
+  };
+
+  const handleAddCedis = () => {
+    const clean = newCedisInput.trim();
+    if (!clean) return;
+    const exists = cedisList.some((c) => c.toLowerCase() === clean.toLowerCase());
+    if (!exists && onUpdateCedisList) {
+      onUpdateCedisList([...cedisList, clean]);
+    }
+    if (onChangeCedis) {
+      onChangeCedis(clean);
+    }
+    setNewCedisInput('');
+  };
+
+  const handleStartEditCedis = (idx, currentVal) => {
+    setEditingCedisIdx(idx);
+    setEditingCedisValue(currentVal);
+  };
+
+  const handleConfirmEditCedis = (idx) => {
+    const clean = editingCedisValue.trim();
+    if (!clean) return;
+    const oldVal = cedisList[idx];
+    const updatedList = cedisList.map((item, i) => (i === idx ? clean : item));
+    if (onUpdateCedisList) {
+      onUpdateCedisList(updatedList);
+    }
+    if (onChangeCedis && cedisName.toLowerCase() === oldVal.toLowerCase()) {
+      onChangeCedis(clean);
+    }
+    setEditingCedisIdx(null);
+    setEditingCedisValue('');
+  };
+
+  const handleDeleteCedis = (idx) => {
+    if (cedisList.length <= 1) return;
+    const target = cedisList[idx];
+    const updatedList = cedisList.filter((_, i) => i !== idx);
+    if (onUpdateCedisList) {
+      onUpdateCedisList(updatedList);
+    }
+    if (onChangeCedis && cedisName.toLowerCase() === target.toLowerCase()) {
+      onChangeCedis(updatedList[0]);
+    }
+    if (editingCedisIdx === idx) {
+      setEditingCedisIdx(null);
+    }
   };
 
   return (
@@ -112,7 +164,7 @@ export default function ConfigPanel({
               Configuración del Portal
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Administra parámetros de Faltante operativo, Seguimiento tiendas y apariencia.
+              Administra parámetros de Faltante operativo, Seguimiento tiendas, CEDIS y apariencia.
             </p>
           </div>
         </div>
@@ -294,52 +346,139 @@ export default function ConfigPanel({
         </div>
       )}
 
-      {/* Sección 3: CEDIS y Personalización (Modo Oscuro) */}
+      {/* Sección 3: Gestión de CEDIS (Agregar, Modificar, Borrar) y Modo Oscuro */}
       {activeConfigTab === 'apariencia' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-4">
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
               <Building2 className="w-4 h-4 text-oxxoRed" />
-              CEDIS Activo en el Portal
+              Administrar CEDIS (Agregar, Modificar o Borrar)
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              El encabezado mostrará <strong>Portal operaciones ({customCedis || 'Saltillo'})</strong>.
+              Selecciona el CEDIS activo para mostrarlo en el título:{' '}
+              <strong>Portal operaciones {cedisName || 'Saltillo'}</strong>.
             </p>
-            <div className="flex flex-wrap gap-2">
-              {CEDIS_OPTIONS.map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  onClick={() => {
-                    setCustomCedis(item);
-                    if (onChangeCedis) onChangeCedis(item);
-                  }}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
-                    customCedis.toLowerCase() === item.toLowerCase()
-                      ? 'bg-oxxoRed text-white border-oxxoRed'
-                      : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-oxxoRed'
-                  }`}
-                >
-                  {item}
-                </button>
-              ))}
-            </div>
-            <div className="pt-1">
-              <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
-                O escribe otro nombre de CEDIS:
-              </label>
+
+            {/* Agregar nuevo CEDIS */}
+            <div className="flex items-center gap-2">
               <input
                 type="text"
-                value={customCedis}
-                onChange={(e) => {
-                  setCustomCedis(e.target.value);
-                  if (onChangeCedis && e.target.value.trim()) {
-                    onChangeCedis(e.target.value.trim());
+                value={newCedisInput}
+                onChange={(e) => setNewCedisInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddCedis();
                   }
                 }}
-                placeholder="Ej. Saltillo"
-                className="w-full max-w-xs px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
+                placeholder="Nombre del nuevo CEDIS..."
+                className="flex-1 px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
               />
+              <button
+                type="button"
+                onClick={handleAddCedis}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Agregar
+              </button>
+            </div>
+
+            {/* Listado editable y eliminable de CEDIS */}
+            <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden max-h-64 overflow-y-auto">
+              {cedisList.map((item, idx) => {
+                const isSelected = cedisName.toLowerCase() === item.toLowerCase();
+                const isEditing = editingCedisIdx === idx;
+
+                return (
+                  <div
+                    key={`${item}-${idx}`}
+                    className={`flex items-center justify-between gap-2 px-3 py-2 text-xs ${
+                      isSelected
+                        ? 'bg-red-50/80 dark:bg-red-950/30 font-bold'
+                        : 'bg-white dark:bg-slate-950'
+                    }`}
+                  >
+                    {isEditing ? (
+                      <div className="flex items-center gap-2 flex-1">
+                        <input
+                          type="text"
+                          value={editingCedisValue}
+                          onChange={(e) => setEditingCedisValue(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleConfirmEditCedis(idx);
+                            }
+                          }}
+                          autoFocus
+                          className="flex-1 px-2 py-1 text-xs border border-oxxoRed rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleConfirmEditCedis(idx)}
+                          title="Guardar nombre"
+                          className="p-1 text-emerald-600 hover:bg-emerald-50 rounded"
+                        >
+                          <Check className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingCedisIdx(null)}
+                          title="Cancelar"
+                          className="p-1 text-slate-400 hover:bg-slate-100 rounded"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => onChangeCedis && onChangeCedis(item)}
+                          className="flex items-center gap-2 text-left flex-1 text-slate-800 dark:text-slate-100 hover:text-oxxoRed"
+                        >
+                          <span
+                            className={`w-2.5 h-2.5 rounded-full ${
+                              isSelected ? 'bg-oxxoRed' : 'bg-slate-300 dark:bg-slate-700'
+                            }`}
+                          />
+                          <span>{item}</span>
+                          {isSelected && (
+                            <span className="text-[10px] uppercase bg-oxxoRed text-white px-1.5 py-0.5 rounded">
+                              Activo
+                            </span>
+                          )}
+                        </button>
+
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleStartEditCedis(idx, item)}
+                            title="Modificar CEDIS"
+                            className="p-1.5 text-slate-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-slate-800 rounded transition"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCedis(idx)}
+                            disabled={cedisList.length <= 1}
+                            title={
+                              cedisList.length <= 1
+                                ? 'Debe quedar al menos un CEDIS'
+                                : 'Borrar CEDIS'
+                            }
+                            className="p-1.5 text-slate-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-slate-800 rounded transition disabled:opacity-30 disabled:cursor-not-allowed"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
 

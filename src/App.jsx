@@ -17,7 +17,7 @@ import {
   CornerDownRight,
 } from 'lucide-react';
 import FileUploader from './components/FileUploader';
-import ConfigPanel from './components/ConfigPanel';
+import ConfigPanel, { DEFAULT_CEDIS_LIST } from './components/ConfigPanel';
 import ReportTable from './components/ReportTable';
 import HistoryPanel from './components/HistoryPanel';
 import StoresTab from './components/StoresTab';
@@ -39,11 +39,23 @@ const CONFIG_STORAGE_KEY = 'lne_cedis_saltillo_config_v2';
 const HISTORY_STORAGE_KEY = 'lne_cedis_saltillo_history_v2';
 const STORES_STORAGE_KEY = 'lne_cedis_saltillo_stores_v2';
 const CEDIS_STORAGE_KEY = 'portal_operaciones_cedis_v1';
+const CEDIS_LIST_STORAGE_KEY = 'portal_operaciones_cedis_list_v1';
 const DARK_MODE_STORAGE_KEY = 'portal_operaciones_dark_mode_v1';
 const MAX_HISTORY_ITEMS = 25;
 
 export default function App() {
   const collapseTimeoutRef = useRef(null);
+
+  const [cedisList, setCedisList] = useState(() => {
+    try {
+      const saved = localStorage.getItem(CEDIS_LIST_STORAGE_KEY);
+      if (!saved) return DEFAULT_CEDIS_LIST;
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_CEDIS_LIST;
+    } catch {
+      return DEFAULT_CEDIS_LIST;
+    }
+  });
 
   const [cedisName, setCedisName] = useState(() => {
     try {
@@ -116,7 +128,7 @@ export default function App() {
     }
   });
 
-  // Dashboard primero por defecto, seguido por subcarpetas: 'dashboard' | 'faltante' | 'tiendas' | 'config'
+  // Pestañas laterales: 'dashboard' (titular) | 'faltante' | 'tiendas' | 'config'
   const [sidebarTab, setSidebarTab] = useState('dashboard');
   const [configInitialSection, setConfigInitialSection] = useState('faltante');
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
@@ -143,6 +155,14 @@ export default function App() {
       // Ignorar
     }
   }, [darkMode]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CEDIS_LIST_STORAGE_KEY, JSON.stringify(cedisList));
+    } catch {
+      // Ignorar
+    }
+  }, [cedisList]);
 
   useEffect(() => {
     try {
@@ -195,8 +215,9 @@ export default function App() {
 
   const displayCedis = (cedisName || 'Saltillo').trim();
 
+  // Título de la pestaña con el CEDIS sin paréntesis
   useEffect(() => {
-    document.title = `${currentTabTitle} | Portal operaciones (${displayCedis})`;
+    document.title = `${currentTabTitle} | Portal operaciones ${displayCedis}`;
   }, [currentTabTitle, displayCedis]);
 
   const handleSidebarMouseEnter = () => {
@@ -439,7 +460,7 @@ export default function App() {
                 {currentTabTitle}
               </div>
               <h1 className="text-base md:text-lg font-extrabold tracking-tight leading-tight">
-                Portal operaciones ({displayCedis})
+                Portal operaciones {displayCedis}
               </h1>
               <div className="flex flex-wrap items-center gap-2 mt-0.5">
                 <span className="inline-flex items-center gap-1 text-[11px] bg-black/25 text-white px-2 py-0.5 rounded font-semibold">
@@ -660,7 +681,7 @@ export default function App() {
               <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="text-lg font-extrabold text-slate-800 dark:text-white">
-                    Dashboard — Portal operaciones ({displayCedis})
+                    Dashboard — Portal operaciones {displayCedis}
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     Resumen general por módulo · {activeShift.label}
@@ -747,9 +768,9 @@ export default function App() {
             </section>
           )}
 
-          {/* Vista 2: Faltante operativo (con su configuración abajo) */}
+          {/* Vista 2: Faltante operativo (SIN panel de configuración aquí) */}
           {sidebarTab === 'faltante' && (
-            <div className="space-y-8">
+            <div className="space-y-6">
               {reports && (
                 <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
                   <button
@@ -844,27 +865,10 @@ export default function App() {
                   onBulkUpdateComments={(ids, val) => handleBulkUpdateComments('cajas', ids, val)}
                 />
               )}
-
-              {/* Configuración de Faltante Operativo hasta abajo */}
-              <ConfigPanel
-                config={config}
-                onSaveConfig={handleSaveConfig}
-                onResetDefaults={() =>
-                  handleSaveConfig({
-                    ...DEFAULT_CONFIG,
-                    storesCommentsCatalog: DEFAULT_STORES_COMMENTS_CATALOG,
-                  })
-                }
-                cedisName={cedisName}
-                onChangeCedis={setCedisName}
-                darkMode={darkMode}
-                onToggleDarkMode={setDarkMode}
-                initialSection="faltante"
-              />
             </div>
           )}
 
-          {/* Vista 3: Seguimiento tiendas (SIN configuración de líneas eliminadas) */}
+          {/* Vista 3: Seguimiento tiendas */}
           {sidebarTab === 'tiendas' && (
             <StoresTab
               closedStores={storesData.closedStores}
@@ -877,7 +881,7 @@ export default function App() {
             />
           )}
 
-          {/* Vista 4: Configuración completa desde botón Configuración */}
+          {/* Vista 4: Configuración (solo accesible desde botón Configuración en la barra lateral) */}
           {sidebarTab === 'config' && (
             <ConfigPanel
               config={config}
@@ -889,6 +893,8 @@ export default function App() {
                 })
               }
               cedisName={cedisName}
+              cedisList={cedisList}
+              onUpdateCedisList={setCedisList}
               onChangeCedis={setCedisName}
               darkMode={darkMode}
               onToggleDarkMode={setDarkMode}
