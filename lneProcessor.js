@@ -1,8 +1,6 @@
 import * as XLSX from 'xlsx';
-import { getShiftFromExcelCell } from './shiftUtils';
 
 export const DEFAULT_COMMENTS_CATALOG = [
-  'Operacion',
   'En cero físico',
   'Reabasto pendiente',
   'Diferencia de inventario',
@@ -12,38 +10,13 @@ export const DEFAULT_COMMENTS_CATALOG = [
   'Error de captura / sistema',
 ];
 
-export const createEmptyCedisConfig = () => ({
+export const DEFAULT_CONFIG = {
   piezas: [],
   refri: [],
   cajas: [],
   uda5: [],
-  commentsCatalog: [...DEFAULT_COMMENTS_CATALOG],
-});
-
-export const DEFAULT_MULTI_CEDIS_STATE = {
-  activeCedisId: 'cedis-saltillo',
-  cedisList: [
-    {
-      id: 'cedis-saltillo',
-      name: 'CEDIS SALTILLO',
-      code: 'SAL100',
-      config: createEmptyCedisConfig(),
-    },
-  ],
+  commentsCatalog: DEFAULT_COMMENTS_CATALOG,
 };
-
-export function normalizeCommentText(str) {
-  return String(str || '')
-    .trim()
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
-}
-
-export function isOperacionComment(comment) {
-  const norm = normalizeCommentText(comment);
-  return norm === 'operacion';
-}
 
 export function extractConfigFromWorkbook(workbook) {
   const configSheet = workbook.Sheets['Config'];
@@ -104,16 +77,13 @@ export function parseBaseRecords(workbook) {
     const paqexist = String(r[3 + offset] ?? '').trim();
     const pivote = String(r[4 + offset] ?? '').trim();
     const producto = String(r[5 + offset] ?? '').trim();
-    const usuario = String(r[6 + offset] ?? '').trim() || 'SIN USUARIO';
+    const usuario = String(r[6 + offset] ?? '').trim();
 
     if (!fecha && !item && !pivote) continue;
-
-    const detectedShift = getShiftFromExcelCell(fecha);
 
     records.push({
       total: 1,
       fecha,
-      turno: detectedShift ? detectedShift.id : 'Sin turno',
       item,
       paq,
       paqexist,
@@ -144,12 +114,7 @@ function aggregateReport(filteredRows, { includeUda = false, sortDescending = tr
       : `${row.item}||${row.producto}||${row.pivote}||${row.paqexist}`;
 
     if (map.has(key)) {
-      const existing = map.get(key);
-      existing.sumaTotal += 1;
-      existing.userBreakdown[row.usuario] = (existing.userBreakdown[row.usuario] || 0) + 1;
-      if (row.turno && !existing.turnos.includes(row.turno)) {
-        existing.turnos.push(row.turno);
-      }
+      map.get(key).sumaTotal += 1;
     } else {
       map.set(key, {
         id: key,
@@ -160,8 +125,6 @@ function aggregateReport(filteredRows, { includeUda = false, sortDescending = tr
         ...(includeUda ? { uda: row.uda } : {}),
         sumaTotal: 1,
         comentario: '',
-        userBreakdown: { [row.usuario]: 1 },
-        turnos: row.turno ? [row.turno] : [],
       });
     }
   }
@@ -175,18 +138,13 @@ function aggregateReport(filteredRows, { includeUda = false, sortDescending = tr
   return result;
 }
 
-export function runLneAnalysis(baseRecords, config, selectedShiftId = 'ALL') {
+export function runLneAnalysis(baseRecords, config) {
   const uda5Set = new Set((config.uda5 || []).map((x) => String(x).trim()));
 
-  const shiftFiltered =
-    !selectedShiftId || selectedShiftId === 'ALL'
-      ? baseRecords
-      : baseRecords.filter((r) => r.turno === selectedShiftId);
-
-  const rawPiezas = shiftFiltered.filter((r) => matchesAllowedAisle(r.pivote, config.piezas));
+  const rawPiezas = baseRecords.filter((r) => matchesAllowedAisle(r.pivote, config.piezas));
   const piezas = aggregateReport(rawPiezas, { includeUda: false, sortDescending: true });
 
-  const rawRefri = shiftFiltered
+  const rawRefri = baseRecords
     .filter((r) => matchesAllowedAisle(r.pivote, config.refri))
     .map((r) => ({
       ...r,
@@ -194,7 +152,7 @@ export function runLneAnalysis(baseRecords, config, selectedShiftId = 'ALL') {
     }));
   const refri = aggregateReport(rawRefri, { includeUda: true, sortDescending: false });
 
-  const rawCajas = shiftFiltered.filter((r) => matchesAllowedAisle(r.pivote, config.cajas));
+  const rawCajas = baseRecords.filter((r) => matchesAllowedAisle(r.pivote, config.cajas));
   const cajas = aggregateReport(rawCajas, { includeUda: false, sortDescending: true });
 
   return {
@@ -202,7 +160,7 @@ export function runLneAnalysis(baseRecords, config, selectedShiftId = 'ALL') {
     refri,
     cajas,
     stats: {
-      totalBase: shiftFiltered.length,
+      totalBase: baseRecords.length,
       piezasRows: rawPiezas.length,
       refriRows: rawRefri.length,
       cajasRows: rawCajas.length,
@@ -228,37 +186,4 @@ export function summarizeComments(reportRows) {
     .sort((a, b) => b.totalItems - a.totalItems);
 
   return { list, sinComentario };
-}
-
-export function summarizeOperacionUsers(reportRows) {
-  const userMap = new Map();
-  let matchingLinesCount = 0;
-
-  for (const row of reportRows) {
-    if (!isOperacionComment(row.comentario)) continue;
-    matchingLinesCount += 1;
-
-    const breakdown = row.userBreakdown || {};
-    const entries = Object.entries(breakdown);
-
-    if (entries.length === 0) {
-      const prev = userMap.get('SIN USUARIO') || { usuario: 'SIN USUARIO', lineas: 0, eventos: 0 };
-      prev.lineas += 1;
-      prev.eventos += row.sumaTotal || 1;
-      userMap.set('SIN USUARIO', prev);
-    } else {
-      for (const [usuario, count] of entries) {
-        const prev = userMap.get(usuario) || { usuario, lineas: 0, eventos: 0 };
-        prev.lineas += 1;
-        prev.eventos += count;
-        userMap.set(usuario, prev);
-      }
-    }
-  }
-
-  const users = Array.from(userMap.values()).sort(
-    (a, b) => b.lineas - a.lineas || b.eventos - a.eventos
-  );
-
-  return { users, matchingLinesCount };
 }

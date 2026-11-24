@@ -1,11 +1,11 @@
 import * as XLSX from 'xlsx';
-import { summarizeComments, summarizeOperacionUsers } from './lneProcessor';
+import { summarizeComments } from './lneProcessor';
 
-function buildSheet(title, cedisName, shiftLabel, rows, includeUda = false) {
+function buildSheet(title, shiftLabel, rows, includeUda = false) {
   const aoa = [
     [title],
     [],
-    [`CONTROL Y SEGUIMIENTO • ${cedisName} | ${shiftLabel || 'GENERAL'}`],
+    [`CONTROL Y SEGUIMIENTO | ${shiftLabel || 'CEDIS SALTILLO'}`],
     [],
   ];
 
@@ -50,19 +50,6 @@ function buildSheet(title, cedisName, shiftLabel, rows, includeUda = false) {
     );
   }
 
-  const { users: operacionUsers } = summarizeOperacionUsers(rows);
-  if (operacionUsers.length > 0) {
-    const startRow = summary.length > 0 ? 5 + summary.length + 3 : 5;
-    XLSX.utils.sheet_add_aoa(
-      ws,
-      [
-        ['Usuario ("Operacion")', 'Líneas'],
-        ...operacionUsers.map((u) => [u.usuario, u.lineas]),
-      ],
-      { origin: `K${startRow}` }
-    );
-  }
-
   ws['!cols'] = includeUda
     ? [
         { wch: 14 },
@@ -96,27 +83,23 @@ function buildSheet(title, cedisName, shiftLabel, rows, includeUda = false) {
   return ws;
 }
 
-export function exportLneWorkbook(reports, cedisName = 'CEDIS SALTILLO', cedisCode = '', shiftLabel = '') {
+export function exportLneWorkbook(reports, shiftLabel = '') {
   const wb = XLSX.utils.book_new();
-  const cedisFull = cedisCode ? `${cedisName} (${cedisCode})` : cedisName;
 
   const wsPiezas = buildSheet(
-    `LINEAS ELIMINADAS (PIEZAS) | ${cedisFull}`,
-    cedisFull,
+    'LINEAS ELIMINADAS (PIEZAS) | CEDIS SALTILLO',
     shiftLabel,
     reports.piezas,
     false
   );
   const wsRefri = buildSheet(
-    `LINEAS ELIMINADAS (REFRI) | ${cedisFull}`,
-    cedisFull,
+    'LINEAS ELIMINADAS (REFRI) | CEDIS SALTILLO',
     shiftLabel,
     reports.refri,
     true
   );
   const wsCajas = buildSheet(
-    `LINEAS ELIMINADAS (CAJAS) | ${cedisFull}`,
-    cedisFull,
+    'LINEAS ELIMINADAS (CAJAS) | CEDIS SALTILLO',
     shiftLabel,
     reports.cajas,
     false
@@ -127,8 +110,5 @@ export function exportLneWorkbook(reports, cedisName = 'CEDIS SALTILLO', cedisCo
   XLSX.utils.book_append_sheet(wb, wsCajas, 'LNE CAJAS');
 
   const today = new Date().toISOString().slice(0, 10);
-  const safeSlug = (cedisCode || cedisName || 'CEDIS')
-    .replace(/[^a-zA-Z0-9_-]/g, '_')
-    .replace(/_+/g, '_');
-  XLSX.writeFile(wb, `Lineas_Eliminadas_${safeSlug}_${today}.xlsx`);
+  XLSX.writeFile(wb, `Lineas_Eliminadas_SAL100_${today}.xlsx`);
 }

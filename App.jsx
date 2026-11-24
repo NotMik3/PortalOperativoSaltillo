@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import * as XLSX from 'xlsx';
 import {
   Download,
@@ -9,41 +9,86 @@ import {
   FileSpreadsheet,
   History,
   Clock,
-  Home,
-  RotateCcw,
-  Building2,
+  Upload,
+  Store,
+  LayoutDashboard,
+  ChevronLeft,
+  ChevronRight,
+  CornerDownRight,
 } from 'lucide-react';
 import FileUploader from './components/FileUploader';
 import ConfigPanel from './components/ConfigPanel';
 import ReportTable from './components/ReportTable';
 import HistoryPanel from './components/HistoryPanel';
+import StoresTab from './components/StoresTab';
 import {
-  DEFAULT_MULTI_CEDIS_STATE,
-  createEmptyCedisConfig,
+  DEFAULT_CONFIG,
   DEFAULT_COMMENTS_CATALOG,
   extractConfigFromWorkbook,
   parseBaseRecords,
   runLneAnalysis,
 } from './utils/lneProcessor';
+import {
+  DEFAULT_STORES_COMMENTS_CATALOG,
+  parseStoresWorkbook,
+} from './utils/storesProcessor';
 import { exportLneWorkbook } from './utils/excelExporter';
-import { detectDominantShift, SHIFT_OPTIONS } from './utils/shiftUtils';
+import { detectShiftFromRecords, getShiftFromDate } from './utils/shiftUtils';
 
-const MULTI_CEDIS_STORAGE_KEY = 'lne_multi_cedis_state_v5';
-const HISTORY_STORAGE_KEY = 'lne_multi_cedis_history_v5';
+const CONFIG_STORAGE_KEY = 'lne_cedis_saltillo_config_v2';
+const HISTORY_STORAGE_KEY = 'lne_cedis_saltillo_history_v2';
+const STORES_STORAGE_KEY = 'lne_cedis_saltillo_stores_v2';
+const CEDIS_STORAGE_KEY = 'portal_operaciones_cedis_v1';
+const DARK_MODE_STORAGE_KEY = 'portal_operaciones_dark_mode_v1';
 const MAX_HISTORY_ITEMS = 25;
 
 export default function App() {
-  const [cedisState, setCedisState] = useState(() => {
+  const collapseTimeoutRef = useRef(null);
+
+  const [cedisName, setCedisName] = useState(() => {
     try {
-      const saved = localStorage.getItem(MULTI_CEDIS_STORAGE_KEY);
-      if (!saved) return DEFAULT_MULTI_CEDIS_STATE;
-      const parsed = JSON.parse(saved);
-      if (!parsed?.cedisList || parsed.cedisList.length === 0) {
-        return DEFAULT_MULTI_CEDIS_STATE;
-      }
-      return parsed;
+      const saved = localStorage.getItem(CEDIS_STORAGE_KEY);
+      return saved && saved.trim() ? saved.trim() : 'Saltillo';
     } catch {
-      return DEFAULT_MULTI_CEDIS_STATE;
+      return 'Saltillo';
+    }
+  });
+
+  const [darkMode, setDarkMode] = useState(() => {
+    try {
+      return localStorage.getItem(DARK_MODE_STORAGE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const [config, setConfig] = useState(() => {
+    try {
+      const saved = localStorage.getItem(CONFIG_STORAGE_KEY);
+      if (!saved) {
+        return {
+          ...DEFAULT_CONFIG,
+          storesCommentsCatalog: DEFAULT_STORES_COMMENTS_CATALOG,
+        };
+      }
+      const parsed = JSON.parse(saved);
+      return {
+        ...DEFAULT_CONFIG,
+        ...parsed,
+        commentsCatalog:
+          parsed.commentsCatalog && parsed.commentsCatalog.length > 0
+            ? parsed.commentsCatalog
+            : DEFAULT_COMMENTS_CATALOG,
+        storesCommentsCatalog:
+          parsed.storesCommentsCatalog && parsed.storesCommentsCatalog.length > 0
+            ? parsed.storesCommentsCatalog
+            : DEFAULT_STORES_COMMENTS_CATALOG,
+      };
+    } catch {
+      return {
+        ...DEFAULT_CONFIG,
+        storesCommentsCatalog: DEFAULT_STORES_COMMENTS_CATALOG,
+      };
     }
   });
 
@@ -56,177 +101,129 @@ export default function App() {
     }
   });
 
+  const [storesData, setStoresData] = useState(() => {
+    try {
+      const saved = localStorage.getItem(STORES_STORAGE_KEY);
+      if (!saved) return { closedStores: [], openingsStores: [], sourceFile: '' };
+      const parsed = JSON.parse(saved);
+      return {
+        closedStores: Array.isArray(parsed.closedStores) ? parsed.closedStores : [],
+        openingsStores: Array.isArray(parsed.openingsStores) ? parsed.openingsStores : [],
+        sourceFile: parsed.sourceFile || '',
+      };
+    } catch {
+      return { closedStores: [], openingsStores: [], sourceFile: '' };
+    }
+  });
+
+  // Dashboard primero por defecto, seguido por subcarpetas: 'dashboard' | 'faltante' | 'tiendas' | 'config'
+  const [sidebarTab, setSidebarTab] = useState('dashboard');
+  const [configInitialSection, setConfigInitialSection] = useState('faltante');
+  const [sidebarExpanded, setSidebarExpanded] = useState(false);
+
   const [activeHistoryId, setActiveHistoryId] = useState(null);
   const [baseRecords, setBaseRecords] = useState(null);
   const [fileName, setFileName] = useState('');
-  const [selectedShiftId, setSelectedShiftId] = useState('ALL');
-  const [commentsStore, setCommentsStore] = useState({});
+  const [activeShift, setActiveShift] = useState(() => getShiftFromDate(new Date()));
   const [reports, setReports] = useState(null);
-  // viewMode: 'home' | 'report' | 'config' | 'history'
-  const [viewMode, setViewMode] = useState('home');
-  // reportTab: 'piezas' | 'refri' | 'cajas'
-  const [reportTab, setReportTab] = useState('piezas');
+  const [lneSubTab, setLneSubTab] = useState('piezas'); // 'piezas' | 'refri' | 'cajas' | 'history'
   const [error, setError] = useState('');
+  const [storesError, setStoresError] = useState('');
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (darkMode) {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    try {
+      localStorage.setItem(DARK_MODE_STORAGE_KEY, String(darkMode));
+    } catch {
+      // Ignorar
+    }
+  }, [darkMode]);
 
   useEffect(() => {
     try {
-      localStorage.setItem(MULTI_CEDIS_STORAGE_KEY, JSON.stringify(cedisState));
+      localStorage.setItem(CEDIS_STORAGE_KEY, cedisName);
     } catch {
-      // Ignorar si localStorage está restringido
+      // Ignorar
     }
-  }, [cedisState]);
+  }, [cedisName]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(config));
+    } catch {
+      // Ignorar
+    }
+  }, [config]);
 
   useEffect(() => {
     try {
       localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(history));
     } catch {
-      // Ignorar si excede cuota
+      // Ignorar
     }
   }, [history]);
 
-  const activeCedis = useMemo(() => {
-    return (
-      cedisState.cedisList.find((c) => c.id === cedisState.activeCedisId) ||
-      cedisState.cedisList[0]
-    );
-  }, [cedisState]);
-
-  const activeConfig = activeCedis?.config || createEmptyCedisConfig();
-
-  const activeShiftObj = useMemo(
-    () => SHIFT_OPTIONS.find((s) => s.id === selectedShiftId) || SHIFT_OPTIONS[0],
-    [selectedShiftId]
-  );
-
-  const shiftCounts = useMemo(() => {
-    if (!baseRecords) return {};
-    const counts = {
-      ALL: baseRecords.length,
-      '1er Turno': 0,
-      '2do Turno': 0,
-      '3er Turno': 0,
-    };
-    for (const r of baseRecords) {
-      if (counts[r.turno] !== undefined) {
-        counts[r.turno] += 1;
-      }
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORES_STORAGE_KEY, JSON.stringify(storesData));
+    } catch {
+      // Ignorar
     }
-    return counts;
-  }, [baseRecords]);
+  }, [storesData]);
 
-  const attachStoredComments = (rawReports, store, shiftId) => {
-    const applyArea = (areaName, list) =>
-      list.map((row) => {
-        const exactKey = `${shiftId}::${areaName}::${row.id}`;
-        const fallbackKey = `ALL::${areaName}::${row.id}`;
-        const comment = store[exactKey] ?? store[fallbackKey] ?? row.comentario ?? '';
-        return { ...row, comentario: comment };
-      });
-
-    return {
-      ...rawReports,
-      piezas: applyArea('piezas', rawReports.piezas),
-      refri: applyArea('refri', rawReports.refri),
-      cajas: applyArea('cajas', rawReports.cajas),
+  useEffect(() => {
+    return () => {
+      if (collapseTimeoutRef.current) {
+        clearTimeout(collapseTimeoutRef.current);
+      }
     };
+  }, []);
+
+  const currentTabTitle =
+    sidebarTab === 'dashboard'
+      ? 'Dashboard'
+      : sidebarTab === 'faltante'
+      ? 'Faltante operativo'
+      : sidebarTab === 'tiendas'
+      ? 'Seguimiento tiendas'
+      : 'Configuración';
+
+  const displayCedis = (cedisName || 'Saltillo').trim();
+
+  useEffect(() => {
+    document.title = `${currentTabTitle} | Portal operaciones (${displayCedis})`;
+  }, [currentTabTitle, displayCedis]);
+
+  const handleSidebarMouseEnter = () => {
+    if (collapseTimeoutRef.current) {
+      clearTimeout(collapseTimeoutRef.current);
+      collapseTimeoutRef.current = null;
+    }
+    setSidebarExpanded(true);
   };
 
-  const syncHistoryEntry = (entryId, updatedReports, updatedCommentsStore, shiftId) => {
+  const handleSidebarMouseLeave = () => {
+    if (collapseTimeoutRef.current) {
+      clearTimeout(collapseTimeoutRef.current);
+    }
+    collapseTimeoutRef.current = setTimeout(() => {
+      setSidebarExpanded(false);
+    }, 220);
+  };
+
+  const syncReportsToHistory = (entryId, updatedReports) => {
     if (!entryId) return;
     setHistory((prev) =>
-      prev.map((item) =>
-        item.id === entryId
-          ? {
-              ...item,
-              reports: updatedReports,
-              commentsStore: updatedCommentsStore,
-              selectedShiftId: shiftId,
-            }
-          : item
-      )
+      prev.map((item) => (item.id === entryId ? { ...item, reports: updatedReports } : item))
     );
   };
 
-  // Cambiar de CEDIS activo y recalcular si hay datos cargados
-  const handleSelectCedis = (newCedisId) => {
-    const targetCedis = cedisState.cedisList.find((c) => c.id === newCedisId);
-    if (!targetCedis) return;
-
-    setCedisState((prev) => ({ ...prev, activeCedisId: newCedisId }));
-
-    if (baseRecords) {
-      const fresh = runLneAnalysis(baseRecords, targetCedis.config, selectedShiftId);
-      const withComments = attachStoredComments(fresh, commentsStore, selectedShiftId);
-      setReports(withComments);
-    }
-  };
-
-  const handleAddCedis = (name, code) => {
-    const newId = `cedis_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    const newCedis = {
-      id: newId,
-      name,
-      code,
-      config: createEmptyCedisConfig(),
-    };
-    setCedisState((prev) => ({
-      activeCedisId: newId,
-      cedisList: [...prev.cedisList, newCedis],
-    }));
-
-    if (baseRecords) {
-      const fresh = runLneAnalysis(baseRecords, newCedis.config, selectedShiftId);
-      setReports(fresh);
-    }
-  };
-
-  const handleUpdateCedisMeta = (cedisId, { name, code }) => {
-    setCedisState((prev) => ({
-      ...prev,
-      cedisList: prev.cedisList.map((c) =>
-        c.id === cedisId ? { ...c, name: name || c.name, code } : c
-      ),
-    }));
-  };
-
-  const handleDeleteCedis = (cedisId) => {
-    if (cedisState.cedisList.length <= 1) return;
-    const target = cedisState.cedisList.find((c) => c.id === cedisId);
-    if (
-      !window.confirm(
-        `¿Seguro que deseas eliminar "${target?.name}" y su configuración de pasillos?`
-      )
-    ) {
-      return;
-    }
-
-    setCedisState((prev) => {
-      const remaining = prev.cedisList.filter((c) => c.id !== cedisId);
-      const nextActiveId =
-        prev.activeCedisId === cedisId ? remaining[0].id : prev.activeCedisId;
-      return {
-        activeCedisId: nextActiveId,
-        cedisList: remaining,
-      };
-    });
-  };
-
-  const handleSaveCedisConfig = (cedisId, newConfig) => {
-    setCedisState((prev) => ({
-      ...prev,
-      cedisList: prev.cedisList.map((c) =>
-        c.id === cedisId ? { ...c, config: newConfig } : c
-      ),
-    }));
-
-    if (baseRecords && cedisId === activeCedis?.id) {
-      const fresh = runLneAnalysis(baseRecords, newConfig, selectedShiftId);
-      const withComments = attachStoredComments(fresh, commentsStore, selectedShiftId);
-      setReports(withComments);
-      syncHistoryEntry(activeHistoryId, withComments, commentsStore, selectedShiftId);
-    }
-  };
-
+  // Carga de archivo para Faltante Operativo
   const handleFileLoaded = (file) => {
     setError('');
     const reader = new FileReader();
@@ -237,67 +234,39 @@ export default function App() {
         const workbook = XLSX.read(data, { type: 'array' });
 
         const extractedConfig = extractConfigFromWorkbook(workbook);
-        let configToUse = activeConfig;
+        const activeConfig = extractedConfig
+          ? {
+              ...config,
+              ...extractedConfig,
+            }
+          : config;
 
         if (extractedConfig) {
-          configToUse = {
-            ...activeConfig,
-            ...extractedConfig,
-            commentsCatalog:
-              activeConfig.commentsCatalog && activeConfig.commentsCatalog.length > 0
-                ? activeConfig.commentsCatalog
-                : DEFAULT_COMMENTS_CATALOG,
-          };
-
-          setCedisState((prev) => ({
-            ...prev,
-            cedisList: prev.cedisList.map((c) =>
-              c.id === activeCedis.id ? { ...c, config: configToUse } : c
-            ),
-          }));
+          setConfig(activeConfig);
         }
 
         const { records } = parseBaseRecords(workbook);
-        const dominantShift = detectDominantShift(records);
-        const initialShiftId = dominantShift.id;
-
-        const generated = runLneAnalysis(records, configToUse, initialShiftId);
-        const emptyStore = {};
+        const detectedShift = detectShiftFromRecords(records);
+        const generated = runLneAnalysis(records, activeConfig);
 
         const newEntryId = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
         const newHistoryEntry = {
           id: newEntryId,
-          cedisId: activeCedis.id,
-          cedisName: activeCedis.name,
-          cedisCode: activeCedis.code,
           fileName: file.name,
           uploadedAt: new Date().toISOString(),
-          shift: dominantShift,
-          selectedShiftId: initialShiftId,
-          baseRecords: records,
-          commentsStore: emptyStore,
+          shift: detectedShift,
           reports: generated,
         };
 
         setBaseRecords(records);
         setFileName(file.name);
-        setSelectedShiftId(initialShiftId);
-        setCommentsStore(emptyStore);
+        setActiveShift(detectedShift);
         setReports(generated);
         setActiveHistoryId(newEntryId);
         setHistory((prev) => [newHistoryEntry, ...prev].slice(0, MAX_HISTORY_ITEMS));
 
-        const hasAnyAisle =
-          configToUse.piezas.length > 0 ||
-          configToUse.refri.length > 0 ||
-          configToUse.cajas.length > 0;
-
-        if (hasAnyAisle) {
-          setReportTab('piezas');
-          setViewMode('report');
-        } else {
-          setViewMode('config');
-        }
+        setSidebarTab('faltante');
+        setLneSubTab('piezas');
       } catch (err) {
         setError(err.message || 'No se pudo leer el archivo Excel.');
       }
@@ -306,24 +275,68 @@ export default function App() {
     reader.readAsArrayBuffer(file);
   };
 
-  const handleShiftChange = (newShiftId) => {
-    setSelectedShiftId(newShiftId);
-    if (!baseRecords) return;
+  // Carga de archivo exclusiva para Seguimiento Tiendas
+  const handleStoresFileLoaded = (file) => {
+    setStoresError('');
+    const reader = new FileReader();
 
-    const recalculated = runLneAnalysis(baseRecords, activeConfig, newShiftId);
-    const withComments = attachStoredComments(recalculated, commentsStore, newShiftId);
-    setReports(withComments);
-    syncHistoryEntry(activeHistoryId, withComments, commentsStore, newShiftId);
+    reader.onload = (evt) => {
+      try {
+        const data = new Uint8Array(evt.target.result);
+        const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+        const parsedStores = parseStoresWorkbook(workbook);
+        setStoresData({
+          ...parsedStores,
+          sourceFile: file.name,
+        });
+      } catch (err) {
+        setStoresError(
+          err.message || "No se pudieron leer las hojas 'TIENDAS CERRADAS' / 'APERTURAS'."
+        );
+      }
+    };
+
+    reader.readAsArrayBuffer(file);
+  };
+
+  const handleUpdateStoreComment = (subTab, rowId, newComment) => {
+    setStoresData((prev) => {
+      if (subTab === 'cerradas') {
+        return {
+          ...prev,
+          closedStores: prev.closedStores.map((row) =>
+            row.id === rowId ? { ...row, comentario: newComment } : row
+          ),
+        };
+      }
+      return {
+        ...prev,
+        openingsStores: prev.openingsStores.map((row) =>
+          row.id === rowId ? { ...row, comentario: newComment } : row
+        ),
+      };
+    });
+  };
+
+  const handleSaveConfig = (newConfig) => {
+    setConfig(newConfig);
+    if (baseRecords) {
+      const fresh = runLneAnalysis(baseRecords, newConfig);
+      if (reports) {
+        const preserveComments = (oldList, newList) => {
+          const map = new Map(oldList.map((r) => [r.id, r.comentario]));
+          return newList.map((r) => ({ ...r, comentario: map.get(r.id) || '' }));
+        };
+        fresh.piezas = preserveComments(reports.piezas, fresh.piezas);
+        fresh.refri = preserveComments(reports.refri, fresh.refri);
+        fresh.cajas = preserveComments(reports.cajas, fresh.cajas);
+      }
+      setReports(fresh);
+      syncReportsToHistory(activeHistoryId, fresh);
+    }
   };
 
   const handleUpdateComment = (area, rowId, value) => {
-    const nextStore = {
-      ...commentsStore,
-      [`${selectedShiftId}::${area}::${rowId}`]: value,
-      [`ALL::${area}::${rowId}`]: value,
-    };
-    setCommentsStore(nextStore);
-
     setReports((prev) => {
       if (!prev) return prev;
       const updated = {
@@ -332,20 +345,13 @@ export default function App() {
           row.id === rowId ? { ...row, comentario: value } : row
         ),
       };
-      syncHistoryEntry(activeHistoryId, updated, nextStore, selectedShiftId);
+      syncReportsToHistory(activeHistoryId, updated);
       return updated;
     });
   };
 
   const handleBulkUpdateComments = (area, rowIds, value) => {
     const idSet = new Set(rowIds);
-    const nextStore = { ...commentsStore };
-    rowIds.forEach((id) => {
-      nextStore[`${selectedShiftId}::${area}::${id}`] = value;
-      nextStore[`ALL::${area}::${id}`] = value;
-    });
-    setCommentsStore(nextStore);
-
     setReports((prev) => {
       if (!prev) return prev;
       const updated = {
@@ -354,43 +360,20 @@ export default function App() {
           idSet.has(row.id) ? { ...row, comentario: value } : row
         ),
       };
-      syncHistoryEntry(activeHistoryId, updated, nextStore, selectedShiftId);
+      syncReportsToHistory(activeHistoryId, updated);
       return updated;
     });
   };
 
   const handleLoadHistoryEntry = (entry) => {
-    const restoredRecords = entry.baseRecords || null;
-    const restoredStore = entry.commentsStore || {};
-    const restoredShiftId = entry.selectedShiftId || entry.shift?.id || 'ALL';
-
-    const matchedCedis =
-      cedisState.cedisList.find((c) => c.id === entry.cedisId) || activeCedis;
-
-    if (matchedCedis && matchedCedis.id !== cedisState.activeCedisId) {
-      setCedisState((prev) => ({ ...prev, activeCedisId: matchedCedis.id }));
-    }
-
-    setBaseRecords(restoredRecords);
+    setBaseRecords(null);
     setFileName(entry.fileName);
-    setCommentsStore(restoredStore);
-    setSelectedShiftId(restoredShiftId);
-
-    if (restoredRecords) {
-      const fresh = runLneAnalysis(
-        restoredRecords,
-        matchedCedis?.config || activeConfig,
-        restoredShiftId
-      );
-      setReports(attachStoredComments(fresh, restoredStore, restoredShiftId));
-    } else {
-      setReports(entry.reports);
-    }
-
+    setActiveShift(entry.shift || getShiftFromDate(new Date(entry.uploadedAt)));
+    setReports(entry.reports);
     setActiveHistoryId(entry.id);
     setError('');
-    setReportTab('piezas');
-    setViewMode('report');
+    setSidebarTab('faltante');
+    setLneSubTab('piezas');
   };
 
   const handleDeleteHistoryEntry = (id) => {
@@ -406,86 +389,68 @@ export default function App() {
     setActiveHistoryId(null);
   };
 
-  // Reiniciar información cargada y volver al inicio SIN borrar la configuración de ningún CEDIS
-  const handleResetAndGoHome = () => {
+  const handleResetAll = () => {
     setBaseRecords(null);
     setReports(null);
     setFileName('');
-    setCommentsStore({});
     setActiveHistoryId(null);
-    setSelectedShiftId('ALL');
+    setActiveShift(getShiftFromDate(new Date()));
     setError('');
-    setReportTab('piezas');
-    setViewMode('home');
+    setLneSubTab('piezas');
   };
 
-  // Volver al inicio o al reporte activo sin perder datos
-  const handleBackFromSubpage = () => {
-    if (reports) {
-      setViewMode('report');
-    } else {
-      setViewMode('home');
+  const shiftOptions = [
+    { id: '1er Turno', label: '1er Turno (06:30 - 13:30)', shortLabel: '1er Turno', schedule: '06:30 a 13:30' },
+    { id: '2do Turno', label: '2do Turno (13:30 - 22:30)', shortLabel: '2do Turno', schedule: '13:30 a 22:30' },
+    { id: '3er Turno', label: '3er Turno (22:30 - 06:30)', shortLabel: '3er Turno', schedule: '22:30 a 06:30' },
+  ];
+
+  const handleShiftChange = (shiftId) => {
+    const found = shiftOptions.find((s) => s.id === shiftId);
+    if (!found) return;
+    setActiveShift(found);
+    if (activeHistoryId) {
+      setHistory((prev) =>
+        prev.map((item) => (item.id === activeHistoryId ? { ...item, shift: found } : item))
+      );
     }
   };
 
-  const totalActiveAisles =
-    (activeConfig.piezas?.length || 0) +
-    (activeConfig.refri?.length || 0) +
-    (activeConfig.cajas?.length || 0);
+  const piezasCount = reports?.piezas?.length ?? 0;
+  const refriCount = reports?.refri?.length ?? 0;
+  const cajasCount = reports?.cajas?.length ?? 0;
+  const totalFaltanteCount = piezasCount + refriCount + cajasCount;
+  const closedCount = storesData.closedStores.length;
+  const openingsCount = storesData.openingsStores.length;
+  const totalStoresCount = closedCount + openingsCount;
 
   return (
-    <div className="min-h-screen flex flex-col">
-      {/* Navbar principal */}
+    <div className="min-h-screen flex flex-col bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors">
       <header className="bg-oxxoRed text-white shadow-md">
         <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
-            <button
-              type="button"
-              onClick={() => setViewMode(reports ? 'report' : 'home')}
-              className="shrink-0 focus:outline-none"
-              title="Ir al inicio"
-            >
-              <img
-                src="/logo-oxxo.png"
-                alt="Logo OXXO"
-                className="h-10 w-auto rounded shadow-sm bg-white p-0.5"
-              />
-            </button>
-
+            <img
+              src="/logo-oxxo.png"
+              alt="Logo OXXO"
+              className="h-10 w-auto rounded shadow-sm bg-white p-0.5"
+            />
             <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-base md:text-lg font-extrabold tracking-tight leading-tight">
-                  Lineas eliminadas | {activeCedis?.name || 'CEDIS'}
-                </h1>
-
-                {/* Selector rápido de CEDIS en el encabezado */}
-                <span className="inline-flex items-center gap-1 bg-white/15 border border-white/30 px-2 py-0.5 rounded text-[11px] font-bold">
-                  <Building2 className="w-3 h-3 text-oxxoYellow" />
-                  <select
-                    value={activeCedis?.id || ''}
-                    onChange={(e) => handleSelectCedis(e.target.value)}
-                    aria-label="Cambiar CEDIS"
-                    className="bg-transparent text-white font-bold focus:outline-none cursor-pointer"
-                  >
-                    {cedisState.cedisList.map((c) => (
-                      <option key={c.id} value={c.id} className="text-slate-900">
-                        {c.name} {c.code ? `(${c.code})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </span>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-oxxoYellow">
+                {currentTabTitle}
               </div>
-
-              <div className="flex flex-wrap items-center gap-2 mt-1">
+              <h1 className="text-base md:text-lg font-extrabold tracking-tight leading-tight">
+                Portal operaciones ({displayCedis})
+              </h1>
+              <div className="flex flex-wrap items-center gap-2 mt-0.5">
                 <span className="inline-flex items-center gap-1 text-[11px] bg-black/25 text-white px-2 py-0.5 rounded font-semibold">
                   <Clock className="w-3 h-3 text-oxxoYellow" />
                   <select
-                    value={selectedShiftId}
+                    value={activeShift.id}
                     onChange={(e) => handleShiftChange(e.target.value)}
-                    aria-label="Seleccionar turno o vista general"
+                    aria-label="Seleccionar turno"
                     className="bg-transparent text-white font-bold focus:outline-none cursor-pointer"
                   >
-                    {SHIFT_OPTIONS.map((s) => (
+                    {shiftOptions.map((s) => (
                       <option key={s.id} value={s.id} className="text-slate-900">
                         {s.label}
                       </option>
@@ -493,7 +458,7 @@ export default function App() {
                   </select>
                 </span>
 
-                {fileName && (
+                {fileName && sidebarTab === 'faltante' && (
                   <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-red-100">
                     <FileSpreadsheet className="w-3 h-3 text-oxxoYellow" />
                     {fileName}
@@ -503,217 +468,435 @@ export default function App() {
             </div>
           </div>
 
-          {/* Botones de navegación y acciones */}
           <div className="flex flex-wrap items-center gap-2">
-            {/* Botón siempre disponible para volver al Inicio */}
-            <button
-              type="button"
-              onClick={() => setViewMode(reports ? 'report' : 'home')}
-              className={`inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-lg transition ${
-                viewMode === 'home' || viewMode === 'report'
-                  ? 'bg-oxxoYellow text-slate-900 shadow-sm'
-                  : 'bg-white/15 hover:bg-white/25 text-white'
-              }`}
-            >
-              <Home className="w-4 h-4" />
-              Inicio
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setViewMode('history')}
-              className={`inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-lg transition ${
-                viewMode === 'history'
-                  ? 'bg-oxxoYellow text-slate-900 shadow-sm'
-                  : 'bg-white/15 hover:bg-white/25 text-white'
-              }`}
-            >
-              <History className="w-4 h-4" />
-              Histórico ({history.length})
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setViewMode('config')}
-              className={`inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-lg transition ${
-                viewMode === 'config'
-                  ? 'bg-oxxoYellow text-slate-900 shadow-sm'
-                  : 'bg-white/15 hover:bg-white/25 text-white'
-              }`}
-            >
-              <Settings className="w-4 h-4" />
-              Config ({totalActiveAisles})
-            </button>
-
-            {reports && (
+            {sidebarTab === 'faltante' && (
               <button
                 type="button"
-                onClick={() =>
-                  exportLneWorkbook(
-                    reports,
-                    activeCedis?.name,
-                    activeCedis?.code,
-                    activeShiftObj.label
-                  )
-                }
-                className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3.5 py-2 rounded-lg transition shadow-sm"
+                onClick={() => setLneSubTab('history')}
+                className={`inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-lg transition ${
+                  lneSubTab === 'history'
+                    ? 'bg-oxxoYellow text-slate-900'
+                    : 'bg-white/15 hover:bg-white/25 text-white'
+                }`}
               >
-                <Download className="w-4 h-4" />
-                Exportar Excel
+                <History className="w-4 h-4" />
+                Histórico ({history.length})
               </button>
             )}
 
-            {/* Botón Reiniciar información y volver al inicio conservando configuración */}
-            <button
-              type="button"
-              onClick={handleResetAndGoHome}
-              title="Limpia los datos cargados y vuelve a la pantalla inicial manteniendo la configuración de tus CEDIS"
-              className="inline-flex items-center gap-1.5 bg-white text-oxxoRed hover:bg-red-50 text-xs font-bold px-3.5 py-2 rounded-lg transition shadow-sm"
-            >
-              <RotateCcw className="w-4 h-4" />
-              Reiniciar e Inicio
-            </button>
+            {reports && sidebarTab === 'faltante' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => exportLneWorkbook(reports, activeShift.label)}
+                  className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3.5 py-2 rounded-lg transition shadow-sm"
+                >
+                  <Download className="w-4 h-4" />
+                  Exportar Excel
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleResetAll}
+                  className="inline-flex items-center gap-1.5 bg-white text-oxxoRed hover:bg-red-50 text-xs font-bold px-3.5 py-2 rounded-lg transition shadow-sm"
+                >
+                  <Upload className="w-4 h-4" />
+                  Nuevo archivo
+                </button>
+              </>
+            )}
           </div>
         </div>
       </header>
 
-      {/* Contenido principal */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-6 space-y-6">
-        {/* Pestañas de áreas cuando se está viendo el reporte */}
-        {reports && viewMode === 'report' && (
-          <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
+      <div className="flex-1 flex relative">
+        {/* Pestañas laterales: Dashboard titular arriba y subcarpetas debajo */}
+        <aside
+          onMouseEnter={handleSidebarMouseEnter}
+          onMouseLeave={handleSidebarMouseLeave}
+          className={`bg-oxxoDark text-white border-r border-slate-700 shrink-0 transition-all duration-200 flex flex-col justify-between py-4 z-20 ${
+            sidebarExpanded ? 'w-60 px-3' : 'w-14 items-center px-1.5'
+          }`}
+        >
+          <div className="space-y-2 w-full">
+            <div
+              className={`flex items-center ${
+                sidebarExpanded ? 'justify-between px-1' : 'justify-center'
+              } text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1`}
+            >
+              {sidebarExpanded && <span>Módulos</span>}
+              <button
+                type="button"
+                onClick={() => setSidebarExpanded((prev) => !prev)}
+                title={sidebarExpanded ? 'Contraer barra' : 'Expandir barra'}
+                className="p-1 rounded hover:bg-white/10 text-slate-300"
+              >
+                {sidebarExpanded ? (
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronRight className="w-3.5 h-3.5" />
+                )}
+              </button>
+            </div>
+
+            {/* Titular principal: Dashboard */}
             <button
               type="button"
-              onClick={() => setReportTab('piezas')}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition ${
-                reportTab === 'piezas'
-                  ? 'bg-oxxoRed text-white shadow-sm'
-                  : 'bg-white text-slate-600 hover:bg-slate-200 border border-slate-200'
+              onClick={() => {
+                setSidebarTab('dashboard');
+                setSidebarExpanded(false);
+              }}
+              title="Dashboard"
+              className={`w-full flex items-center ${
+                sidebarExpanded ? 'gap-3 px-3' : 'justify-center px-0'
+              } py-2.5 rounded-lg text-xs font-extrabold transition ${
+                sidebarTab === 'dashboard'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'bg-white/10 text-white hover:bg-white/20'
               }`}
             >
-              <Layers className="w-4 h-4" />
-              LNE PIEZAS ({reports.piezas.length})
+              <LayoutDashboard className="w-4 h-4 shrink-0" />
+              {sidebarExpanded && <span className="truncate">Dashboard</span>}
             </button>
 
-            <button
-              type="button"
-              onClick={() => setReportTab('refri')}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition ${
-                reportTab === 'refri'
-                  ? 'bg-oxxoRed text-white shadow-sm'
-                  : 'bg-white text-slate-600 hover:bg-slate-200 border border-slate-200'
+            {/* Sub-carpetas debajo de Dashboard */}
+            <div
+              className={`space-y-1.5 pt-1 ${
+                sidebarExpanded
+                  ? 'pl-2.5 ml-2 border-l border-slate-600/80'
+                  : 'border-t border-slate-700/70 pt-2'
               }`}
             >
-              <Snowflake className="w-4 h-4" />
-              LNE REFRI ({reports.refri.length})
-            </button>
+              {sidebarExpanded && (
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 px-1 pb-0.5">
+                  Subcarpetas
+                </div>
+              )}
 
+              {/* Subcarpeta 1: Faltante operativo */}
+              <button
+                type="button"
+                onClick={() => {
+                  setSidebarTab('faltante');
+                  if (lneSubTab === 'history') setLneSubTab('piezas');
+                  setSidebarExpanded(false);
+                }}
+                title="Faltante operativo"
+                className={`w-full flex items-center ${
+                  sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
+                } py-2 rounded-lg text-xs font-bold transition ${
+                  sidebarTab === 'faltante'
+                    ? 'bg-oxxoRed text-white shadow-sm'
+                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                {sidebarExpanded && (
+                  <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
+                )}
+                <Layers className="w-4 h-4 shrink-0" />
+                {sidebarExpanded && <span className="truncate">Faltante operativo</span>}
+              </button>
+
+              {/* Subcarpeta 2: Seguimiento tiendas */}
+              <button
+                type="button"
+                onClick={() => {
+                  setSidebarTab('tiendas');
+                  setSidebarExpanded(false);
+                }}
+                title="Seguimiento tiendas"
+                className={`w-full flex items-center ${
+                  sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
+                } py-2 rounded-lg text-xs font-bold transition ${
+                  sidebarTab === 'tiendas'
+                    ? 'bg-oxxoYellow text-slate-900 shadow-sm'
+                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                {sidebarExpanded && (
+                  <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
+                )}
+                <Store className="w-4 h-4 shrink-0" />
+                {sidebarExpanded && <span className="truncate">Seguimiento tiendas</span>}
+              </button>
+            </div>
+          </div>
+
+          {/* Botón Configuración abajo en la barra lateral */}
+          <div className="w-full pt-4 border-t border-slate-700/80">
             <button
               type="button"
-              onClick={() => setReportTab('cajas')}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition ${
-                reportTab === 'cajas'
-                  ? 'bg-oxxoRed text-white shadow-sm'
-                  : 'bg-white text-slate-600 hover:bg-slate-200 border border-slate-200'
+              onClick={() => {
+                setConfigInitialSection(
+                  sidebarTab === 'tiendas' ? 'tiendas' : 'faltante'
+                );
+                setSidebarTab('config');
+                setSidebarExpanded(false);
+              }}
+              title="Configuración"
+              className={`w-full flex items-center ${
+                sidebarExpanded ? 'gap-3 px-3' : 'justify-center px-0'
+              } py-2.5 rounded-lg text-xs font-bold transition ${
+                sidebarTab === 'config'
+                  ? 'bg-oxxoYellow text-slate-900 shadow-sm'
+                  : 'text-slate-300 hover:bg-white/10 hover:text-white'
               }`}
             >
-              <Package className="w-4 h-4" />
-              LNE CAJAS ({reports.cajas.length})
+              <Settings
+                className={`w-4 h-4 shrink-0 ${
+                  sidebarTab === 'config' ? 'text-slate-900' : 'text-oxxoYellow'
+                }`}
+              />
+              {sidebarExpanded && <span className="truncate">Configuración</span>}
             </button>
           </div>
-        )}
+        </aside>
 
-        {/* Vista Histórico */}
-        {viewMode === 'history' && (
-          <HistoryPanel
-            history={history}
-            activeHistoryId={activeHistoryId}
-            onLoadEntry={handleLoadHistoryEntry}
-            onDeleteEntry={handleDeleteHistoryEntry}
-            onClearHistory={handleClearHistory}
-            onBackToMain={handleBackFromSubpage}
-            hasLoadedReport={Boolean(reports)}
-          />
-        )}
+        {/* Contenido principal */}
+        <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-6 space-y-6">
+          {/* Vista 1: Dashboard */}
+          {sidebarTab === 'dashboard' && (
+            <section className="space-y-6">
+              <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-extrabold text-slate-800 dark:text-white">
+                    Dashboard — Portal operaciones ({displayCedis})
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Resumen general por módulo · {activeShift.label}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSidebarTab('faltante')}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-oxxoRed hover:bg-red-700 text-white transition"
+                  >
+                    <Layers className="w-3.5 h-3.5" />
+                    Ir a Faltante operativo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSidebarTab('tiendas')}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-oxxoYellow hover:bg-amber-400 text-slate-900 transition"
+                  >
+                    <Store className="w-3.5 h-3.5" />
+                    Ir a Seguimiento tiendas
+                  </button>
+                </div>
+              </div>
 
-        {/* Vista Configuración Multi-CEDIS */}
-        {viewMode === 'config' && (
-          <ConfigPanel
-            cedisList={cedisState.cedisList}
-            activeCedis={activeCedis}
-            onSelectCedis={handleSelectCedis}
-            onAddCedis={handleAddCedis}
-            onUpdateCedisMeta={handleUpdateCedisMeta}
-            onDeleteCedis={handleDeleteCedis}
-            onSaveConfig={handleSaveCedisConfig}
-            onResetDefaults={(cedisId) =>
-              handleSaveCedisConfig(cedisId, createEmptyCedisConfig())
-            }
-            onBackToMain={handleBackFromSubpage}
-            hasLoadedReport={Boolean(reports)}
-          />
-        )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div
+                  onClick={() => setSidebarTab('faltante')}
+                  className="cursor-pointer rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm hover:border-oxxoRed transition"
+                >
+                  <span className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">
+                    Faltante operativo (Ítems)
+                  </span>
+                  <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">
+                    {totalFaltanteCount}
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                    Piezas: {piezasCount} · Refri: {refriCount} · Cajas: {cajasCount}
+                  </p>
+                </div>
 
-        {/* Vista Inicio / Carga de Excel */}
-        {viewMode === 'home' && (
-          <FileUploader
-            activeCedis={activeCedis}
-            cedisList={cedisState.cedisList}
-            onSelectCedis={handleSelectCedis}
-            onOpenConfig={() => setViewMode('config')}
-            onFileLoaded={handleFileLoaded}
-            error={error}
-            historyCount={history.length}
-            onOpenHistory={() => setViewMode('history')}
-          />
-        )}
+                <div
+                  onClick={() => setSidebarTab('tiendas')}
+                  className="cursor-pointer rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm hover:border-oxxoRed transition"
+                >
+                  <span className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">
+                    Tiendas cerradas
+                  </span>
+                  <div className="text-2xl font-extrabold text-oxxoRed mt-1">
+                    {closedCount}
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                    Seguimiento tiendas
+                  </p>
+                </div>
 
-        {/* Vistas de Reporte */}
-        {reports && viewMode === 'report' && reportTab === 'piezas' && (
-          <ReportTable
-            title={`LINEAS ELIMINADAS (PIEZAS) • ${activeShiftObj.shortLabel.toUpperCase()}`}
-            cedisName={activeCedis?.name}
-            rows={reports.piezas}
-            includeUda={false}
-            commentsCatalog={activeConfig.commentsCatalog}
-            selectedShiftId={selectedShiftId}
-            onSelectShift={handleShiftChange}
-            shiftCounts={shiftCounts}
-            onUpdateComment={(id, val) => handleUpdateComment('piezas', id, val)}
-            onBulkUpdateComments={(ids, val) => handleBulkUpdateComments('piezas', ids, val)}
-          />
-        )}
+                <div
+                  onClick={() => setSidebarTab('tiendas')}
+                  className="cursor-pointer rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm hover:border-emerald-600 transition"
+                >
+                  <span className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">
+                    Aperturas
+                  </span>
+                  <div className="text-2xl font-extrabold text-emerald-600 mt-1">
+                    {openingsCount}
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                    Seguimiento tiendas
+                  </p>
+                </div>
 
-        {reports && viewMode === 'report' && reportTab === 'refri' && (
-          <ReportTable
-            title={`LINEAS ELIMINADAS (REFRI) • ${activeShiftObj.shortLabel.toUpperCase()}`}
-            cedisName={activeCedis?.name}
-            rows={reports.refri}
-            includeUda={true}
-            commentsCatalog={activeConfig.commentsCatalog}
-            selectedShiftId={selectedShiftId}
-            onSelectShift={handleShiftChange}
-            shiftCounts={shiftCounts}
-            onUpdateComment={(id, val) => handleUpdateComment('refri', id, val)}
-            onBulkUpdateComments={(ids, val) => handleBulkUpdateComments('refri', ids, val)}
-          />
-        )}
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+                  <span className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">
+                    Total tiendas enlistadas
+                  </span>
+                  <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">
+                    {totalStoresCount}
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                    Reportes LNE guardados: {history.length}
+                  </p>
+                </div>
+              </div>
+            </section>
+          )}
 
-        {reports && viewMode === 'report' && reportTab === 'cajas' && (
-          <ReportTable
-            title={`LINEAS ELIMINADAS (CAJAS) • ${activeShiftObj.shortLabel.toUpperCase()}`}
-            cedisName={activeCedis?.name}
-            rows={reports.cajas}
-            includeUda={false}
-            commentsCatalog={activeConfig.commentsCatalog}
-            selectedShiftId={selectedShiftId}
-            onSelectShift={handleShiftChange}
-            shiftCounts={shiftCounts}
-            onUpdateComment={(id, val) => handleUpdateComment('cajas', id, val)}
-            onBulkUpdateComments={(ids, val) => handleBulkUpdateComments('cajas', ids, val)}
-          />
-        )}
-      </main>
+          {/* Vista 2: Faltante operativo (con su configuración abajo) */}
+          {sidebarTab === 'faltante' && (
+            <div className="space-y-8">
+              {reports && (
+                <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+                  <button
+                    type="button"
+                    onClick={() => setLneSubTab('piezas')}
+                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition ${
+                      lneSubTab === 'piezas'
+                        ? 'bg-oxxoRed text-white shadow-sm'
+                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-200 border border-slate-200 dark:border-slate-800'
+                    }`}
+                  >
+                    <Layers className="w-4 h-4" />
+                    LNE PIEZAS ({reports.piezas.length})
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setLneSubTab('refri')}
+                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition ${
+                      lneSubTab === 'refri'
+                        ? 'bg-oxxoRed text-white shadow-sm'
+                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-200 border border-slate-200 dark:border-slate-800'
+                    }`}
+                  >
+                    <Snowflake className="w-4 h-4" />
+                    LNE REFRI ({reports.refri.length})
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setLneSubTab('cajas')}
+                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition ${
+                      lneSubTab === 'cajas'
+                        ? 'bg-oxxoRed text-white shadow-sm'
+                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-200 border border-slate-200 dark:border-slate-800'
+                    }`}
+                  >
+                    <Package className="w-4 h-4" />
+                    LNE CAJAS ({reports.cajas.length})
+                  </button>
+                </div>
+              )}
+
+              {lneSubTab === 'history' && (
+                <HistoryPanel
+                  history={history}
+                  activeHistoryId={activeHistoryId}
+                  onLoadEntry={handleLoadHistoryEntry}
+                  onDeleteEntry={handleDeleteHistoryEntry}
+                  onClearHistory={handleClearHistory}
+                />
+              )}
+
+              {!reports && lneSubTab !== 'history' && (
+                <FileUploader
+                  onFileLoaded={handleFileLoaded}
+                  error={error}
+                  historyCount={history.length}
+                  onOpenHistory={() => setLneSubTab('history')}
+                />
+              )}
+
+              {reports && lneSubTab === 'piezas' && (
+                <ReportTable
+                  title={`FALTANTE OPERATIVO (PIEZAS) • ${activeShift.shortLabel.toUpperCase()}`}
+                  rows={reports.piezas}
+                  includeUda={false}
+                  commentsCatalog={config.commentsCatalog}
+                  onUpdateComment={(id, val) => handleUpdateComment('piezas', id, val)}
+                  onBulkUpdateComments={(ids, val) => handleBulkUpdateComments('piezas', ids, val)}
+                />
+              )}
+
+              {reports && lneSubTab === 'refri' && (
+                <ReportTable
+                  title={`FALTANTE OPERATIVO (REFRI) • ${activeShift.shortLabel.toUpperCase()}`}
+                  rows={reports.refri}
+                  includeUda={true}
+                  commentsCatalog={config.commentsCatalog}
+                  onUpdateComment={(id, val) => handleUpdateComment('refri', id, val)}
+                  onBulkUpdateComments={(ids, val) => handleBulkUpdateComments('refri', ids, val)}
+                />
+              )}
+
+              {reports && lneSubTab === 'cajas' && (
+                <ReportTable
+                  title={`FALTANTE OPERATIVO (CAJAS) • ${activeShift.shortLabel.toUpperCase()}`}
+                  rows={reports.cajas}
+                  includeUda={false}
+                  commentsCatalog={config.commentsCatalog}
+                  onUpdateComment={(id, val) => handleUpdateComment('cajas', id, val)}
+                  onBulkUpdateComments={(ids, val) => handleBulkUpdateComments('cajas', ids, val)}
+                />
+              )}
+
+              {/* Configuración de Faltante Operativo hasta abajo */}
+              <ConfigPanel
+                config={config}
+                onSaveConfig={handleSaveConfig}
+                onResetDefaults={() =>
+                  handleSaveConfig({
+                    ...DEFAULT_CONFIG,
+                    storesCommentsCatalog: DEFAULT_STORES_COMMENTS_CATALOG,
+                  })
+                }
+                cedisName={cedisName}
+                onChangeCedis={setCedisName}
+                darkMode={darkMode}
+                onToggleDarkMode={setDarkMode}
+                initialSection="faltante"
+              />
+            </div>
+          )}
+
+          {/* Vista 3: Seguimiento tiendas (SIN configuración de líneas eliminadas) */}
+          {sidebarTab === 'tiendas' && (
+            <StoresTab
+              closedStores={storesData.closedStores}
+              openingsStores={storesData.openingsStores}
+              storesCommentsCatalog={config.storesCommentsCatalog}
+              onUpdateComment={handleUpdateStoreComment}
+              onFileLoaded={handleStoresFileLoaded}
+              error={storesError}
+              fileName={storesData.sourceFile}
+            />
+          )}
+
+          {/* Vista 4: Configuración completa desde botón Configuración */}
+          {sidebarTab === 'config' && (
+            <ConfigPanel
+              config={config}
+              onSaveConfig={handleSaveConfig}
+              onResetDefaults={() =>
+                handleSaveConfig({
+                  ...DEFAULT_CONFIG,
+                  storesCommentsCatalog: DEFAULT_STORES_COMMENTS_CATALOG,
+                })
+              }
+              cedisName={cedisName}
+              onChangeCedis={setCedisName}
+              darkMode={darkMode}
+              onToggleDarkMode={setDarkMode}
+              initialSection={configInitialSection}
+            />
+          )}
+        </main>
+      </div>
     </div>
   );
 }
