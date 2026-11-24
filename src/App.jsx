@@ -1330,7 +1330,7 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* 4 & 5. Faltante operativo arriba + Tiendas de SAL300 sin cerveza debajo */}
+                {/* 4, 5 & 6. Faltante operativo arriba -> Tiendas de SAL300 sin cerveza -> Surtidores debajo */}
                 <div className="xl:col-span-2 py-1.5 space-y-5">
                   <div
                     onClick={() => setSidebarTab('faltante')}
@@ -1366,11 +1366,11 @@ export default function App() {
                     </p>
                   </div>
 
-                  {/* Tiendas de SAL300 sin cerveza debajo de Faltante Operativo */}
-                  <div className="space-y-2">
+                  {/* Tiendas de SAL300 sin cerveza */}
+                  <div className="space-y-2 pb-4 border-b border-slate-200/80 dark:border-slate-800/80">
                     <div
                       onClick={() => setSidebarTab('tiendas')}
-                      className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
+                      className="cursor-pointer pb-2 border-b border-slate-200/60 dark:border-slate-800/60"
                     >
                       <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                         Tiendas de SAL300 sin cerveza
@@ -1379,12 +1379,12 @@ export default function App() {
                         {beerStores.length}
                       </div>
                     </div>
-                    <div className="overflow-y-auto max-h-48 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
+                    <div className="overflow-y-auto max-h-40 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
                       {beerStores.length === 0 ? (
-                        <div className="py-3 text-slate-400">Sin tiendas de SAL300 sin cerveza.</div>
+                        <div className="py-2 text-slate-400">Sin tiendas de SAL300 sin cerveza.</div>
                       ) : (
                         beerStores.map((b) => (
-                          <div key={b.id} className="py-2 flex items-center justify-between gap-2">
+                          <div key={b.id} className="py-1.5 flex items-center justify-between gap-2">
                             <div className="truncate">
                               <span className="font-mono font-bold text-slate-800 dark:text-slate-100 mr-1.5">
                                 {b.retek || '—'}
@@ -1401,104 +1401,104 @@ export default function App() {
                       )}
                     </div>
                   </div>
-                </div>
 
-                {/* 6. Total surtidores debajo de tiendas sin cerveza + estado por área + Mostrar más */}
-                <div className="xl:col-span-2 py-1.5 space-y-3">
-                  <div
-                    onClick={() => setSidebarTab('plantillas')}
-                    className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
-                  >
-                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      Total surtidores
-                    </span>
-                    <div className="text-3xl font-extrabold text-emerald-600 mt-0.5">
-                      {dashboardPlantillaStats.totalSurtidores}
-                    </div>
-                  </div>
-
-                  <div className="divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
-                    {dashboardPlantillaStats.surtidoresPorArea.length === 0 ? (
-                      <div className="py-2 text-slate-400">Sin áreas de surtido.</div>
-                    ) : (
-                      dashboardPlantillaStats.surtidoresPorArea.map((item) => (
-                        <div
-                          key={item.equipo}
-                          className="py-1.5 flex items-center justify-between gap-2"
-                        >
-                          <span className="font-semibold text-slate-700 dark:text-slate-200 truncate">
-                            {item.equipo}
-                          </span>
-                          <span className="text-sm font-black text-emerald-600">
-                            {item.count}
-                          </span>
-                        </div>
-                      ))
-                    )}
-                  </div>
-
-                  <div className="space-y-1.5 pt-1 border-t border-slate-200/80 dark:border-slate-800/80 text-xs">
-                    {dashboardPlantillaStats.porAreaResumen.map((arInfo) => (
-                      <div
-                        key={`res-${arInfo.area}`}
-                        className="flex items-center justify-between gap-2 py-1"
-                      >
-                        <span className="font-bold text-slate-700 dark:text-slate-200">
-                          {arInfo.area} · {arInfo.pctAsistencia}% asist.
-                        </span>
-                        <span
-                          className={`text-[10px] font-extrabold ${
-                            arInfo.completo ? 'text-emerald-600' : 'text-red-600'
-                          }`}
-                        >
-                          {arInfo.completo ? 'Completo' : 'Incompleto'}
-                        </span>
+                  {/* Indicador de surtidores movido debajo de Tiendas de SAL300 sin cerveza */}
+                  <div className="space-y-2.5">
+                    <div
+                      onClick={() => setSidebarTab('plantillas')}
+                      className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
+                    >
+                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        Total surtidores
+                      </span>
+                      <div className="text-3xl font-extrabold text-emerald-600 mt-0.5">
+                        {dashboardPlantillaStats.totalSurtidores}
                       </div>
-                    ))}
-                  </div>
+                    </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setShowMorePlantillaDash((prev) => !prev)}
-                    className="text-[11px] font-bold text-oxxoRed hover:underline"
-                  >
-                    {showMorePlantillaDash ? 'Mostrar menos' : 'Mostrar más'}
-                  </button>
-
-                  {showMorePlantillaDash && (
-                    <div className="pt-2 space-y-3 border-t border-slate-200/80 dark:border-slate-800/80 text-xs">
-                      {dashboardPlantillaStats.porAreaResumen.map((arInfo) => (
-                        <div key={`more-${arInfo.area}`} className="space-y-1">
-                          <div className="text-[10px] font-extrabold uppercase text-slate-600 dark:text-slate-300">
-                            {arInfo.area} ({arInfo.pctAsistencia}% ·{' '}
-                            {arInfo.completo ? 'Completo' : 'Incompleto'})
+                    <div className="divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
+                      {dashboardPlantillaStats.surtidoresPorArea.length === 0 ? (
+                        <div className="py-2 text-slate-400">Sin áreas de surtido.</div>
+                      ) : (
+                        dashboardPlantillaStats.surtidoresPorArea.map((item) => (
+                          <div
+                            key={item.equipo}
+                            className="py-1.5 flex items-center justify-between gap-2"
+                          >
+                            <span className="font-semibold text-slate-700 dark:text-slate-200 truncate">
+                              {item.equipo}
+                            </span>
+                            <span className="text-sm font-black text-emerald-600">
+                              {item.count}
+                            </span>
                           </div>
-                          {arInfo.otrosEquiposArea.map((eq) => (
-                            <div
-                              key={eq.equipo}
-                              className="flex items-center justify-between py-0.5 text-slate-700 dark:text-slate-200"
-                            >
-                              <span className="truncate">{eq.equipo}</span>
-                              <span className="font-bold">{eq.count}</span>
-                            </div>
-                          ))}
-                          {arInfo.ausentesArea.length > 0 && (
-                            <div className="space-y-0.5 pl-2 border-l border-red-300">
-                              {arInfo.ausentesArea.map((a) => (
-                                <div
-                                  key={a.id}
-                                  className="flex items-center justify-between text-[11px] text-red-600"
-                                >
-                                  <span className="truncate">{a.nombre}</span>
-                                  <span className="font-bold">{a.asistencia}</span>
-                                </div>
-                              ))}
-                            </div>
-                          )}
+                        ))
+                      )}
+                    </div>
+
+                    <div className="space-y-1.5 pt-1 border-t border-slate-200/80 dark:border-slate-800/80 text-xs">
+                      {dashboardPlantillaStats.porAreaResumen.map((arInfo) => (
+                        <div
+                          key={`res-${arInfo.area}`}
+                          className="flex items-center justify-between gap-2 py-1"
+                        >
+                          <span className="font-bold text-slate-700 dark:text-slate-200">
+                            {arInfo.area} · {arInfo.pctAsistencia}% asist.
+                          </span>
+                          <span
+                            className={`text-[10px] font-extrabold ${
+                              arInfo.completo ? 'text-emerald-600' : 'text-red-600'
+                            }`}
+                          >
+                            {arInfo.completo ? 'Completo' : 'Incompleto'}
+                          </span>
                         </div>
                       ))}
                     </div>
-                  )}
+
+                    <button
+                      type="button"
+                      onClick={() => setShowMorePlantillaDash((prev) => !prev)}
+                      className="text-[11px] font-bold text-oxxoRed hover:underline"
+                    >
+                      {showMorePlantillaDash ? 'Mostrar menos' : 'Mostrar más'}
+                    </button>
+
+                    {showMorePlantillaDash && (
+                      <div className="pt-2 space-y-3 border-t border-slate-200/80 dark:border-slate-800/80 text-xs">
+                        {dashboardPlantillaStats.porAreaResumen.map((arInfo) => (
+                          <div key={`more-${arInfo.area}`} className="space-y-1">
+                            <div className="text-[10px] font-extrabold uppercase text-slate-600 dark:text-slate-300">
+                              {arInfo.area} ({arInfo.pctAsistencia}% ·{' '}
+                              {arInfo.completo ? 'Completo' : 'Incompleto'})
+                            </div>
+                            {arInfo.otrosEquiposArea.map((eq) => (
+                              <div
+                                key={eq.equipo}
+                                className="flex items-center justify-between py-0.5 text-slate-700 dark:text-slate-200"
+                              >
+                                <span className="truncate">{eq.equipo}</span>
+                                <span className="font-bold">{eq.count}</span>
+                              </div>
+                            ))}
+                            {arInfo.ausentesArea.length > 0 && (
+                              <div className="space-y-0.5 pl-2 border-l border-red-300">
+                                {arInfo.ausentesArea.map((a) => (
+                                  <div
+                                    key={a.id}
+                                    className="flex items-center justify-between text-[11px] text-red-600"
+                                  >
+                                    <span className="truncate">{a.nombre}</span>
+                                    <span className="font-bold">{a.asistencia}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             </section>
