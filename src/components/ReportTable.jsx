@@ -212,10 +212,20 @@ export default function ReportTable({
       const opt = String(rawOpt || '').trim();
       if (!opt) continue;
 
-      if (opt.toLowerCase() === 'operacion') {
+      const normOpt = opt
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+
+      if (normOpt === 'operacion') {
         const userMap = new Map();
         for (const r of rows) {
-          const isOpRow = String(r.comentario || '').trim().toLowerCase() === 'operacion';
+          const rowCommNorm = String(r.comentario || '')
+            .trim()
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '');
+          const isOpRow = rowCommNorm === 'operacion';
           const linesVal = Number(r.sumaTotal) || 0;
           if (r.userLines && Object.keys(r.userLines).length > 0) {
             for (const [uName, uCount] of Object.entries(r.userLines)) {
@@ -727,91 +737,100 @@ export default function ReportTable({
             </table>
           </div>
 
-          {/* Listado y gráfica de ítems que impactaron con su porcentaje */}
-          <div className="px-4 pb-4 pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
-            <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
-              <ListChecks className="w-4 h-4 text-oxxoRed" />
-              Ítems que impactaron ({impactedItems.length})
-            </div>
-            <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
-              {impactedItems.slice(0, 12).map((it) => {
-                const barPct = Math.min(Math.max(Number(it.pct) || 0, 4), 100);
-                return (
-                  <div
-                    key={it.item}
-                    onClick={() => handleColFilterChange('item', it.item)}
-                    className="cursor-pointer space-y-1 text-xs"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono font-bold text-slate-800 dark:text-slate-100 truncate pr-2">
-                        {it.item} · <span className="font-sans font-normal">{it.producto}</span>
-                      </span>
-                      <span className="font-bold text-slate-900 dark:text-white whitespace-nowrap">
-                        {it.totalLineas.toLocaleString('es-MX')} ({it.pct}%)
-                      </span>
-                    </div>
-                    <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-oxxoRed rounded-full transition-all duration-300"
-                        style={{ width: `${barPct}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
         </div>
 
-        {/* Gráfica reflejando lo elegido en Configuración */}
+        {/* Columna derecha: Gráfica por selección + Ítems que impactaron */}
         {showSummary && (
-          <div className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
-            <div className="bg-oxxoDark text-white px-4 py-2.5 flex items-center justify-between text-xs font-bold">
-              <span className="flex items-center gap-2">
-                <BarChart3 className="w-4 h-4 text-oxxoYellow" />
-                Gráfica por Selección
-              </span>
-              <span className="text-[11px] font-normal text-slate-300">
-                Total líneas: {totalEliminatedLines.toLocaleString('es-MX')}
-              </span>
+          <div className="lg:col-span-4 space-y-4">
+            <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
+              <div className="bg-oxxoDark text-white px-4 py-2.5 flex items-center justify-between text-xs font-bold">
+                <span className="flex items-center gap-2">
+                  <BarChart3 className="w-4 h-4 text-oxxoYellow" />
+                  Gráfica por Selección
+                </span>
+                <span className="text-[11px] font-normal text-slate-300">
+                  Total líneas: {totalEliminatedLines.toLocaleString('es-MX')}
+                </span>
+              </div>
+
+              <div className="p-4 space-y-4">
+                {configuredChartSeries.length === 0 ? (
+                  <div className="text-center py-6 text-xs text-slate-400">
+                    Elige en <strong>Configuración → Faltante operativo</strong> qué comentarios graficar.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {configuredChartSeries.map((sItem, idx) => {
+                      const widthPct = Math.round((sItem.value / maxChartSeriesVal) * 100);
+                      const barColor = BAR_COLORS[idx % BAR_COLORS.length];
+
+                      return (
+                        <div key={sItem.id} className="space-y-1">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-semibold text-slate-700 dark:text-slate-200 truncate pr-2">
+                              {sItem.label}
+                            </span>
+                            <span className="font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                              {sItem.value.toLocaleString('es-MX')}{' '}
+                              <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                                ({sItem.pct}%)
+                              </span>
+                            </span>
+                          </div>
+                          <div className="w-full h-3 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                            <div
+                              className={`h-full ${barColor} rounded-full transition-all duration-300`}
+                              style={{ width: `${Math.max(widthPct, 5)}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
 
-            <div className="p-4 space-y-4">
-              {configuredChartSeries.length === 0 ? (
-                <div className="text-center py-8 text-xs text-slate-400">
-                  Configura en <strong>Configuración → Faltante operativo</strong> qué graficar (ej.{' '}
-                  <strong>operacion</strong> para ver usuarios y líneas).
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {configuredChartSeries.map((sItem, idx) => {
-                    const widthPct = Math.round((sItem.value / maxChartSeriesVal) * 100);
-                    const barColor = BAR_COLORS[idx % BAR_COLORS.length];
-
+            <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
+              <div className="bg-oxxoDark text-white px-4 py-2.5 flex items-center justify-between text-xs font-bold">
+                <span className="flex items-center gap-2">
+                  <ListChecks className="w-4 h-4 text-oxxoYellow" />
+                  Ítems que impactaron ({impactedItems.length})
+                </span>
+              </div>
+              <div className="p-4 space-y-2.5 max-h-64 overflow-y-auto">
+                {impactedItems.length === 0 ? (
+                  <div className="text-center py-4 text-xs text-slate-400">
+                    Sin ítems registrados.
+                  </div>
+                ) : (
+                  impactedItems.map((it) => {
+                    const barPct = Math.min(Math.max(Number(it.pct) || 0, 4), 100);
                     return (
-                      <div key={sItem.id} className="space-y-1">
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-semibold text-slate-700 dark:text-slate-200 truncate pr-2">
-                            {sItem.label}
+                      <div
+                        key={it.item}
+                        onClick={() => handleColFilterChange('item', it.item)}
+                        className="cursor-pointer space-y-1 text-xs"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-mono font-bold text-slate-800 dark:text-slate-100 truncate pr-2">
+                            {it.item} · <span className="font-sans font-normal">{it.producto}</span>
                           </span>
                           <span className="font-bold text-slate-900 dark:text-white whitespace-nowrap">
-                            {sItem.value.toLocaleString('es-MX')}{' '}
-                            <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
-                              ({sItem.pct}%)
-                            </span>
+                            {it.totalLineas.toLocaleString('es-MX')} ({it.pct}%)
                           </span>
                         </div>
-                        <div className="w-full h-3 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                        <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                           <div
-                            className={`h-full ${barColor} rounded-full transition-all duration-300`}
-                            style={{ width: `${Math.max(widthPct, 5)}%` }}
+                            className="h-full bg-oxxoRed rounded-full transition-all duration-300"
+                            style={{ width: `${barPct}%` }}
                           />
                         </div>
                       </div>
                     );
-                  })}
-                </div>
-              )}
+                  })
+                )}
+              </div>
             </div>
           </div>
         )}

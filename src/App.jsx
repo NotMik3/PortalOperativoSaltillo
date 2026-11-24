@@ -16,7 +16,7 @@ import {
   Moon,
 } from 'lucide-react';
 import FileUploader from './components/FileUploader';
-import ConfigPanel, { DEFAULT_CEDIS_LIST } from './components/ConfigPanel';
+import ConfigPanel, { DEFAULT_CEDIS_LIST, DEFAULT_DEMAND_ALERT_RULES } from './components/ConfigPanel';
 import ReportTable from './components/ReportTable';
 import HistoryPanel from './components/HistoryPanel';
 import StoresTab from './components/StoresTab';
@@ -86,6 +86,17 @@ export default function App() {
       return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_SHIFTS_CONFIG;
     } catch {
       return DEFAULT_SHIFTS_CONFIG;
+    }
+  });
+
+  const [demandAlertRules, setDemandAlertRules] = useState(() => {
+    try {
+      const saved = localStorage.getItem('portal_operaciones_demand_rules_v1');
+      if (!saved) return DEFAULT_DEMAND_ALERT_RULES;
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_DEMAND_ALERT_RULES;
+    } catch {
+      return DEFAULT_DEMAND_ALERT_RULES;
     }
   });
 
@@ -270,6 +281,14 @@ export default function App() {
       // Ignorar
     }
   }, [shiftsConfig]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('portal_operaciones_demand_rules_v1', JSON.stringify(demandAlertRules));
+    } catch {
+      // Ignorar
+    }
+  }, [demandAlertRules]);
 
   useEffect(() => {
     try {
@@ -625,18 +644,20 @@ export default function App() {
     });
   }, [productionData]);
 
-  // Faltante operativo en Dashboard: muestra el último actualizado por turno a menos que elija General
+  // Faltante operativo en Dashboard: acumulado de los 3 turnos + turno elegido
   const dashboardFaltanteInfo = useMemo(() => {
+    const acc = buildAccumulatedReports(history, reports, activeHistoryId);
+    const accumulated3Shifts =
+      (acc?.piezas?.reduce((s, r) => s + (Number(r.sumaTotal) || 0), 0) || 0) +
+      (acc?.refri?.reduce((s, r) => s + (Number(r.sumaTotal) || 0), 0) || 0) +
+      (acc?.cajas?.reduce((s, r) => s + (Number(r.sumaTotal) || 0), 0) || 0);
+
     if (activeShift?.isGeneral) {
-      const acc = buildAccumulatedReports(history, reports, activeHistoryId);
-      const totalLines =
-        (acc?.piezas?.reduce((s, r) => s + (Number(r.sumaTotal) || 0), 0) || 0) +
-        (acc?.refri?.reduce((s, r) => s + (Number(r.sumaTotal) || 0), 0) || 0) +
-        (acc?.cajas?.reduce((s, r) => s + (Number(r.sumaTotal) || 0), 0) || 0);
       return {
-        totalLines,
+        accumulated3Shifts,
+        selectedShiftLines: accumulated3Shifts,
         updatedAt: lneUpdatedAt,
-        scopeLabel: 'General (Acumulado 3 Turnos)',
+        scopeLabel: 'General',
       };
     }
 
@@ -644,7 +665,7 @@ export default function App() {
       (h) => h.shift?.id === activeShift?.id
     );
     const targetReports = matchEntry?.reports || (reports ? reports : null);
-    const linesCount = targetReports
+    const shiftLines = targetReports
       ? (targetReports.piezas?.reduce((s, r) => s + (Number(r.sumaTotal) || 0), 0) || 0) +
         (targetReports.refri?.reduce((s, r) => s + (Number(r.sumaTotal) || 0), 0) || 0) +
         (targetReports.cajas?.reduce((s, r) => s + (Number(r.sumaTotal) || 0), 0) || 0)
@@ -652,7 +673,8 @@ export default function App() {
     const latestDate = matchEntry?.uploadedAt || lneUpdatedAt || '';
 
     return {
-      totalLines: linesCount,
+      accumulated3Shifts,
+      selectedShiftLines: shiftLines,
       updatedAt: latestDate,
       scopeLabel: activeShift?.shortLabel || activeShift?.id || 'Turno',
     };
@@ -665,6 +687,62 @@ export default function App() {
       ),
     [storesData.openingsStores]
   );
+
+  const demandTotalNumber = useMemo(
+    () => dashboardAreaBreakdown.reduce((acc, a) => acc + a.demanda, 0),
+    [dashboardAreaBreakdown]
+  );
+
+  const demandRestanteNumber = useMemo(
+    () => dashboardAreaBreakdown.reduce((acc, a) => acc + a.restante, 0),
+    [dashboardAreaBreakdown]
+  );
+
+  const demandDynamicStyle = useMemo(() => {
+    const sortedRules = [...(demandAlertRules || [])].sort(
+      (a, b) => Number(a.maxRemaining || 0) - Number(b.maxRemaining || 0)
+    );
+    const matched = sortedRules.find(
+      (r) => demandRestanteNumber < Number(r.maxRemaining || 0)
+    );
+    if (!matched) {
+      return {
+        textClass: 'text-white',
+        boxClass: 'bg-oxxoDark text-white',
+      };
+    }
+
+    const blinkClass = matched.blink ? 'animate-pulse' : '';
+    const colorMap = {
+      emerald: {
+        textClass: `text-emerald-400 ${blinkClass}`,
+        boxClass: 'bg-oxxoDark text-emerald-400 ring-2 ring-emerald-500/50',
+      },
+      amber: {
+        textClass: `text-amber-300 ${blinkClass}`,
+        boxClass: 'bg-oxxoDark text-amber-300 ring-2 ring-amber-400/50',
+      },
+      red: {
+        textClass: `text-red-400 ${blinkClass}`,
+        boxClass: 'bg-oxxoDark text-red-400 ring-2 ring-red-500/50',
+      },
+      sky: {
+        textClass: `text-sky-300 ${blinkClass}`,
+        boxClass: 'bg-oxxoDark text-sky-300 ring-2 ring-sky-400/50',
+      },
+      purple: {
+        textClass: `text-purple-300 ${blinkClass}`,
+        boxClass: 'bg-oxxoDark text-purple-300 ring-2 ring-purple-400/50',
+      },
+    };
+
+    return (
+      colorMap[matched.color] || {
+        textClass: `text-white ${blinkClass}`,
+        boxClass: 'bg-oxxoDark text-white',
+      }
+    );
+  }, [demandAlertRules, demandRestanteNumber]);
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors">
@@ -724,6 +802,26 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setDarkMode((prev) => !prev)}
+              title={darkMode ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              aria-label="Cambiar modo oscuro o claro"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-white/15 hover:bg-white/25 text-white transition"
+            >
+              {darkMode ? (
+                <>
+                  <Sun className="w-4 h-4 text-oxxoYellow" />
+                  <span>Claro</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="w-4 h-4 text-white" />
+                  <span>Oscuro</span>
+                </>
+              )}
+            </button>
+
             {sidebarTab === 'faltante' && (
               <button
                 type="button"
@@ -909,49 +1007,21 @@ export default function App() {
           {/* Vista 1: DASHBOARD */}
           {sidebarTab === 'dashboard' && (
             <section className="space-y-6">
-              <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-lg font-extrabold text-slate-800 dark:text-white uppercase">
-                    DASHBOARD — PORTAL OPERACIONES {displayCedis}
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Resumen general por módulo · {activeShift.label}
-                  </p>
-                </div>
 
-                <button
-                  type="button"
-                  onClick={() => setDarkMode((prev) => !prev)}
-                  title={darkMode ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-                  aria-label="Cambiar modo oscuro o claro"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-oxxoRed hover:text-oxxoRed transition"
-                >
-                  {darkMode ? (
-                    <>
-                      <Sun className="w-3.5 h-3.5 text-oxxoYellow" />
-                      <span>Claro</span>
-                    </>
-                  ) : (
-                    <>
-                      <Moon className="w-3.5 h-3.5 text-slate-600" />
-                      <span>Oscuro</span>
-                    </>
-                  )}
-                </button>
-              </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 items-start">
-                {/* 1. Demanda diaria: siempre General, solo el número arriba, surtido en verde y restante en gris */}
+                {/* 1. Demanda total destacada + restante sutil con color parpadeante configurable */}
                 <div
                   onClick={() => setSidebarTab('produccion')}
                   className="cursor-pointer rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm hover:border-oxxoRed transition space-y-3"
                 >
-                  <div className="rounded-xl bg-oxxoDark text-white px-3.5 py-2.5 text-right">
-                    <span className="text-2xl font-black">
-                      {dashboardAreaBreakdown
-                        .reduce((acc, a) => acc + a.demanda, 0)
-                        .toLocaleString('es-MX')}
-                    </span>
+                  <div className={`rounded-xl px-3.5 py-3 text-center transition ${demandDynamicStyle.boxClass}`}>
+                    <div className={`text-4xl font-black tracking-tight ${demandDynamicStyle.textClass}`}>
+                      {demandTotalNumber.toLocaleString('es-MX')}
+                    </div>
+                    <div className="text-[11px] font-medium opacity-75 mt-0.5">
+                      Restante: {demandRestanteNumber.toLocaleString('es-MX')}
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-3 gap-2 pt-1">
@@ -1074,11 +1144,11 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* 4. Faltante operativo: énfasis en el resultado, último actualizado por turno o General, parpadea en rojo si > 50 */}
+                {/* 4. Faltante operativo: acumulado de 3 turnos + turno elegido, parpadea en rojo si > 50, sin texto de alerta */}
                 <div
                   onClick={() => setSidebarTab('faltante')}
                   className={`cursor-pointer rounded-xl border p-5 shadow-sm transition flex flex-col justify-between ${
-                    dashboardFaltanteInfo.totalLines > 50
+                    dashboardFaltanteInfo.selectedShiftLines > 50
                       ? 'border-red-500 bg-red-50/50 dark:bg-red-950/30 ring-2 ring-red-500/30'
                       : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-oxxoRed'
                   }`}
@@ -1095,20 +1165,24 @@ export default function App() {
 
                     <div
                       className={`mt-3 text-4xl font-black tracking-tight ${
-                        dashboardFaltanteInfo.totalLines > 50
+                        dashboardFaltanteInfo.selectedShiftLines > 50
                           ? 'text-red-600 animate-pulse'
                           : 'text-slate-900 dark:text-white'
                       }`}
                     >
-                      {dashboardFaltanteInfo.totalLines.toLocaleString('es-MX')}
+                      {dashboardFaltanteInfo.selectedShiftLines.toLocaleString('es-MX')}
                     </div>
-                    <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 mt-1">
-                      Líneas por turno {dashboardFaltanteInfo.totalLines > 50 ? '· ¡Supera 50!' : ''}
-                    </p>
+
+                    <div className="mt-2 text-xs font-bold text-slate-700 dark:text-slate-200">
+                      Acumulado 3 turnos:{' '}
+                      <span className="text-oxxoRed">
+                        {dashboardFaltanteInfo.accumulated3Shifts.toLocaleString('es-MX')}
+                      </span>
+                    </div>
                   </div>
 
                   <p className="text-[10px] text-slate-400 mt-4 pt-2 border-t border-slate-100 dark:border-slate-800">
-                    Última act.: {formatLastUpdated(dashboardFaltanteInfo.updatedAt)}
+                    {formatLastUpdated(dashboardFaltanteInfo.updatedAt)}
                   </p>
                 </div>
               </div>
@@ -1257,6 +1331,8 @@ export default function App() {
               cedisList={cedisList}
               onUpdateCedisList={setCedisList}
               onChangeCedis={setCedisName}
+              demandAlertRules={demandAlertRules}
+              onUpdateDemandAlertRules={setDemandAlertRules}
               shiftsConfig={shiftsConfig}
               onUpdateShiftsConfig={handleUpdateShiftsConfig}
               darkMode={darkMode}

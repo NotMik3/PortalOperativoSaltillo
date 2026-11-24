@@ -41,8 +41,15 @@ export const COLOR_PALETTES = [
 
 // Pestañas ordenadas alfabéticamente:
 // Cedis -> Faltante operativo -> Personalizacion -> Rol de turnos -> Seguimiento a tiendas
+export const DEFAULT_DEMAND_ALERT_RULES = [
+  { id: 'r1', maxRemaining: 50000, color: 'emerald', blink: true },
+  { id: 'r2', maxRemaining: 100000, color: 'amber', blink: true },
+  { id: 'r3', maxRemaining: 200000, color: 'red', blink: true },
+];
+
 const CONFIG_TABS_ALPHABETICAL = [
   { id: 'cedis', label: 'Cedis', icon: Building2, activeClass: 'bg-oxxoRed text-white' },
+  { id: 'demanda', label: 'Demanda', icon: Layers, activeClass: 'bg-oxxoDark text-white' },
   { id: 'faltante', label: 'Faltante operativo', icon: Layers, activeClass: 'bg-oxxoRed text-white' },
   { id: 'apariencia', label: 'Personalizacion', icon: Palette, activeClass: 'bg-oxxoDark text-white' },
   { id: 'turnos', label: 'Rol de turnos', icon: Clock, activeClass: 'bg-emerald-700 text-white' },
@@ -57,6 +64,8 @@ export default function ConfigPanel({
   cedisList = DEFAULT_CEDIS_LIST,
   onUpdateCedisList,
   onChangeCedis,
+  demandAlertRules = DEFAULT_DEMAND_ALERT_RULES,
+  onUpdateDemandAlertRules,
   shiftsConfig = DEFAULT_SHIFTS_CONFIG,
   onUpdateShiftsConfig,
   darkMode = false,
@@ -78,6 +87,14 @@ export default function ConfigPanel({
   const [chartableComments, setChartableComments] = useState([]);
   const [commentsText, setCommentsText] = useState('');
   const [storesCommentsText, setStoresCommentsText] = useState('');
+  const [localDemandRules, setLocalDemandRules] = useState(
+    Array.isArray(demandAlertRules) && demandAlertRules.length > 0
+      ? demandAlertRules
+      : DEFAULT_DEMAND_ALERT_RULES
+  );
+  const [newRuleMax, setNewRuleMax] = useState('50000');
+  const [newRuleColor, setNewRuleColor] = useState('emerald');
+  const [newRuleBlink, setNewRuleBlink] = useState(true);
   const [localShifts, setLocalShifts] = useState(shiftsConfig);
   const [savedNotice, setSavedNotice] = useState(false);
 
@@ -105,7 +122,7 @@ export default function ConfigPanel({
     setCajasText((config.cajas || []).join('\n'));
     setUda5Text((config.uda5 || []).join('\n'));
     setPosibleUdaText((config.posibleUda || []).join('\n'));
-    setChartableComments(Array.isArray(config.chartableComments) ? config.chartableComments : []);
+    setChartableComments([]);
     setCommentsText((config.commentsCatalog || DEFAULT_COMMENTS_CATALOG).join('\n'));
     setStoresCommentsText(
       (config.storesCommentsCatalog || DEFAULT_STORES_COMMENTS_CATALOG).join('\n')
@@ -145,6 +162,9 @@ export default function ConfigPanel({
           ? parsedStoresComments
           : DEFAULT_STORES_COMMENTS_CATALOG,
     });
+    if (onUpdateDemandAlertRules) {
+      onUpdateDemandAlertRules(localDemandRules);
+    }
     if (onUpdateShiftsConfig) {
       onUpdateShiftsConfig(localShifts);
     }
@@ -405,6 +425,126 @@ export default function ConfigPanel({
         </div>
       )}
 
+            {/* Pestaña Demanda: parámetros y color parpadeante según restante */}
+      {activeConfigTab === 'demanda' && (
+        <div className="max-w-2xl rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-4">
+          <div>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+              Parámetros y Color de Demanda (según Restante)
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              Configura el límite del restante y el color con parpadeo para el indicador de demanda
+              en el Dashboard (ej. debajo de 50,000 verde, debajo de 100,000 amarillo, debajo de
+              200,000 rojo).
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="number"
+              value={newRuleMax}
+              onChange={(e) => setNewRuleMax(e.target.value)}
+              placeholder="Restante menor a..."
+              className="w-36 px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
+            />
+            <select
+              value={newRuleColor}
+              onChange={(e) => setNewRuleColor(e.target.value)}
+              className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-semibold focus:outline-none focus:border-oxxoRed"
+            >
+              <option value="emerald">Verde</option>
+              <option value="amber">Amarillo</option>
+              <option value="red">Rojo</option>
+              <option value="sky">Azul</option>
+              <option value="purple">Morado</option>
+            </select>
+            <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 px-2">
+              <input
+                type="checkbox"
+                checked={newRuleBlink}
+                onChange={(e) => setNewRuleBlink(e.target.checked)}
+                className="rounded border-slate-300 text-oxxoRed focus:ring-oxxoRed"
+              />
+              Parpadea
+            </label>
+            <button
+              type="button"
+              onClick={() => {
+                const lim = Number(newRuleMax);
+                if (Number.isNaN(lim) || lim <= 0) return;
+                setLocalDemandRules((prev) => [
+                  ...prev,
+                  {
+                    id: `r-${Date.now()}`,
+                    maxRemaining: lim,
+                    color: newRuleColor,
+                    blink: newRuleBlink,
+                  },
+                ]);
+              }}
+              className="inline-flex items-center gap-1 px-3.5 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Agregar regla
+            </button>
+          </div>
+
+          <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+            {localDemandRules.map((rule) => (
+              <div
+                key={rule.id}
+                className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs bg-white dark:bg-slate-950"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
+                    Restante &lt; {Number(rule.maxRemaining).toLocaleString('es-MX')}
+                  </span>
+                  <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 uppercase">
+                    {rule.color === 'emerald'
+                      ? 'Verde'
+                      : rule.color === 'amber'
+                      ? 'Amarillo'
+                      : rule.color === 'red'
+                      ? 'Rojo'
+                      : rule.color === 'sky'
+                      ? 'Azul'
+                      : 'Morado'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLocalDemandRules((prev) =>
+                        prev.map((item) =>
+                          item.id === rule.id ? { ...item, blink: !item.blink } : item
+                        )
+                      )
+                    }
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                      rule.blink
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-slate-200 text-slate-600'
+                    }`}
+                  >
+                    {rule.blink ? 'Parpadeo ON' : 'Parpadeo OFF'}
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLocalDemandRules((prev) => prev.filter((item) => item.id !== rule.id))
+                  }
+                  title="Quitar regla"
+                  className="p-1.5 text-slate-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-slate-800 rounded transition"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* 2. Faltante operativo */}
       {activeConfigTab === 'faltante' && (
         <div className="space-y-5">
@@ -507,17 +647,13 @@ export default function ConfigPanel({
           </div>
         </div>
 
-        {/* Selección de qué comentarios graficar en Faltante operativo */}
+        {/* Comentarios a graficar: solo los que aparecen en Comentarios Homologados, en blanco por defecto */}
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 p-4 space-y-2.5">
           <div className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
-            Elegir qué graficar en Faltante operativo
+            Comentarios a graficar
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Selecciona qué comentarios homologados deseas graficar. Si eliges{' '}
-            <strong>operacion</strong>, se graficarán los usuarios y la suma total de líneas que hicieron.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {Array.from(new Set([...parseLines(commentsText), 'operacion'])).map((optName) => {
+          <div className="flex flex-wrap gap-2 min-h-[34px]">
+            {parseLines(commentsText).map((optName) => {
               const active = chartableComments.some(
                 (x) => String(x).toLowerCase() === String(optName).toLowerCase()
               );
