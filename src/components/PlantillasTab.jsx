@@ -264,7 +264,6 @@ export default function PlantillasTab({
         <div className="flex flex-wrap items-center gap-2">
           {TRIPULACION_SHIFTS.map((tr) => {
             const isTrAct = currentTurno === tr;
-            const trCount = staff.filter((m) => (m.turno || 'Tripulacion A') === tr).length;
             return (
               <button
                 key={`trip-${tr}`}
@@ -276,7 +275,7 @@ export default function PlantillasTab({
                     : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
                 }`}
               >
-                {tr} ({trCount})
+                {tr}
               </button>
             );
           })}

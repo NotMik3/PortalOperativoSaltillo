@@ -980,12 +980,17 @@ export default function App() {
     const chosenComms = Array.isArray(config?.chartableComments) ? config.chartableComments : [];
     const chosenSet = new Set(chosenComms.map((c) => String(c).trim().toLowerCase()).filter(Boolean));
     const itemMap = new Map();
+    const udaMap = new Map();
+    const posibleUdaMap = new Map();
+
     for (const r of rows) {
       const commLower = String(r.comentario || '').trim().toLowerCase();
       if (chosenSet.size > 0 && !chosenSet.has(commLower)) continue;
       const code = String(r.item || 'SIN ITEM').trim();
       const desc = String(r.producto || '').trim();
       const qty = Number(r.sumaTotal) || 0;
+      const udaTag = String(r.uda || '').trim().toUpperCase();
+
       if (!itemMap.has(code)) {
         itemMap.set(code, { label: code, desc, total: qty });
       } else {
@@ -993,12 +998,39 @@ export default function App() {
         cur.total += qty;
         if (!cur.desc && desc) cur.desc = desc;
       }
+
+      if (udaTag === 'UDA5' || udaTag === 'UDA') {
+        if (!udaMap.has(code)) {
+          udaMap.set(code, { label: code, desc, total: qty });
+        } else {
+          const curU = udaMap.get(code);
+          curU.total += qty;
+          if (!curU.desc && desc) curU.desc = desc;
+        }
+      } else if (udaTag === 'POSIBLE UDA') {
+        if (!posibleUdaMap.has(code)) {
+          posibleUdaMap.set(code, { label: code, desc, total: qty });
+        } else {
+          const curP = posibleUdaMap.get(code);
+          curP.total += qty;
+          if (!curP.desc && desc) curP.desc = desc;
+        }
+      }
     }
+
     const topItems = Array.from(itemMap.values())
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 5);
+
+    const topUda = Array.from(udaMap.values())
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 5);
+
+    const topPosibleUda = Array.from(posibleUdaMap.values())
       .sort((a, b) => b.total - a.total)
       .slice(0, 3);
 
-    return { topUsers, topItems };
+    return { topUsers, topItems, topUda, topPosibleUda };
   }, [effectiveReports, config]);
 
   const getAreaAlertStyle = (areaKey, restantePctNum) => {
@@ -1432,23 +1464,68 @@ export default function App() {
                         return (
                           <div
                             key={ar.key}
-                            onClick={() => setSidebarTab('produccion')}
-                            className="cursor-pointer py-2 px-1 border-b border-slate-200/70 dark:border-slate-800/70 flex flex-col space-y-1.5"
+                            className="py-2.5 px-1.5 border-b border-slate-200/70 dark:border-slate-800/70 flex flex-col space-y-2"
                           >
-                            <div className="flex items-baseline justify-between gap-2">
-                              <div className="flex items-center gap-1.5 truncate">
+                            <div className="flex items-center justify-between gap-2">
+                              <div
+                                onClick={() => setSidebarTab('produccion')}
+                                className="cursor-pointer flex items-center gap-1.5 truncate"
+                              >
                                 <AreaIcon className="w-3.5 h-3.5 text-oxxoRed shrink-0" />
                                 <span className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-100">
                                   {ar.label}
                                 </span>
-                                <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate">
-                                  · {activeShift?.isGeneral ? 'Total:' : 'Meta:'}{' '}
-                                  {ar.metaASurtir.toLocaleString('es-MX')}
+                              </div>
+
+                              <div className="flex items-center gap-1 shrink-0">
+                                <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">
+                                  {activeShift?.isGeneral ? 'Total:' : 'Meta:'}
+                                </span>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="1"
+                                  value={ar.metaASurtir}
+                                  onClick={(e) => e.stopPropagation()}
+                                  onChange={(e) => {
+                                    const newVal = Math.max(0, Number(e.target.value) || 0);
+                                    const targetTr = activeShift?.isGeneral
+                                      ? '1er Turno'
+                                      : activeShift?.id || '1er Turno';
+                                    setManualGoalsByShift((prev) => {
+                                      const base = prev || {
+                                        '1er Turno': { cajas: 0, piezas: 0, refri: 0 },
+                                        '2do Turno': { cajas: 0, piezas: 0, refri: 0 },
+                                        '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
+                                      };
+                                      if (activeShift?.isGeneral) {
+                                        const otherSum =
+                                          (Number(base['2do Turno']?.[ar.key]) || 0) +
+                                          (Number(base['3er Turno']?.[ar.key]) || 0);
+                                        const adjFirst = Math.max(0, newVal - otherSum);
+                                        return {
+                                          ...base,
+                                          '1er Turno': {
+                                            ...(base['1er Turno'] || { cajas: 0, piezas: 0, refri: 0 }),
+                                            [ar.key]: adjFirst,
+                                          },
+                                        };
+                                      }
+                                      return {
+                                        ...base,
+                                        [targetTr]: {
+                                          ...(base[targetTr] || { cajas: 0, piezas: 0, refri: 0 }),
+                                          [ar.key]: newVal,
+                                        },
+                                      };
+                                    });
+                                  }}
+                                  className="w-20 px-1.5 py-0.5 text-[11px] font-mono font-extrabold text-right rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:border-oxxoRed"
+                                />
+                                <span className="text-sm font-black text-slate-800 dark:text-slate-100">
+                                  {pctNum.toFixed(0)}%
                                 </span>
                               </div>
-                              <span className="text-sm font-black text-slate-800 dark:text-slate-100 shrink-0">
-                                {pctNum.toFixed(0)}%
-                              </span>
                             </div>
 
                             <div className="relative h-2 w-full rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
@@ -1458,9 +1535,19 @@ export default function App() {
                               />
                             </div>
 
-                            <div className={`flex items-center justify-between text-[11px] font-extrabold leading-tight ${surtTextColorClass}`}>
-                              <span>Surtido: {ar.surtido.toLocaleString('es-MX')}</span>
-                              <span>({ar.surtidoPct}%)</span>
+                            {/* Suma de lo pintado por área en grande, llamativo y parpadeante + restante por surtir del total */}
+                            <div
+                              onClick={() => setSidebarTab('produccion')}
+                              className="cursor-pointer flex items-baseline justify-between gap-2 pt-0.5"
+                            >
+                              <span
+                                className={`text-lg md:text-xl font-black tracking-tight animate-pulse leading-tight ${surtTextColorClass}`}
+                              >
+                                {ar.surtido.toLocaleString('es-MX')}
+                              </span>
+                              <span className="text-[11px] font-extrabold text-red-600 dark:text-red-400 animate-pulse shrink-0">
+                                Restante: {Math.max(0, ar.metaASurtir - ar.surtido).toLocaleString('es-MX')} de {ar.metaASurtir.toLocaleString('es-MX')}
+                              </span>
                             </div>
 
                             {showMoreDemandaDash && (
@@ -1644,7 +1731,7 @@ export default function App() {
                       <div className="space-y-1.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-800/70 text-xs">
                         <div className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
                           <ListChecks className="w-3 h-3 text-oxxoRed shrink-0" />
-                          TOP 3 Ítems que impactan
+                          TOP 5 Ítems que impactan
                         </div>
                         {dashboardTopFaltante.topItems.length === 0 ? (
                           <div className="text-[11px] text-slate-400">Sin datos</div>
@@ -1663,6 +1750,62 @@ export default function App() {
                               </div>
                               <span className="font-bold text-oxxoRed shrink-0">
                                 {it.total.toLocaleString('es-MX')}
+                              </span>
+                            </div>
+                          ))
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-800/70 text-xs">
+                        <div className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase text-amber-600 dark:text-amber-400">
+                          <Award className="w-3 h-3 text-amber-500 shrink-0" />
+                          TOP UDA
+                        </div>
+                        {(dashboardTopFaltante.topUda || []).length === 0 ? (
+                          <div className="text-[11px] text-slate-400">Sin datos UDA</div>
+                        ) : (
+                          dashboardTopFaltante.topUda.map((uItem, idx) => (
+                            <div key={`top-uda-${idx}`} className="flex items-center justify-between gap-2">
+                              <div className="truncate text-slate-700 dark:text-slate-200">
+                                <span className="font-mono font-bold">
+                                  {idx + 1}. {uItem.label}
+                                </span>
+                                {uItem.desc && (
+                                  <span className="ml-1 font-sans font-normal text-slate-500 dark:text-slate-400">
+                                    · {uItem.desc}
+                                  </span>
+                                )}
+                              </div>
+                              <span className="font-bold text-amber-600 dark:text-amber-400 shrink-0">
+                                {uItem.total.toLocaleString('es-MX')}
+                              </span>
+                            </div>
+                          ))
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-800/70 text-xs">
+                        <div className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase text-sky-600 dark:text-sky-400">
+                          <ListChecks className="w-3 h-3 text-sky-500 shrink-0" />
+                          TOP 3 Posible UDA
+                        </div>
+                        {(dashboardTopFaltante.topPosibleUda || []).length === 0 ? (
+                          <div className="text-[11px] text-slate-400">Sin datos Posible UDA</div>
+                        ) : (
+                          dashboardTopFaltante.topPosibleUda.map((pItem, idx) => (
+                            <div key={`top-puda-${idx}`} className="flex items-center justify-between gap-2">
+                              <div className="truncate text-slate-700 dark:text-slate-200">
+                                <span className="font-mono font-bold">
+                                  {idx + 1}. {pItem.label}
+                                </span>
+                                {pItem.desc && (
+                                  <span className="ml-1 font-sans font-normal text-slate-500 dark:text-slate-400">
+                                    · {pItem.desc}
+                                  </span>
+                                )}
+                              </div>
+                              <span className="font-bold text-sky-600 dark:text-sky-400 shrink-0">
+                                {pItem.total.toLocaleString('es-MX')}
                               </span>
                             </div>
                           ))
