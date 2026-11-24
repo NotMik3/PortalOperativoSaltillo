@@ -2,10 +2,16 @@ import React, { useRef, useState } from 'react';
 import { UploadCloud, FileSpreadsheet, AlertCircle, Clock } from 'lucide-react';
 import { getShiftFromDate } from '../utils/shiftUtils';
 
-export default function FileUploader({ onFileLoaded, error, historyCount, onOpenHistory }) {
+export default function FileUploader({
+  onFileLoaded,
+  error,
+  historyCount,
+  onOpenHistory,
+  shiftsConfig,
+}) {
   const inputRef = useRef(null);
   const [dragging, setDragging] = useState(false);
-  const currentShift = getShiftFromDate(new Date());
+  const currentShift = getShiftFromDate(new Date(), shiftsConfig);
 
   const handleFiles = (files) => {
     if (!files || files.length === 0) return;
@@ -13,18 +19,21 @@ export default function FileUploader({ onFileLoaded, error, historyCount, onOpen
   };
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-100">
-        <div className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 bg-slate-100 px-3 py-1.5 rounded-full">
+    <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 p-6 transition-colors">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-100 dark:border-slate-800">
+        <div className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 px-3 py-1.5 rounded-full uppercase tracking-wide">
           <Clock className="w-3.5 h-3.5 text-oxxoRed" />
-          Turno actual detectado: <span className="text-slate-900 font-bold">{currentShift.label}</span>
+          TURNO ACTUAL:{' '}
+          <span className="text-slate-900 dark:text-oxxoYellow font-extrabold">
+            {String(currentShift.label || '').toUpperCase()}
+          </span>
         </div>
 
         {historyCount > 0 && (
           <button
             type="button"
             onClick={onOpenHistory}
-            className="text-xs font-bold text-oxxoRed hover:underline"
+            className="text-xs font-bold text-oxxoRed dark:text-oxxoYellow hover:underline"
           >
             Ver histórico guardado ({historyCount} {historyCount === 1 ? 'archivo' : 'archivos'}) →
           </button>
@@ -45,8 +54,8 @@ export default function FileUploader({ onFileLoaded, error, historyCount, onOpen
         onClick={() => inputRef.current?.click()}
         className={`cursor-pointer border-2 border-dashed rounded-xl p-10 text-center transition ${
           dragging
-            ? 'border-oxxoRed bg-red-50/60'
-            : 'border-slate-300 hover:border-oxxoRed hover:bg-slate-50'
+            ? 'border-oxxoRed bg-red-50/70 dark:bg-red-950/30'
+            : 'border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-950/70 hover:border-oxxoRed dark:hover:border-oxxoYellow hover:bg-slate-50 dark:hover:bg-slate-900'
         }`}
       >
         <input
@@ -56,16 +65,24 @@ export default function FileUploader({ onFileLoaded, error, historyCount, onOpen
           className="hidden"
           onChange={(e) => handleFiles(e.target.files)}
         />
-        <div className="mx-auto w-14 h-14 rounded-full bg-red-50 text-oxxoRed flex items-center justify-center mb-4">
+        <div className="mx-auto w-14 h-14 rounded-full bg-red-50 dark:bg-red-950/70 text-oxxoRed dark:text-oxxoYellow flex items-center justify-center mb-4">
           <UploadCloud className="w-7 h-7" />
         </div>
-        <h2 className="text-lg font-bold text-slate-800">
+        <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">
           Sube tu archivo de Cancelación de Piezas
         </h2>
-        <p className="text-sm text-slate-500 mt-1 max-w-md mx-auto">
-          Arrastra aquí tu archivo <span className="font-semibold">.xlsx / .xlsm</span> con la hoja{' '}
-          <code className="bg-slate-100 px-1.5 py-0.5 rounded text-xs">CancelacionPiezas</code> (y{' '}
-          <code className="bg-slate-100 px-1.5 py-0.5 rounded text-xs">Config</code> si la incluye).
+        <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
+          Arrastra aquí tu archivo{' '}
+          <span className="font-semibold text-slate-700 dark:text-slate-200">.xlsx / .xlsm</span>{' '}
+          con la hoja{' '}
+          <code className="bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 px-1.5 py-0.5 rounded text-xs">
+            CancelacionPiezas
+          </code>{' '}
+          (y{' '}
+          <code className="bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 px-1.5 py-0.5 rounded text-xs">
+            Config
+          </code>{' '}
+          si la incluye).
         </p>
         <button
           type="button"
@@ -77,7 +94,7 @@ export default function FileUploader({ onFileLoaded, error, historyCount, onOpen
       </div>
 
       {error && (
-        <div className="mt-4 flex items-start gap-2.5 bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-lg text-sm">
+        <div className="mt-4 flex items-start gap-2.5 bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-200 px-4 py-3 rounded-lg text-sm">
           <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-oxxoRed" />
           <div>
             <p className="font-semibold">Error al procesar el archivo</p>

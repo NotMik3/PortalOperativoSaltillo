@@ -22,15 +22,31 @@ import { DEFAULT_COMMENTS_CATALOG } from '../utils/lneProcessor';
 import { DEFAULT_STORES_COMMENTS_CATALOG } from '../utils/storesProcessor';
 import { DEFAULT_SHIFTS_CONFIG } from '../utils/shiftUtils';
 
-export const DEFAULT_CEDIS_LIST = [
-  'Saltillo',
-  'Monterrey',
-  'Laguna',
-  'Chihuahua',
-  'Reynosa',
-  'Tampico',
-  'Monclova',
-  'Nuevo Laredo',
+export const DEFAULT_CEDIS_LIST = ['Saltillo'];
+
+export const COLOR_PALETTES = [
+  {
+    id: 'oxxo-clasico',
+    name: 'OXXO Clásico (Rojo · Amarillo · Blanco)',
+  },
+  {
+    id: 'ambar-dorado',
+    name: 'Ámbar Dorado (Amarillo · Rojo · Blanco)',
+  },
+  {
+    id: 'carmesi-intenso',
+    name: 'Carmesí Intenso (Rojo · Blanco · Amarillo)',
+  },
+];
+
+// Pestañas ordenadas alfabéticamente:
+// Cedis -> Faltante operativo -> Personalizacion -> Rol de turnos -> Seguimiento a tiendas
+const CONFIG_TABS_ALPHABETICAL = [
+  { id: 'cedis', label: 'Cedis', icon: Building2, activeClass: 'bg-oxxoRed text-white' },
+  { id: 'faltante', label: 'Faltante operativo', icon: Layers, activeClass: 'bg-oxxoRed text-white' },
+  { id: 'apariencia', label: 'Personalizacion', icon: Palette, activeClass: 'bg-oxxoDark text-white' },
+  { id: 'turnos', label: 'Rol de turnos', icon: Clock, activeClass: 'bg-emerald-700 text-white' },
+  { id: 'tiendas', label: 'Seguimiento a tiendas', icon: Store, activeClass: 'bg-oxxoYellow text-slate-900' },
 ];
 
 export default function ConfigPanel({
@@ -45,9 +61,15 @@ export default function ConfigPanel({
   onUpdateShiftsConfig,
   darkMode = false,
   onToggleDarkMode,
-  initialSection = 'faltante',
+  paletteId = 'oxxo-clasico',
+  onChangePalette,
+  initialSection = 'cedis',
 }) {
-  const [activeConfigTab, setActiveConfigTab] = useState(initialSection); // 'faltante' | 'tiendas' | 'turnos' | 'apariencia'
+  const validInitial = CONFIG_TABS_ALPHABETICAL.some((t) => t.id === initialSection)
+    ? initialSection
+    : 'cedis';
+
+  const [activeConfigTab, setActiveConfigTab] = useState(validInitial);
   const [piezasText, setPiezasText] = useState('');
   const [refriText, setRefriText] = useState('');
   const [cajasText, setCajasText] = useState('');
@@ -57,13 +79,14 @@ export default function ConfigPanel({
   const [localShifts, setLocalShifts] = useState(shiftsConfig);
   const [savedNotice, setSavedNotice] = useState(false);
 
-  // Estados para agregar, editar y borrar CEDIS
   const [newCedisInput, setNewCedisInput] = useState('');
   const [editingCedisIdx, setEditingCedisIdx] = useState(null);
   const [editingCedisValue, setEditingCedisValue] = useState('');
 
   useEffect(() => {
-    setActiveConfigTab(initialSection);
+    if (CONFIG_TABS_ALPHABETICAL.some((t) => t.id === initialSection)) {
+      setActiveConfigTab(initialSection);
+    }
   }, [initialSection]);
 
   useEffect(() => {
@@ -174,7 +197,7 @@ export default function ConfigPanel({
   return (
     <form
       onSubmit={handleSave}
-      className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 p-6 space-y-5"
+      className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 p-6 space-y-5 transition-colors"
     >
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
         <div className="flex items-center gap-2.5">
@@ -186,8 +209,7 @@ export default function ConfigPanel({
               Configuración del Portal
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Administra parámetros de Faltante operativo, Seguimiento tiendas, Turnos, CEDIS y
-              apariencia.
+              Cedis, Faltante operativo, Personalizacion, Rol de turnos y Seguimiento a tiendas.
             </p>
           </div>
         </div>
@@ -217,62 +239,167 @@ export default function ConfigPanel({
         </div>
       </div>
 
-      {/* Sub-pestañas dentro de Configuración */}
+      {/* Pestañas en orden alfabético */}
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
-        <button
-          type="button"
-          onClick={() => setActiveConfigTab('faltante')}
-          className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition ${
-            activeConfigTab === 'faltante'
-              ? 'bg-oxxoRed text-white shadow-sm'
-              : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
-          }`}
-        >
-          <Layers className="w-3.5 h-3.5" />
-          Faltante operativo (Pasillos y Motivos)
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveConfigTab('tiendas')}
-          className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition ${
-            activeConfigTab === 'tiendas'
-              ? 'bg-oxxoYellow text-slate-900 shadow-sm'
-              : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
-          }`}
-        >
-          <Store className="w-3.5 h-3.5" />
-          Seguimiento tiendas (Comentarios homologados)
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveConfigTab('turnos')}
-          className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition ${
-            activeConfigTab === 'turnos'
-              ? 'bg-emerald-700 text-white shadow-sm'
-              : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
-          }`}
-        >
-          <Clock className="w-3.5 h-3.5" />
-          Turnos operativos
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveConfigTab('apariencia')}
-          className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition ${
-            activeConfigTab === 'apariencia'
-              ? 'bg-oxxoDark text-white shadow-sm'
-              : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
-          }`}
-        >
-          <Palette className="w-3.5 h-3.5" />
-          CEDIS y Personalización (Modo oscuro)
-        </button>
+        {CONFIG_TABS_ALPHABETICAL.map((tab) => {
+          const IconComponent = tab.icon;
+          const isActive = activeConfigTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveConfigTab(tab.id)}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition ${
+                isActive
+                  ? `${tab.activeClass} shadow-sm`
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+              }`}
+            >
+              <IconComponent className="w-3.5 h-3.5" />
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
 
-      {/* Sección 1: Configuración de Faltante Operativo */}
+      {/* 1. Cedis */}
+      {activeConfigTab === 'cedis' && (
+        <div className="max-w-2xl rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-4">
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+            <Building2 className="w-4 h-4 text-oxxoRed" />
+            Gestión de CEDIS
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            CEDIS activo: <strong>{String(cedisName || 'Saltillo').toUpperCase()}</strong>.
+            Puedes agregar, modificar o quitar CEDIS cuando lo requieras.
+          </p>
+
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={newCedisInput}
+              onChange={(e) => setNewCedisInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleAddCedis();
+                }
+              }}
+              placeholder="Agregar nuevo CEDIS..."
+              className="flex-1 px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
+            />
+            <button
+              type="button"
+              onClick={handleAddCedis}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Agregar
+            </button>
+          </div>
+
+          <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+            {cedisList.map((item, idx) => {
+              const isSelected = cedisName.toLowerCase() === item.toLowerCase();
+              const isEditing = editingCedisIdx === idx;
+
+              return (
+                <div
+                  key={`${item}-${idx}`}
+                  className={`flex items-center justify-between gap-2 px-3 py-2.5 text-xs ${
+                    isSelected
+                      ? 'bg-red-50/80 dark:bg-red-950/30 font-bold'
+                      : 'bg-white dark:bg-slate-950'
+                  }`}
+                >
+                  {isEditing ? (
+                    <div className="flex items-center gap-2 flex-1">
+                      <input
+                        type="text"
+                        value={editingCedisValue}
+                        onChange={(e) => setEditingCedisValue(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleConfirmEditCedis(idx);
+                          }
+                        }}
+                        autoFocus
+                        className="flex-1 px-2 py-1 text-xs border border-oxxoRed rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleConfirmEditCedis(idx)}
+                        title="Guardar nombre"
+                        className="p-1 text-emerald-600 hover:bg-emerald-50 rounded"
+                      >
+                        <Check className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingCedisIdx(null)}
+                        title="Cancelar"
+                        className="p-1 text-slate-400 hover:bg-slate-100 rounded"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onChangeCedis && onChangeCedis(item)}
+                        className="flex items-center gap-2 text-left flex-1 text-slate-800 dark:text-slate-100 hover:text-oxxoRed"
+                      >
+                        {isSelected ? (
+                          <span className="relative flex h-3 w-3 shrink-0" title="CEDIS activo">
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                            <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500" />
+                          </span>
+                        ) : (
+                          <span className="w-3 h-3 rounded-full bg-slate-300 dark:bg-slate-700 shrink-0" />
+                        )}
+                        <span>{item}</span>
+                        {isSelected && (
+                          <span className="text-[10px] uppercase bg-emerald-600 text-white px-2 py-0.5 rounded-full font-bold">
+                            Activo
+                          </span>
+                        )}
+                      </button>
+
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleStartEditCedis(idx, item)}
+                          title="Modificar CEDIS"
+                          className="p-1.5 text-slate-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-slate-800 rounded transition"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCedis(idx)}
+                          disabled={cedisList.length <= 1}
+                          title={
+                            cedisList.length <= 1
+                              ? 'Debe quedar al menos un CEDIS'
+                              : 'Quitar CEDIS'
+                          }
+                          className="p-1.5 text-slate-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-slate-800 rounded transition disabled:opacity-30 disabled:cursor-not-allowed"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* 2. Faltante operativo */}
       {activeConfigTab === 'faltante' && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
           <div>
@@ -358,42 +485,90 @@ export default function ConfigPanel({
         </div>
       )}
 
-      {/* Sección 2: Configuración de Seguimiento Tiendas */}
-      {activeConfigTab === 'tiendas' && (
-        <div className="max-w-xl space-y-3">
-          <label className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-            <MessageSquarePlus className="w-4 h-4 text-oxxoRed" />
-            Comentarios Homologados para Tiendas Cerradas y Aperturas
-          </label>
+      {/* 3. Personalizacion */}
+      {activeConfigTab === 'apariencia' && (
+        <div className="max-w-xl rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-4">
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+            <Palette className="w-4 h-4 text-oxxoYellow" />
+            Tema Visual y Paletas de Color ({darkMode ? 'Modo Oscuro' : 'Modo Claro'})
+          </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Estas opciones aparecerán como sugerencias rápidas al editar comentarios en la tabla y
-            alimentarán los filtros y gráficas.
+            Alterna entre modo claro y modo oscuro, y elige una paleta basada en el rojo, amarillo
+            y blanco del logo.
           </p>
-          <textarea
-            rows={9}
-            value={storesCommentsText}
-            onChange={(e) => setStoresCommentsText(e.target.value)}
-            placeholder="Un comentario homologado por línea..."
-            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 p-3 text-xs focus:outline-none focus:ring-2 focus:ring-oxxoRed"
-          />
-          <p className="text-[11px] text-slate-400">
-            {parseLines(storesCommentsText).length} comentarios homologados configurados
-          </p>
+
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => onToggleDarkMode && onToggleDarkMode(false)}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold border transition ${
+                !darkMode
+                  ? 'bg-oxxoYellow text-slate-900 border-oxxoYellow shadow-sm'
+                  : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+              }`}
+            >
+              <Sun className="w-4 h-4" />
+              Modo Claro
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onToggleDarkMode && onToggleDarkMode(true)}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold border transition ${
+                darkMode
+                  ? 'bg-oxxoRed text-white border-oxxoRed shadow-sm'
+                  : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200'
+              }`}
+            >
+              <Moon className="w-4 h-4" />
+              Modo Oscuro
+            </button>
+          </div>
+
+          <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+            <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+              Paletas (Rojo · Amarillo · Blanco)
+            </span>
+            <div className="grid grid-cols-1 gap-2">
+              {COLOR_PALETTES.map((pal) => {
+                const active = paletteId === pal.id;
+                return (
+                  <button
+                    key={pal.id}
+                    type="button"
+                    onClick={() => onChangePalette && onChangePalette(pal.id)}
+                    className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg border text-left text-xs transition ${
+                      active
+                        ? 'border-oxxoRed bg-red-50/70 dark:bg-red-950/30 font-bold text-slate-900 dark:text-white'
+                        : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-slate-300'
+                    }`}
+                  >
+                    <span className="truncate">{pal.name}</span>
+                    <span className="inline-flex items-center gap-1 shrink-0">
+                      <span className="w-4 h-4 rounded-full bg-oxxoRed border border-black/15" />
+                      <span className="w-4 h-4 rounded-full bg-oxxoYellow border border-black/15" />
+                      <span className="w-4 h-4 rounded-full bg-white border border-slate-300" />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
 
-      {/* Sección 3: Configuración de Turnos Operativos */}
+      {/* 4. Rol de turnos */}
       {activeConfigTab === 'turnos' && (
         <div className="space-y-4 max-w-3xl">
           <div>
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
               <Clock className="w-4 h-4 text-oxxoRed" />
-              Horarios de Turnos Operativos (y opción General acumulada)
+              Rol de turnos operativos (y opción GENERAL acumulada)
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
               Configura el nombre y rango horario de cada turno para la detección automática y el
               selector superior. Además de estos 3 turnos, el selector incluye{' '}
-              <strong>General (Acumulado 3 Turnos)</strong>.
+              <strong>GENERAL (ACUMULADO 3 TURNOS)</strong>.
             </p>
           </div>
 
@@ -404,7 +579,7 @@ export default function ConfigPanel({
                 className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 p-4 space-y-3"
               >
                 <div className="text-xs font-extrabold text-oxxoRed uppercase">
-                  {shift.id}
+                  {String(shift.id || '').toUpperCase()}
                 </div>
 
                 <div>
@@ -415,9 +590,9 @@ export default function ConfigPanel({
                     type="text"
                     value={shift.shortLabel}
                     onChange={(e) =>
-                      handleShiftFieldChange(idx, 'shortLabel', e.target.value)
+                      handleShiftFieldChange(idx, 'shortLabel', e.target.value.toUpperCase())
                     }
-                    className="w-full px-2.5 py-1.5 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
+                    className="w-full px-2.5 py-1.5 text-xs uppercase border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
                   />
                 </div>
 
@@ -455,176 +630,27 @@ export default function ConfigPanel({
         </div>
       )}
 
-      {/* Sección 4: Gestión de CEDIS (Agregar, Modificar, Borrar) y Modo Oscuro */}
-      {activeConfigTab === 'apariencia' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-4">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-              <Building2 className="w-4 h-4 text-oxxoRed" />
-              Administrar CEDIS (Agregar, Modificar o Borrar)
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Selecciona el CEDIS activo para mostrarlo en el título:{' '}
-              <strong>Portal operaciones {cedisName || 'Saltillo'}</strong>.
-            </p>
-
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={newCedisInput}
-                onChange={(e) => setNewCedisInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    handleAddCedis();
-                  }
-                }}
-                placeholder="Nombre del nuevo CEDIS..."
-                className="flex-1 px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
-              />
-              <button
-                type="button"
-                onClick={handleAddCedis}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Agregar
-              </button>
-            </div>
-
-            <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden max-h-64 overflow-y-auto">
-              {cedisList.map((item, idx) => {
-                const isSelected = cedisName.toLowerCase() === item.toLowerCase();
-                const isEditing = editingCedisIdx === idx;
-
-                return (
-                  <div
-                    key={`${item}-${idx}`}
-                    className={`flex items-center justify-between gap-2 px-3 py-2 text-xs ${
-                      isSelected
-                        ? 'bg-red-50/80 dark:bg-red-950/30 font-bold'
-                        : 'bg-white dark:bg-slate-950'
-                    }`}
-                  >
-                    {isEditing ? (
-                      <div className="flex items-center gap-2 flex-1">
-                        <input
-                          type="text"
-                          value={editingCedisValue}
-                          onChange={(e) => setEditingCedisValue(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              handleConfirmEditCedis(idx);
-                            }
-                          }}
-                          autoFocus
-                          className="flex-1 px-2 py-1 text-xs border border-oxxoRed rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleConfirmEditCedis(idx)}
-                          title="Guardar nombre"
-                          className="p-1 text-emerald-600 hover:bg-emerald-50 rounded"
-                        >
-                          <Check className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingCedisIdx(null)}
-                          title="Cancelar"
-                          className="p-1 text-slate-400 hover:bg-slate-100 rounded"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                      </div>
-                    ) : (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => onChangeCedis && onChangeCedis(item)}
-                          className="flex items-center gap-2 text-left flex-1 text-slate-800 dark:text-slate-100 hover:text-oxxoRed"
-                        >
-                          <span
-                            className={`w-2.5 h-2.5 rounded-full ${
-                              isSelected ? 'bg-oxxoRed' : 'bg-slate-300 dark:bg-slate-700'
-                            }`}
-                          />
-                          <span>{item}</span>
-                          {isSelected && (
-                            <span className="text-[10px] uppercase bg-oxxoRed text-white px-1.5 py-0.5 rounded">
-                              Activo
-                            </span>
-                          )}
-                        </button>
-
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => handleStartEditCedis(idx, item)}
-                            title="Modificar CEDIS"
-                            className="p-1.5 text-slate-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-slate-800 rounded transition"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteCedis(idx)}
-                            disabled={cedisList.length <= 1}
-                            title={
-                              cedisList.length <= 1
-                                ? 'Debe quedar al menos un CEDIS'
-                                : 'Borrar CEDIS'
-                            }
-                            className="p-1.5 text-slate-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-slate-800 rounded transition disabled:opacity-30 disabled:cursor-not-allowed"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-              <Palette className="w-4 h-4 text-oxxoYellow" />
-              Tema Visual de la Página
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Cambia entre tema claro y modo oscuro en toda la interfaz.
-            </p>
-            <div className="flex items-center gap-3 pt-1">
-              <button
-                type="button"
-                onClick={() => onToggleDarkMode && onToggleDarkMode(false)}
-                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-bold border transition ${
-                  !darkMode
-                    ? 'bg-oxxoYellow text-slate-900 border-oxxoYellow shadow-sm'
-                    : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
-                }`}
-              >
-                <Sun className="w-4 h-4" />
-                Modo Claro
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onToggleDarkMode && onToggleDarkMode(true)}
-                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-bold border transition ${
-                  darkMode
-                    ? 'bg-oxxoRed text-white border-oxxoRed shadow-sm'
-                    : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200'
-                }`}
-              >
-                <Moon className="w-4 h-4" />
-                Modo Oscuro
-              </button>
-            </div>
-          </div>
+      {/* 5. Seguimiento a tiendas */}
+      {activeConfigTab === 'tiendas' && (
+        <div className="max-w-xl space-y-3">
+          <label className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+            <MessageSquarePlus className="w-4 h-4 text-oxxoRed" />
+            Comentarios Homologados para Tiendas Cerradas y Aperturas
+          </label>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Estas opciones aparecerán como sugerencias rápidas al editar comentarios en la tabla y
+            alimentarán los filtros y gráficas.
+          </p>
+          <textarea
+            rows={9}
+            value={storesCommentsText}
+            onChange={(e) => setStoresCommentsText(e.target.value)}
+            placeholder="Un comentario homologado por línea..."
+            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 p-3 text-xs focus:outline-none focus:ring-2 focus:ring-oxxoRed"
+          />
+          <p className="text-[11px] text-slate-400">
+            {parseLines(storesCommentsText).length} comentarios homologados configurados
+          </p>
         </div>
       )}
     </form>

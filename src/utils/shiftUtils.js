@@ -1,19 +1,19 @@
 export const DEFAULT_SHIFTS_CONFIG = [
   {
     id: '1er Turno',
-    shortLabel: '1er Turno',
+    shortLabel: '1ER TURNO',
     startTime: '06:30',
     endTime: '13:30',
   },
   {
     id: '2do Turno',
-    shortLabel: '2do Turno',
+    shortLabel: '2DO TURNO',
     startTime: '13:30',
     endTime: '22:30',
   },
   {
     id: '3er Turno',
-    shortLabel: '3er Turno',
+    shortLabel: '3ER TURNO',
     startTime: '22:30',
     endTime: '06:30',
   },
@@ -21,9 +21,9 @@ export const DEFAULT_SHIFTS_CONFIG = [
 
 export const GENERAL_SHIFT_OPTION = {
   id: 'General',
-  label: 'General (Acumulado 3 Turnos)',
-  shortLabel: 'General',
-  schedule: 'Acumulado 3 Turnos',
+  label: 'GENERAL (ACUMULADO 3 TURNOS)',
+  shortLabel: 'GENERAL',
+  schedule: 'ACUMULADO 3 TURNOS',
   isGeneral: true,
 };
 
@@ -46,12 +46,12 @@ export function buildShiftOptions(shiftsConfig = DEFAULT_SHIFTS_CONFIG) {
   const formatted = list.map((s) => {
     const start = s.startTime || '06:30';
     const end = s.endTime || '13:30';
-    const shortName = s.shortLabel || s.id;
+    const shortName = String(s.shortLabel || s.id || '').toUpperCase();
     return {
       id: s.id,
       label: `${shortName} (${start} - ${end})`,
       shortLabel: shortName,
-      schedule: `${start} a ${end}`,
+      schedule: `${start} A ${end}`,
       startTime: start,
       endTime: end,
       isGeneral: false,
@@ -66,13 +66,9 @@ function isMinutesInRange(totalMinutes, startMin, endMin) {
   if (startMin < endMin) {
     return totalMinutes >= startMin && totalMinutes < endMin;
   }
-  // Cruza medianoche (ej. 22:30 a 06:30)
   return totalMinutes >= startMin || totalMinutes < endMin;
 }
 
-/**
- * Detecta el turno operativo según la configuración de horarios vigente
- */
 export function getShiftFromDate(
   dateObj = new Date(),
   shiftsConfig = DEFAULT_SHIFTS_CONFIG
@@ -92,18 +88,17 @@ export function getShiftFromDate(
     }
   }
 
-  return options[options.length - 1] || {
-    id: '3er Turno',
-    label: '3er Turno (22:30 - 06:30)',
-    shortLabel: '3er Turno',
-    schedule: '22:30 a 06:30',
-    isGeneral: false,
-  };
+  return (
+    options[options.length - 1] || {
+      id: '3er Turno',
+      label: '3ER TURNO (22:30 - 06:30)',
+      shortLabel: '3ER TURNO',
+      schedule: '22:30 A 06:30',
+      isGeneral: false,
+    }
+  );
 }
 
-/**
- * Intenta extraer una fecha/hora de la columna Fecha de los registros o usa la hora actual
- */
 export function detectShiftFromRecords(
   records,
   shiftsConfig = DEFAULT_SHIFTS_CONFIG
@@ -158,9 +153,6 @@ export function detectShiftFromRecords(
   };
 }
 
-/**
- * Combina y acumula los reportes de los 3 turnos (del histórico + reporte activo) para la vista General
- */
 export function buildAccumulatedReports(history = [], currentReports = null, activeHistoryId = null) {
   const mergeArea = (areaKey, includeUda = false) => {
     const map = new Map();
@@ -189,7 +181,6 @@ export function buildAccumulatedReports(history = [], currentReports = null, act
       }
     };
 
-    // Tomar el reporte más reciente de cada uno de los 3 turnos desde el histórico
     const seenShifts = new Set();
     for (const entry of history) {
       if (activeHistoryId && entry.id === activeHistoryId) continue;

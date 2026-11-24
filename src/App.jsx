@@ -44,6 +44,7 @@ const CEDIS_STORAGE_KEY = 'portal_operaciones_cedis_v1';
 const CEDIS_LIST_STORAGE_KEY = 'portal_operaciones_cedis_list_v1';
 const SHIFTS_STORAGE_KEY = 'portal_operaciones_shifts_v1';
 const DARK_MODE_STORAGE_KEY = 'portal_operaciones_dark_mode_v1';
+const PALETTE_STORAGE_KEY = 'portal_operaciones_palette_v1';
 const MAX_HISTORY_ITEMS = 25;
 
 export default function App() {
@@ -86,6 +87,14 @@ export default function App() {
       return localStorage.getItem(DARK_MODE_STORAGE_KEY) === 'true';
     } catch {
       return false;
+    }
+  });
+
+  const [paletteId, setPaletteId] = useState(() => {
+    try {
+      return localStorage.getItem(PALETTE_STORAGE_KEY) || 'oxxo-clasico';
+    } catch {
+      return 'oxxo-clasico';
     }
   });
 
@@ -144,7 +153,7 @@ export default function App() {
   });
 
   const [sidebarTab, setSidebarTab] = useState('dashboard'); // 'dashboard' | 'faltante' | 'tiendas' | 'config'
-  const [configInitialSection, setConfigInitialSection] = useState('faltante');
+  const [configInitialSection, setConfigInitialSection] = useState('cedis');
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
 
   const [activeHistoryId, setActiveHistoryId] = useState(null);
@@ -173,6 +182,14 @@ export default function App() {
       // Ignorar
     }
   }, [darkMode]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PALETTE_STORAGE_KEY, paletteId);
+    } catch {
+      // Ignorar
+    }
+  }, [paletteId]);
 
   useEffect(() => {
     try {
@@ -482,7 +499,7 @@ export default function App() {
         }}
       />
 
-      <header className="bg-oxxoRed text-white shadow-md">
+      <header style={{ backgroundColor: paletteId === 'ambar-dorado' ? '#D99B00' : paletteId === 'carmesi-intenso' ? '#B9040E' : '#E30613' }} className="text-white shadow-md transition-colors">
         <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <img
@@ -664,7 +681,7 @@ export default function App() {
               type="button"
               onClick={() => {
                 setConfigInitialSection(
-                  sidebarTab === 'tiendas' ? 'tiendas' : 'faltante'
+                  sidebarTab === 'tiendas' ? 'tiendas' : 'cedis'
                 );
                 setSidebarTab('config');
                 setSidebarExpanded(false);
@@ -702,24 +719,7 @@ export default function App() {
                     Resumen general por módulo · {activeShift.label}
                   </p>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setSidebarTab('faltante')}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-oxxoRed hover:bg-red-700 text-white transition"
-                  >
-                    <Layers className="w-3.5 h-3.5" />
-                    Ir a Faltante operativo
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSidebarTab('tiendas')}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-oxxoYellow hover:bg-amber-400 text-slate-900 transition"
-                  >
-                    <Store className="w-3.5 h-3.5" />
-                    Ir a Seguimiento tiendas
-                  </button>
-                </div>
+
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -802,6 +802,7 @@ export default function App() {
                   error={error}
                   historyCount={history.length}
                   onOpenHistory={() => setLneSubTab('history')}
+                  shiftsConfig={shiftsConfig}
                 />
               )}
 
@@ -915,6 +916,8 @@ export default function App() {
               onUpdateShiftsConfig={handleUpdateShiftsConfig}
               darkMode={darkMode}
               onToggleDarkMode={setDarkMode}
+              paletteId={paletteId}
+              onChangePalette={setPaletteId}
               initialSection={configInitialSection}
             />
           )}
