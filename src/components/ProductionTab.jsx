@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
+import PlanProduccionBuilderTab from './PlanProduccionBuilderTab';
 import {
   ChevronDown,
   ChevronUp,
@@ -27,6 +28,7 @@ export default function ProductionTab({
 }) {
   const inputRef = useRef(null);
   const [dragging, setDragging] = useState(false);
+  const [subView, setSubView] = useState('plan'); // 'plan' | 'crear_plan'
   const [search, setSearch] = useState('');
   const [shiftFilter, setShiftFilter] = useState('General');
   const [showSummary, setShowSummary] = useState(true);
@@ -171,6 +173,38 @@ export default function ProductionTab({
 
   return (
     <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3 shadow-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSubView('plan')}
+            className={`px-4 py-2 rounded-lg text-xs font-extrabold uppercase tracking-wide transition ${
+              subView === 'plan'
+                ? 'bg-oxxoRed text-white shadow-sm'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
+            }`}
+          >
+            PLAN DE PRODUCCION
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSubView('crear_plan')}
+            className={`px-4 py-2 rounded-lg text-xs font-extrabold uppercase tracking-wide transition ${
+              subView === 'crear_plan'
+                ? 'bg-oxxoYellow text-slate-900 shadow-sm'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
+            }`}
+          >
+            CREAR PLAN
+          </button>
+        </div>
+      </div>
+
+      {subView === 'crear_plan' ? (
+        <PlanProduccionBuilderTab />
+      ) : (
+        <>
       <input
         ref={inputRef}
         type="file"
@@ -633,6 +667,8 @@ export default function ProductionTab({
               </div>
             )}
           </div>
+        </>
+      )}
         </>
       )}
     </div>

@@ -37,7 +37,6 @@ import HistoryPanel from './components/HistoryPanel';
 import StoresTab from './components/StoresTab';
 import PlantillasTab, { WORK_AREAS, DEFAULT_TEAMS_BY_AREA, DEFAULT_STAFF } from './components/PlantillasTab';
 import ProductionTab from './components/ProductionTab';
-import PlanProduccionBuilderTab from './components/PlanProduccionBuilderTab';
 import {
   DEFAULT_CONFIG,
   DEFAULT_COMMENTS_CATALOG,
@@ -552,8 +551,6 @@ export default function App() {
       : sidebarTab === 'tiendas'
       ? 'SEGUIMIENTO TIENDAS'
       : sidebarTab === 'produccion'
-      ? 'DEMANDA'
-      : sidebarTab === 'plan_produccion'
       ? 'PLAN DE PRODUCCION'
       : sidebarTab === 'plantillas'
       ? 'PLANTILLAS'
@@ -1633,33 +1630,11 @@ export default function App() {
                   setSidebarTab('produccion');
                   setSidebarExpanded(false);
                 }}
-                title="DEMANDA"
-                className={`w-full flex items-center ${
-                  sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
-                } py-2 rounded-lg text-xs font-bold transition ${
-                  sidebarTab === 'produccion'
-                    ? 'bg-oxxoRed text-white shadow-sm'
-                    : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
-                }`}
-              >
-                {sidebarExpanded && (
-                  <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
-                )}
-                <Package className="w-4 h-4 shrink-0" />
-                {sidebarExpanded && <span className="truncate">DEMANDA</span>}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setSidebarTab('plan_produccion');
-                  setSidebarExpanded(false);
-                }}
                 title="PLAN DE PRODUCCION"
                 className={`w-full flex items-center ${
                   sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
                 } py-2 rounded-lg text-xs font-bold transition ${
-                  sidebarTab === 'plan_produccion'
+                  sidebarTab === 'produccion'
                     ? 'bg-oxxoRed text-white shadow-sm'
                     : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
                 }`}
@@ -1710,7 +1685,7 @@ export default function App() {
                           : 'text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-900'
                       }`}
                     >
-                      <span>· {ar}</span>
+                      <span>· {String(ar || '').toUpperCase()}</span>
                     </button>
                   ))}
                 </div>
@@ -2624,9 +2599,6 @@ export default function App() {
               fileName={productionFileName}
             />
           )}
-
-          {/* Vista: PLAN DE PRODUCCION (Armado de plan con macro) */}
-          {sidebarTab === 'plan_produccion' && <PlanProduccionBuilderTab />}
 
           {/* Vista: PLANTILLAS (v4) */}
           {sidebarTab === 'plantillas' && (
