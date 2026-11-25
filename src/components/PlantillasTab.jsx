@@ -59,13 +59,45 @@ export const DEFAULT_STAFF = [
 
 const ATTENDANCE_OPTIONS = ['ASISTIO', 'FALTA', 'INCAPACIDAD', 'VACACIONES', 'DESCANSO'];
 
-const SHARED_CALENDAR_STORAGE_KEY = 'portal_operaciones_shared_leave_calendar_v1';
+const SHARED_CALENDAR_STORAGE_KEY = 'portal_operaciones_shared_leave_calendar_v2';
 const LEAVE_TOPICS = ['Vacaciones', 'Permiso', 'Incapacidad', 'Falta', 'Descanso', 'Comisión'];
 const MONTH_NAMES_ES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
-  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
+  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
 ];
 
+const TOPIC_COLOR_CLASSES = {
+  Vacaciones: 'border-emerald-500 bg-emerald-100/90 dark:bg-emerald-950/60 text-emerald-950 dark:text-emerald-200 animate-pulse',
+  Permiso: 'border-amber-500 bg-amber-100/90 dark:bg-amber-950/60 text-amber-950 dark:text-amber-200 animate-pulse',
+  Incapacidad: 'border-red-500 bg-red-100/90 dark:bg-red-950/60 text-red-950 dark:text-red-200 animate-pulse',
+  Falta: 'border-rose-600 bg-rose-100/90 dark:bg-rose-950/60 text-rose-950 dark:text-rose-200 animate-pulse',
+  Descanso: 'border-sky-500 bg-sky-100/90 dark:bg-sky-950/60 text-sky-950 dark:text-sky-200 animate-pulse',
+  'Comisión': 'border-purple-500 bg-purple-100/90 dark:bg-purple-950/60 text-purple-950 dark:text-purple-200 animate-pulse',
+};
+
+const CUSTOM_COLOR_PALETTE = [
+  'border-teal-500 bg-teal-100/90 dark:bg-teal-950/60 text-teal-950 dark:text-teal-200 animate-pulse',
+  'border-orange-500 bg-orange-100/90 dark:bg-orange-950/60 text-orange-950 dark:text-orange-200 animate-pulse',
+  'border-indigo-500 bg-indigo-100/90 dark:bg-indigo-950/60 text-indigo-950 dark:text-indigo-200 animate-pulse',
+  'border-pink-500 bg-pink-100/90 dark:bg-pink-950/60 text-pink-950 dark:text-pink-200 animate-pulse',
+];
+
+function getTopicBlinkClass(topicName) {
+  const clean = String(topicName || '').trim();
+  if (TOPIC_COLOR_CLASSES[clean]) return TOPIC_COLOR_CLASSES[clean];
+  const lower = clean.toLowerCase();
+  if (lower.includes('vacacion')) return TOPIC_COLOR_CLASSES.Vacaciones;
+  if (lower.includes('permiso')) return TOPIC_COLOR_CLASSES.Permiso;
+  if (lower.includes('incapacidad')) return TOPIC_COLOR_CLASSES.Incapacidad;
+  if (lower.includes('falta')) return TOPIC_COLOR_CLASSES.Falta;
+  if (lower.includes('descanso')) return TOPIC_COLOR_CLASSES.Descanso;
+  if (lower.includes('comision') || lower.includes('comisión')) return TOPIC_COLOR_CLASSES['Comisión'];
+  let hash = 0;
+  for (let i = 0; i < lower.length; i++) {
+    hash = (hash * 31 + lower.charCodeAt(i)) >>> 0;
+  }
+  return CUSTOM_COLOR_PALETTE[hash % CUSTOM_COLOR_PALETTE.length];
+}
 
 export default function PlantillasTab({
   activeArea = 'Secos',
@@ -96,8 +128,12 @@ export default function PlantillasTab({
   const [newFlexArea, setNewFlexArea] = useState('');
   const [newFlexTeam, setNewFlexTeam] = useState('');
   const [teamFilter, setTeamFilter] = useState('TODOS');
-  const [minimizedTeamBox, setMinimizedTeamBox] = useState(false);
-  const [minimizedStaffBox, setMinimizedStaffBox] = useState(false);
+
+  // Todo minimizado por defecto en esta pestaña
+  const [minimizedTeamBox, setMinimizedTeamBox] = useState(true);
+  const [minimizedStaffBox, setMinimizedStaffBox] = useState(true);
+  const [minimizedRosterBox, setMinimizedRosterBox] = useState(true);
+  const [minimizedCalendarBox, setMinimizedCalendarBox] = useState(true);
 
   const turnoStaff = useMemo(
     () => staff.filter((m) => (m.turno || 'Tripulacion A') === currentTurno),
@@ -267,7 +303,7 @@ export default function PlantillasTab({
 
   const [calendarYear, setCalendarYear] = useState(() => new Date().getFullYear());
   const [calendarMonth, setCalendarMonth] = useState(() => new Date().getMonth());
-  const [selectedPersonId, setSelectedPersonId] = useState(() => (staff[0]?.id || ''));
+  const [selectedPersonId, setSelectedPersonId] = useState(() => staff[0]?.id || '');
   const [selectedTopic, setSelectedTopic] = useState('Vacaciones');
   const [customTopic, setCustomTopic] = useState('');
   const [calendarNotes, setCalendarNotes] = useState('');
@@ -307,12 +343,18 @@ export default function PlantillasTab({
     return formatIsoDate(now.getFullYear(), now.getMonth(), now.getDate());
   }, []);
 
+  // Calendario 1 por cada área (Cajas, Secos, Refri), compartido entre las 3 tripulaciones
+  const areaAssignments = useMemo(
+    () => (leaveAssignments || []).filter((item) => (item.area || 'Secos') === activeArea),
+    [leaveAssignments, activeArea]
+  );
+
   const upcomingOrActiveAlerts = useMemo(() => {
     const now = new Date();
     const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
 
-    return (leaveAssignments || [])
+    return areaAssignments
       .filter((item) => {
         const person = staffById.get(item.personId);
         const crew = person?.turno || item.turno || 'Tripulacion A';
@@ -323,17 +365,17 @@ export default function PlantillasTab({
         return targetTime >= todayStart && targetTime <= todayStart + sevenDaysMs;
       })
       .sort((a, b) => String(a.date).localeCompare(String(b.date)));
-  }, [leaveAssignments, staffById, currentTurno]);
+  }, [areaAssignments, staffById, currentTurno]);
 
   const assignmentsByDate = useMemo(() => {
     const map = new Map();
-    for (const item of leaveAssignments || []) {
+    for (const item of areaAssignments) {
       if (!item.date) continue;
       if (!map.has(item.date)) map.set(item.date, []);
       map.get(item.date).push(item);
     }
     return map;
-  }, [leaveAssignments]);
+  }, [areaAssignments]);
 
   const handleAssignDay = (dateIso) => {
     const targetPerson =
@@ -352,9 +394,9 @@ export default function PlantillasTab({
 
     if (samePersonSameDay || existingOnDay.length > 0) {
       setOverlapWarning(
-        `Aviso: En la fecha ${dateIso} ya existen ${existingOnDay.length} registro(s) asignados (${existingOnDay
+        `Aviso (${activeArea} · ${dateIso}): Ya hay ${existingOnDay.length} asignado(s) (${existingOnDay
           .map((x) => `${x.posicion} · ${x.nombre} [${x.tema}]`)
-          .join(', ')}). Verifica para evitar empalmes entre tripulaciones.`
+          .join(', ')}).`
       );
     } else {
       setOverlapWarning('');
@@ -362,7 +404,7 @@ export default function PlantillasTab({
 
     if (samePersonSameDay) return;
 
-    const posicion = `${targetPerson.turno || currentTurno} · ${targetPerson.area || activeArea} · ${
+    const posicion = `${targetPerson.turno || currentTurno} · ${activeArea} · ${
       targetPerson.equipo || 'Surtido'
     }`;
 
@@ -371,6 +413,7 @@ export default function PlantillasTab({
       {
         id: `lv-${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         date: dateIso,
+        area: activeArea,
         personId: targetPerson.id,
         nombre: targetPerson.nombre,
         posicion,
@@ -382,7 +425,7 @@ export default function PlantillasTab({
   };
 
   const monthDaysGrid = useMemo(() => {
-    const firstDayOfMonth = new Date(calendarYear, calendarMonth, 1).getDay(); // 0=Sun
+    const firstDayOfMonth = new Date(calendarYear, calendarMonth, 1).getDay();
     const daysInMonth = new Date(calendarYear, calendarMonth + 1, 0).getDate();
     const cells = [];
     for (let i = 0; i < firstDayOfMonth; i++) {
@@ -397,11 +440,10 @@ export default function PlantillasTab({
 
   return (
     <div className="space-y-5">
-      {/* Alertas superiores de personal próximo o activo en vacaciones / permisos de la tripulación seleccionada */}
       {upcomingOrActiveAlerts.length > 0 && (
         <div className="rounded-xl border-2 border-oxxoYellow bg-amber-50 dark:bg-amber-950/40 p-4 space-y-2 shadow-sm">
           <div className="text-xs font-extrabold uppercase tracking-wider text-slate-900 dark:text-oxxoYellow">
-            Aviso · Próximos / Activos en {currentTurno} (próximos 7 días)
+            {currentTurno} · {activeArea}
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
             {upcomingOrActiveAlerts.map((al) => {
@@ -434,6 +476,7 @@ export default function PlantillasTab({
           </div>
         </div>
       )}
+
       {/* Selector de 3 tripulaciones (3 turnos) + Subcarpetas por área (Cajas, Secos, Refri) */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3 shadow-sm">
         <div className="flex flex-wrap items-center gap-2">
@@ -535,7 +578,7 @@ export default function PlantillasTab({
         </div>
       </div>
 
-      {/* Agregar, editar o borrar equipos de trabajo del área */}
+      {/* Equipos de trabajo del área (minimizado por defecto) */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
@@ -659,7 +702,7 @@ export default function PlantillasTab({
         )}
       </div>
 
-      {/* Agregar personal a la tripulación activa (minimizables) */}
+      {/* Agregar personal a la tripulación activa (minimizado por defecto) */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
@@ -753,388 +796,434 @@ export default function PlantillasTab({
         )}
       </div>
 
-
-      {/* Calendario anual compartido entre las 3 tripulaciones para evitar empalmes */}
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
-          <div>
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
-              Calendario de Vacaciones, Permisos y Temas (Compartido 3 Tripulaciones)
-            </h3>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Visible para Tripulación A, B y C para coordinar y evitar empalmes entre supervisores.
-            </p>
+      {/* Pase de lista interactivo + Resumen lateral derecho estilo Dashboard (minimizado por defecto) */}
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
+            <Users className="w-4 h-4 text-oxxoRed" />
+            Pase de lista · {currentTurno} · {activeArea}
           </div>
-
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <select
-              value={calendarMonth}
-              onChange={(e) => setCalendarMonth(Number(e.target.value))}
-              aria-label="Seleccionar mes"
-              className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-bold"
-            >
-              {MONTH_NAMES_ES.map((mName, mIdx) => (
-                <option key={mName} value={mIdx}>
-                  {mName}
-                </option>
-              ))}
-            </select>
-
-            <input
-              type="number"
-              min="2024"
-              max="2035"
-              value={calendarYear}
-              onChange={(e) => setCalendarYear(Number(e.target.value) || new Date().getFullYear())}
-              className="w-20 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono font-bold text-center"
-            />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
-          <select
-            value={selectedPersonId}
-            onChange={(e) => {
-              setSelectedPersonId(e.target.value);
-              setOverlapWarning('');
-            }}
-            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-semibold"
+          <button
+            type="button"
+            onClick={() => setMinimizedRosterBox((prev) => !prev)}
+            className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition"
           >
-            {(staff || []).map((st) => (
-              <option key={`cal-st-${st.id}`} value={st.id}>
-                {st.nombre} ({st.turno || 'Tripulacion A'} · {st.area || 'Secos'})
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={selectedTopic}
-            onChange={(e) => setSelectedTopic(e.target.value)}
-            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-semibold"
-          >
-            {LEAVE_TOPICS.map((tp) => (
-              <option key={tp} value={tp}>
-                {tp}
-              </option>
-            ))}
-          </select>
-
-          <input
-            type="text"
-            value={customTopic}
-            onChange={(e) => setCustomTopic(e.target.value)}
-            placeholder="Otro tema (opcional)..."
-            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
-          />
-
-          <input
-            type="text"
-            value={calendarNotes}
-            onChange={(e) => setCalendarNotes(e.target.value)}
-            placeholder="Nota o motivo..."
-            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
-          />
+            {minimizedRosterBox ? (
+              <>
+                <ChevronDown className="w-3.5 h-3.5" />
+                <span>Expandir</span>
+              </>
+            ) : (
+              <>
+                <ChevronUp className="w-3.5 h-3.5" />
+                <span>Minimizar</span>
+              </>
+            )}
+          </button>
         </div>
 
-        {overlapWarning && (
-          <div className="rounded-lg border border-red-300 bg-red-50 dark:bg-red-950/50 text-red-800 dark:text-red-200 px-3.5 py-2.5 text-xs font-bold">
-            {overlapWarning}
-          </div>
-        )}
-
-        <div className="grid grid-cols-7 gap-1.5 text-center text-[10px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
-          {['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'].map((dName) => (
-            <div key={dName} className="py-1">
-              {dName}
-            </div>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-7 gap-1.5 text-xs">
-          {monthDaysGrid.map((cell, idx) => {
-            if (!cell) {
-              return (
-                <div
-                  key={`empty-${idx}`}
-                  className="min-h-[84px] rounded-lg bg-slate-50/40 dark:bg-slate-950/30 border border-transparent"
-                />
-              );
-            }
-            const countAssigned = cell.items.length;
-            const hasConflict = countAssigned > 1;
-            const isToday = cell.iso === todayIso;
-
-            return (
-              <div
-                key={cell.iso}
-                onClick={() => handleAssignDay(cell.iso)}
-                className={`cursor-pointer min-h-[84px] rounded-lg border p-1.5 flex flex-col justify-between transition ${
-                  hasConflict
-                    ? 'border-red-400 bg-red-50/70 dark:bg-red-950/30'
-                    : isToday
-                    ? 'border-oxxoYellow bg-amber-50/60 dark:bg-amber-950/20'
-                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 hover:border-slate-400'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1">
-                  <span className="font-mono font-extrabold text-slate-800 dark:text-slate-100">
-                    {cell.day}
-                  </span>
-                  <span
-                    className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-extrabold ${
-                      countAssigned > 0
-                        ? hasConflict
-                          ? 'bg-red-600 text-white'
-                          : 'bg-oxxoYellow text-slate-900'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
-                    }`}
-                  >
-                    {countAssigned}
-                  </span>
-                </div>
-
-                <div className="space-y-1 mt-1 overflow-y-auto max-h-14">
-                  {cell.items.map((asg) => (
-                    <div
-                      key={asg.id}
-                      onClick={(e) => e.stopPropagation()}
-                      className="flex items-center justify-between gap-1 rounded bg-slate-100 dark:bg-slate-900 px-1.5 py-0.5 text-[10px] leading-tight"
-                    >
-                      <div className="truncate">
-                        <span className="font-bold text-slate-800 dark:text-slate-100">
-                          {asg.nombre}
-                        </span>
-                        <span className="block text-[9px] text-slate-500 dark:text-slate-400 truncate">
-                          {asg.posicion} · {asg.tema}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setLeaveAssignments((prev) => prev.filter((x) => x.id !== asg.id))
-                        }
-                        title="Quitar asignación"
-                        className="text-slate-400 hover:text-red-600 shrink-0"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
+        {!minimizedRosterBox && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start pt-1">
+            <div className="lg:col-span-8 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+              <div className="bg-oxxoRed text-white px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+                <span className="text-xs font-extrabold uppercase tracking-wider">
+                  Pase de lista · {currentTurno} · {activeArea} ({filteredStaff.length} integrantes)
+                </span>
+                <select
+                  value={teamFilter}
+                  onChange={(e) => setTeamFilter(e.target.value)}
+                  className="bg-white text-slate-900 rounded-lg px-3 py-1.5 text-xs font-bold focus:outline-none"
+                >
+                  <option value="TODOS">Todos los equipos de {activeArea}</option>
+                  {currentAreaTeams.map((t) => (
+                    <option key={`flt-${t}`} value={t}>
+                      {t}
+                    </option>
                   ))}
-                </div>
+                </select>
               </div>
-            );
-          })}
-        </div>
-      </div>
 
-      {/* Pase de lista interactivo + Resumen lateral derecho estilo Dashboard */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <div className="lg:col-span-8 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-          <div className="bg-oxxoRed text-white px-5 py-3 flex flex-wrap items-center justify-between gap-3">
-            <span className="text-xs font-extrabold uppercase tracking-wider">
-              Pase de lista · {currentTurno} · {activeArea} ({filteredStaff.length} integrantes)
-            </span>
-            <select
-              value={teamFilter}
-              onChange={(e) => setTeamFilter(e.target.value)}
-              className="bg-white text-slate-900 rounded-lg px-3 py-1.5 text-xs font-bold focus:outline-none"
-            >
-              <option value="TODOS">Todos los equipos de {activeArea}</option>
-              {currentAreaTeams.map((t) => (
-                <option key={`flt-${t}`} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
-                <tr>
-                  <th className="py-2.5 px-3 font-bold">Nómina</th>
-                  <th className="py-2.5 px-3 font-bold">Nombre</th>
-                  <th className="py-2.5 px-3 font-bold">Equipo</th>
-                  <th className="py-2.5 px-3 font-bold">Asistencia</th>
-                  <th className="py-2.5 px-3 font-bold">Flexibilidad</th>
-                  <th className="py-2.5 px-3 font-bold text-center">Acción</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                {filteredStaff.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="py-8 text-center text-slate-400">
-                      Sin personal registrado en {currentTurno} · {activeArea}.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredStaff.map((member) => (
-                    <tr
-                      key={member.id}
-                      className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition"
-                    >
-                      <td className="py-2 px-3 font-mono font-bold text-slate-800 dark:text-slate-100">
-                        {member.nomina}
-                      </td>
-                      <td className="py-2 px-3 font-semibold text-slate-800 dark:text-slate-100">
-                        {member.nombre}
-                      </td>
-                      <td className="py-2 px-3">
-                        <select
-                          value={member.equipo}
-                          onChange={(e) =>
-                            onUpdateStaff &&
-                            onUpdateStaff(member.id, { equipo: e.target.value })
-                          }
-                          className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold"
-                        >
-                          {currentAreaTeams.map((t) => (
-                            <option key={`m-eq-${t}`} value={t}>
-                              {t}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="py-2 px-3">
-                        <select
-                          value={member.asistencia || 'ASISTIO'}
-                          onChange={(e) =>
-                            onUpdateStaff &&
-                            onUpdateStaff(member.id, { asistencia: e.target.value })
-                          }
-                          className={`px-2.5 py-1 rounded border text-xs font-extrabold ${
-                            member.asistencia === 'ASISTIO'
-                              ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
-                              : 'border-red-300 bg-red-50 text-red-800'
-                          }`}
-                        >
-                          {ATTENDANCE_OPTIONS.map((opt) => (
-                            <option key={opt} value={opt}>
-                              {opt}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="py-2 px-3">
-                        <select
-                          value={member.flexibilidad || ''}
-                          onChange={(e) =>
-                            onUpdateStaff &&
-                            onUpdateStaff(member.id, { flexibilidad: e.target.value })
-                          }
-                          className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
-                        >
-                          <option value="">Sin flexibilidad</option>
-                          {allFlexChoices.map((opt) => (
-                            <option key={`row-fl-${member.id}-${opt}`} value={opt}>
-                              {opt}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="py-2 px-3 text-center">
-                        <button
-                          type="button"
-                          onClick={() => onDeleteStaff && onDeleteStaff(member.id)}
-                          title="Eliminar integrante"
-                          className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 rounded transition"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </td>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                    <tr>
+                      <th className="py-2.5 px-3 font-bold">Nómina</th>
+                      <th className="py-2.5 px-3 font-bold">Nombre</th>
+                      <th className="py-2.5 px-3 font-bold">Equipo</th>
+                      <th className="py-2.5 px-3 font-bold">Asistencia</th>
+                      <th className="py-2.5 px-3 font-bold">Flexibilidad</th>
+                      <th className="py-2.5 px-3 font-bold text-center">Acción</th>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                    {filteredStaff.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="py-8 text-center text-slate-400">
+                          Sin personal registrado en {currentTurno} · {activeArea}.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredStaff.map((member) => (
+                        <tr
+                          key={member.id}
+                          className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition"
+                        >
+                          <td className="py-2 px-3 font-mono font-bold text-slate-800 dark:text-slate-100">
+                            {member.nomina}
+                          </td>
+                          <td className="py-2 px-3 font-semibold text-slate-800 dark:text-slate-100">
+                            {member.nombre}
+                          </td>
+                          <td className="py-2 px-3">
+                            <select
+                              value={member.equipo}
+                              onChange={(e) =>
+                                onUpdateStaff &&
+                                onUpdateStaff(member.id, { equipo: e.target.value })
+                              }
+                              className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold"
+                            >
+                              {currentAreaTeams.map((t) => (
+                                <option key={`m-eq-${t}`} value={t}>
+                                  {t}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="py-2 px-3">
+                            <select
+                              value={member.asistencia || 'ASISTIO'}
+                              onChange={(e) =>
+                                onUpdateStaff &&
+                                onUpdateStaff(member.id, { asistencia: e.target.value })
+                              }
+                              className={`px-2.5 py-1 rounded border text-xs font-extrabold ${
+                                member.asistencia === 'ASISTIO'
+                                  ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                                  : 'border-red-300 bg-red-50 text-red-800'
+                              }`}
+                            >
+                              {ATTENDANCE_OPTIONS.map((opt) => (
+                                <option key={opt} value={opt}>
+                                  {opt}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="py-2 px-3">
+                            <select
+                              value={member.flexibilidad || ''}
+                              onChange={(e) =>
+                                onUpdateStaff &&
+                                onUpdateStaff(member.id, { flexibilidad: e.target.value })
+                              }
+                              className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                            >
+                              <option value="">Sin flexibilidad</option>
+                              {allFlexChoices.map((opt) => (
+                                <option key={`row-fl-${member.id}-${opt}`} value={opt}>
+                                  {opt}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="py-2 px-3 text-center">
+                            <button
+                              type="button"
+                              onClick={() => onDeleteStaff && onDeleteStaff(member.id)}
+                              title="Eliminar integrante"
+                              className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 rounded transition"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
 
-        {/* Resumen lateral derecho con estilo de Dashboard */}
-        <aside className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-          <div className="bg-oxxoDark text-white px-4 py-3 flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider">
-              <Users className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              Surtidores por área · {currentTurno}
-            </span>
-            <span className="text-[11px] font-bold text-oxxoYellow">
-              {summaryCounts.pctAsistencia}% Asist.
-            </span>
-          </div>
+            <aside className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+              <div className="bg-oxxoDark text-white px-4 py-3 flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider">
+                  <Users className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  Surtidores por área · {currentTurno}
+                </span>
+                <span className="text-[11px] font-bold text-oxxoYellow">
+                  {summaryCounts.pctAsistencia}% Asist.
+                </span>
+              </div>
 
-          <div className="p-4 space-y-3 text-xs">
-            {dashboardLikeSummaryByArea.map((arInfo) => (
-              <div
-                key={`dash-sum-${arInfo.area}`}
-                className="py-2 border-b border-slate-200/70 dark:border-slate-800/70 space-y-1.5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <div className="font-extrabold text-slate-800 dark:text-slate-100">
-                      {arInfo.area}
-                    </div>
-                    <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
-                      {arInfo.pct}% asist. ·{' '}
-                      <span className={arInfo.completo ? 'text-emerald-600' : 'text-red-600'}>
-                        {arInfo.completo ? 'Completo' : 'Incompleto'}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="text-3xl font-black text-emerald-600">
-                    {arInfo.surtidores}
-                  </div>
-                </div>
-
-                {arInfo.otrosEquipos.map((eq) => (
+              <div className="p-4 space-y-3 text-xs">
+                {dashboardLikeSummaryByArea.map((arInfo) => (
                   <div
-                    key={`${arInfo.area}-${eq.equipo}`}
-                    className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-300 pl-2"
+                    key={`dash-sum-${arInfo.area}`}
+                    className="py-2 border-b border-slate-200/70 dark:border-slate-800/70 space-y-1.5"
                   >
-                    <span>· {eq.equipo}</span>
-                    <span className="font-bold">{eq.count}</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <div className="font-extrabold text-slate-800 dark:text-slate-100">
+                          {arInfo.area}
+                        </div>
+                        <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                          {arInfo.pct}% asist. ·{' '}
+                          <span className={arInfo.completo ? 'text-emerald-600' : 'text-red-600'}>
+                            {arInfo.completo ? 'Completo' : 'Incompleto'}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="text-3xl font-black text-emerald-600">
+                        {arInfo.surtidores}
+                      </div>
+                    </div>
+
+                    {arInfo.otrosEquipos.map((eq) => (
+                      <div
+                        key={`${arInfo.area}-${eq.equipo}`}
+                        className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-300 pl-2"
+                      >
+                        <span>· {eq.equipo}</span>
+                        <span className="font-bold">{eq.count}</span>
+                      </div>
+                    ))}
+
+                    {arInfo.ausentesList.length > 0 && (
+                      <div className="space-y-0.5 pl-2 border-l border-red-300">
+                        {arInfo.ausentesList.map((a) => (
+                          <div
+                            key={a.id}
+                            className="flex items-center justify-between text-[11px] text-red-600"
+                          >
+                            <span className="truncate">{a.nombre}</span>
+                            <span className="font-bold">{a.asistencia}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 ))}
 
-                {arInfo.ausentesList.length > 0 && (
-                  <div className="space-y-0.5 pl-2 border-l border-red-300">
-                    {arInfo.ausentesList.map((a) => (
-                      <div
-                        key={a.id}
-                        className="flex items-center justify-between text-[11px] text-red-600"
-                      >
-                        <span className="truncate">{a.nombre}</span>
-                        <span className="font-bold">{a.asistencia}</span>
-                      </div>
-                    ))}
+                <div className="pt-1 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-600 dark:text-slate-300 font-semibold">Flexibilidades</span>
+                    <span className="font-extrabold text-amber-600">{summaryCounts.flexCount}</span>
                   </div>
-                )}
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-600 dark:text-slate-300 font-semibold">Ausentismos</span>
+                    <span className="font-extrabold text-red-600">{summaryCounts.ausentes}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                    <span>Faltas / Vacaciones</span>
+                    <span className="font-bold">
+                      {summaryCounts.faltas} / {summaryCounts.vacaciones}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                    <span>Incapacidades / Descansos</span>
+                    <span className="font-bold">
+                      {summaryCounts.incapacidades} / {summaryCounts.descansos}
+                    </span>
+                  </div>
+                </div>
               </div>
-            ))}
+            </aside>
+          </div>
+        )}
+      </div>
 
-            <div className="pt-1 space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-slate-600 dark:text-slate-300 font-semibold">Flexibilidades</span>
-                <span className="font-extrabold text-amber-600">{summaryCounts.flexCount}</span>
+      {/* CALENDARIO DE AUSENTISMOS (1 por área, hasta abajo del todo, minimizado por defecto) */}
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
+            CALENDARIO DE AUSENTISMOS · {activeArea}
+          </h3>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            {!minimizedCalendarBox && (
+              <>
+                <select
+                  value={calendarMonth}
+                  onChange={(e) => setCalendarMonth(Number(e.target.value))}
+                  aria-label="Seleccionar mes"
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-bold"
+                >
+                  {MONTH_NAMES_ES.map((mName, mIdx) => (
+                    <option key={mName} value={mIdx}>
+                      {mName}
+                    </option>
+                  ))}
+                </select>
+
+                <input
+                  type="number"
+                  min="2024"
+                  max="2035"
+                  value={calendarYear}
+                  onChange={(e) => setCalendarYear(Number(e.target.value) || new Date().getFullYear())}
+                  className="w-20 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono font-bold text-center"
+                />
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setMinimizedCalendarBox((prev) => !prev)}
+              className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition"
+            >
+              {minimizedCalendarBox ? (
+                <>
+                  <ChevronDown className="w-3.5 h-3.5" />
+                  <span>Expandir</span>
+                </>
+              ) : (
+                <>
+                  <ChevronUp className="w-3.5 h-3.5" />
+                  <span>Minimizar</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {!minimizedCalendarBox && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+              <select
+                value={selectedPersonId}
+                onChange={(e) => {
+                  setSelectedPersonId(e.target.value);
+                  setOverlapWarning('');
+                }}
+                className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-semibold"
+              >
+                {(staff || []).map((st) => (
+                  <option key={`cal-st-${st.id}`} value={st.id}>
+                    {st.nombre} ({st.turno || 'Tripulacion A'} · {st.area || 'Secos'})
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={selectedTopic}
+                onChange={(e) => setSelectedTopic(e.target.value)}
+                className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-semibold"
+              >
+                {LEAVE_TOPICS.map((tp) => (
+                  <option key={tp} value={tp}>
+                    {tp}
+                  </option>
+                ))}
+              </select>
+
+              <input
+                type="text"
+                value={customTopic}
+                onChange={(e) => setCustomTopic(e.target.value)}
+                placeholder="Tema"
+                className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+              />
+
+              <input
+                type="text"
+                value={calendarNotes}
+                onChange={(e) => setCalendarNotes(e.target.value)}
+                placeholder="Detalle"
+                className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+              />
+            </div>
+
+            {overlapWarning && (
+              <div className="rounded-lg border border-red-400 bg-red-50 dark:bg-red-950/50 text-red-800 dark:text-red-200 px-3.5 py-2.5 text-xs font-extrabold animate-pulse">
+                {overlapWarning}
               </div>
-              <div className="flex items-center justify-between">
-                <span className="text-slate-600 dark:text-slate-300 font-semibold">Ausentismos</span>
-                <span className="font-extrabold text-red-600">{summaryCounts.ausentes}</span>
-              </div>
-              <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                <span>Faltas / Vacaciones</span>
-                <span className="font-bold">
-                  {summaryCounts.faltas} / {summaryCounts.vacaciones}
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                <span>Incapacidades / Descansos</span>
-                <span className="font-bold">
-                  {summaryCounts.incapacidades} / {summaryCounts.descansos}
-                </span>
-              </div>
+            )}
+
+            <div className="grid grid-cols-7 gap-1.5 text-center text-[10px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
+              {['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'].map((dName) => (
+                <div key={dName} className="py-1">
+                  {dName}
+                </div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-7 gap-1.5 text-xs">
+              {monthDaysGrid.map((cell, idx) => {
+                if (!cell) {
+                  return (
+                    <div
+                      key={`empty-${idx}`}
+                      className="min-h-[84px] rounded-lg bg-slate-50/40 dark:bg-slate-950/30 border border-transparent"
+                    />
+                  );
+                }
+                const countAssigned = cell.items.length;
+                const leadTopic = countAssigned > 0 ? cell.items[0].tema : '';
+                const blinkStyle = countAssigned > 0 ? getTopicBlinkClass(leadTopic) : '';
+                const isToday = cell.iso === todayIso;
+
+                return (
+                  <div
+                    key={cell.iso}
+                    onClick={() => handleAssignDay(cell.iso)}
+                    className={`cursor-pointer min-h-[84px] rounded-lg border p-1.5 flex flex-col justify-between transition ${
+                      countAssigned > 0
+                        ? blinkStyle
+                        : isToday
+                        ? 'border-oxxoYellow bg-amber-50/60 dark:bg-amber-950/20'
+                        : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 hover:border-slate-400'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="font-mono font-extrabold text-slate-800 dark:text-slate-100">
+                        {cell.day}
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-extrabold ${
+                          countAssigned > 0
+                            ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
+                        }`}
+                      >
+                        {countAssigned}
+                      </span>
+                    </div>
+
+                    <div className="space-y-1 mt-1 overflow-y-auto max-h-14">
+                      {cell.items.map((asg) => (
+                        <div
+                          key={asg.id}
+                          onClick={(e) => e.stopPropagation()}
+                          className={`flex items-center justify-between gap-1 rounded px-1.5 py-0.5 text-[10px] leading-tight border ${getTopicBlinkClass(
+                            asg.tema
+                          )}`}
+                        >
+                          <div className="truncate">
+                            <span className="font-extrabold">{asg.nombre}</span>
+                            <span className="block text-[9px] truncate">
+                              {asg.posicion} · {asg.tema}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setLeaveAssignments((prev) => prev.filter((x) => x.id !== asg.id))
+                            }
+                            title="Quitar"
+                            className="opacity-70 hover:opacity-100 shrink-0"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
-        </aside>
+        )}
       </div>
     </div>
   );
