@@ -1024,16 +1024,8 @@ export default function App() {
     });
   }, [productionData, activeShift, manualGoalsByShift, manualDemandByShift]);
 
-  // Faltante operativo en Dashboard: resumen por turno (1er, 2do, 3er) + turno elegido o General
+  // Faltante operativo en Dashboard: distingue Turno (1er, 2do, 3er) y Área (Cajas, Piezas, Refri)
   const dashboardFaltanteInfo = useMemo(() => {
-    const acc = buildAccumulatedReports(history, reports, activeHistoryId);
-    const sumReportLines = (rep) =>
-      rep
-        ? (rep.piezas?.reduce((s, r) => s + (Number(r.sumaTotal) || 0), 0) || 0) +
-          (rep.refri?.reduce((s, r) => s + (Number(r.sumaTotal) || 0), 0) || 0) +
-          (rep.cajas?.reduce((s, r) => s + (Number(r.sumaTotal) || 0), 0) || 0)
-        : 0;
-
     const normShift = (val) =>
       String(val || '')
         .trim()
@@ -1052,6 +1044,36 @@ export default function App() {
       );
     };
 
+    const extractRecordDate = (raw) => {
+      if (!raw) return null;
+      if (raw instanceof Date && !isNaN(raw)) return raw;
+      if (typeof raw === 'number' && raw > 20000) {
+        const utcDays = Math.floor(raw - 25569);
+        const utcValue = utcDays * 86400;
+        const fractionalDay = raw - Math.floor(raw) + 0.0000001;
+        const totalSeconds = Math.floor(86400 * fractionalDay);
+        const dateInfo = new Date((utcValue + totalSeconds) * 1000);
+        const localDate = new Date(
+          dateInfo.getUTCFullYear(),
+          dateInfo.getUTCMonth(),
+          dateInfo.getUTCDate(),
+          dateInfo.getUTCHours(),
+          dateInfo.getUTCMinutes(),
+          dateInfo.getUTCSeconds()
+        );
+        if (!isNaN(localDate)) return localDate;
+      }
+      if (typeof raw === 'string' && raw.includes(':')) {
+        const match = raw.match(/(\d{1,2}):(\d{2})/);
+        if (match) {
+          const d = new Date();
+          d.setHours(parseInt(match[1], 10), parseInt(match[2], 10), 0, 0);
+          return d;
+        }
+      }
+      return null;
+    };
+
     const shiftDefs = (Array.isArray(shiftsConfig) && shiftsConfig.length > 0
       ? shiftsConfig
       : DEFAULT_SHIFTS_CONFIG
@@ -1060,34 +1082,89 @@ export default function App() {
       shortLabel: s.shortLabel || s.id,
     }));
 
+    const getAreaBreakdownFromReport = (rep) => ({
+      cajas: rep?.cajas?.reduce((s, r) => s + (Number(r.sumaTotal) || 0), 0) || 0,
+      piezas: rep?.piezas?.reduce((s, r) => s + (Number(r.sumaTotal) || 0), 0) || 0,
+      refri: rep?.refri?.reduce((s, r) => s + (Number(r.sumaTotal) || 0), 0) || 0,
+    });
+
+    const sumAreas = (bd) => (bd ? (bd.cajas || 0) + (bd.piezas || 0) + (bd.refri || 0) : 0);
+
+    // Si hay registros base con hora/fecha en el archivo actual, calcula el desglose real por turno y área de esos registros
+    const recordsByShift = new Map();
+    if (Array.isArray(baseRecords) && baseRecords.length > 0) {
+      let hasAnyRecordTime = false;
+      for (const rec of baseRecords) {
+        const dt = extractRecordDate(rec.fecha);
+        if (dt) {
+          hasAnyRecordTime = true;
+          const sh = getShiftFromDate(dt, shiftsConfig);
+          const shId = sh?.id || '1er Turno';
+          if (!recordsByShift.has(shId)) recordsByShift.set(shId, []);
+          recordsByShift.get(shId).push(rec);
+        }
+      }
+      if (!hasAnyRecordTime) {
+        recordsByShift.clear();
+      }
+    }
+
     const byShiftSummary = shiftDefs.map((sDef) => {
-      const activeEntry = (history || []).find((h) => h.id === activeHistoryId);
-      const entry =
-        activeEntry && matchesShiftKey(activeEntry.shift, sDef.id, sDef.shortLabel)
-          ? activeEntry
-          : (history || []).find((h) => matchesShiftKey(h.shift, sDef.id, sDef.shortLabel));
+      if (recordsByShift.size > 0) {
+        const shRecs = recordsByShift.get(sDef.id) || [];
+        const shRep = shRecs.length > 0 ? runLneAnalysis(shRecs, config) : null;
+        const areaBreakdown = getAreaBreakdownFromReport(shRep);
+        return {
+          id: sDef.id,
+          label: sDef.shortLabel,
+          lines: sumAreas(areaBreakdown),
+          areaBreakdown,
+          reports: shRep,
+          uploadedAt: lneUpdatedAt,
+        };
+      }
+
+      // Deduce el turno de cada entrada del historial: prioriza la hora/fecha de los registros del reporte si existe, o entry.shift
+      const entry = (history || []).find((h) => {
+        if (h.shift && matchesShiftKey(h.shift, sDef.id, sDef.shortLabel)) return true;
+        return false;
+      });
 
       const rep =
         entry && entry.id === activeHistoryId && reports
           ? reports
           : entry?.reports || null;
 
+      const areaBreakdown = getAreaBreakdownFromReport(rep);
       return {
         id: sDef.id,
         label: sDef.shortLabel,
-        lines: sumReportLines(rep),
+        lines: sumAreas(areaBreakdown),
+        areaBreakdown,
         reports: rep,
         uploadedAt: entry?.uploadedAt || '',
       };
     });
 
-    const sumFromShifts = byShiftSummary.reduce((accSum, item) => accSum + item.lines, 0);
-    const accumulated3Shifts = sumFromShifts > 0 ? sumFromShifts : sumReportLines(acc);
+    const acc = buildAccumulatedReports(history, reports, activeHistoryId);
+    const totalAreaBreakdown = byShiftSummary.reduce(
+      (accBd, item) => ({
+        cajas: accBd.cajas + (item.areaBreakdown?.cajas || 0),
+        piezas: accBd.piezas + (item.areaBreakdown?.piezas || 0),
+        refri: accBd.refri + (item.areaBreakdown?.refri || 0),
+      }),
+      { cajas: 0, piezas: 0, refri: 0 }
+    );
+    const fallbackTotalBd = getAreaBreakdownFromReport(acc);
+    const accumulated3Shifts =
+      sumAreas(totalAreaBreakdown) > 0 ? sumAreas(totalAreaBreakdown) : sumAreas(fallbackTotalBd);
 
     if (activeShift?.isGeneral) {
       return {
         accumulated3Shifts,
         selectedShiftLines: accumulated3Shifts,
+        areaBreakdown:
+          sumAreas(totalAreaBreakdown) > 0 ? totalAreaBreakdown : fallbackTotalBd,
         byShiftSummary,
         activeReports: acc,
         updatedAt: lneUpdatedAt,
@@ -1101,17 +1178,19 @@ export default function App() {
 
     const targetReports = matchedSummary?.reports || null;
     const shiftLines = matchedSummary ? matchedSummary.lines : 0;
+    const areaBreakdown = matchedSummary?.areaBreakdown || { cajas: 0, piezas: 0, refri: 0 };
     const latestDate = matchedSummary?.uploadedAt || (targetReports ? lneUpdatedAt : '');
 
     return {
       accumulated3Shifts,
       selectedShiftLines: shiftLines,
+      areaBreakdown,
       byShiftSummary,
       activeReports: targetReports,
       updatedAt: latestDate,
       scopeLabel: activeShift?.shortLabel || activeShift?.id || 'Turno',
     };
-  }, [activeShift, history, reports, activeHistoryId, lneUpdatedAt, shiftsConfig]);
+  }, [activeShift, history, reports, activeHistoryId, lneUpdatedAt, shiftsConfig, baseRecords, config]);
 
   const pendingOpenings = useMemo(
     () =>
@@ -1991,6 +2070,29 @@ export default function App() {
                             </div>
                           );
                         })}
+                      </div>
+
+                      {/* Desglose por área (Cajas, Piezas, Refri) del turno activo o General */}
+                      <div className="grid grid-cols-3 gap-1.5 pt-1.5 text-center">
+                        {[
+                          { key: 'cajas', label: 'Cajas' },
+                          { key: 'piezas', label: 'Piezas' },
+                          { key: 'refri', label: 'Refri' },
+                        ].map((arBox) => (
+                          <div
+                            key={`dash-lne-ar-${arBox.key}`}
+                            className="rounded-lg px-2 py-1 border border-slate-200/70 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40"
+                          >
+                            <div className="text-[9px] font-bold uppercase text-slate-400">
+                              {arBox.label}
+                            </div>
+                            <div className="text-xs font-extrabold text-oxxoRed">
+                              {(
+                                dashboardFaltanteInfo.areaBreakdown?.[arBox.key] || 0
+                              ).toLocaleString('es-MX')}
+                            </div>
+                          </div>
+                        ))}
                       </div>
 
                       <div className="space-y-1.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-800/70 text-xs">
