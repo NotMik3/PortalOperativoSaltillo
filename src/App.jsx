@@ -1024,46 +1024,94 @@ export default function App() {
     });
   }, [productionData, activeShift, manualGoalsByShift, manualDemandByShift]);
 
-  // Faltante operativo en Dashboard: se actualiza dinámicamente por turno elegido o General
+  // Faltante operativo en Dashboard: resumen por turno (1er, 2do, 3er) + turno elegido o General
   const dashboardFaltanteInfo = useMemo(() => {
     const acc = buildAccumulatedReports(history, reports, activeHistoryId);
-    const accumulated3Shifts =
-      (acc?.piezas?.reduce((s, r) => s + (Number(r.sumaTotal) || 0), 0) || 0) +
-      (acc?.refri?.reduce((s, r) => s + (Number(r.sumaTotal) || 0), 0) || 0) +
-      (acc?.cajas?.reduce((s, r) => s + (Number(r.sumaTotal) || 0), 0) || 0);
+    const sumReportLines = (rep) =>
+      rep
+        ? (rep.piezas?.reduce((s, r) => s + (Number(r.sumaTotal) || 0), 0) || 0) +
+          (rep.refri?.reduce((s, r) => s + (Number(r.sumaTotal) || 0), 0) || 0) +
+          (rep.cajas?.reduce((s, r) => s + (Number(r.sumaTotal) || 0), 0) || 0)
+        : 0;
+
+    const normShift = (val) =>
+      String(val || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '');
+
+    const matchesShiftKey = (entryShift, keyId, keyLabel) => {
+      if (!entryShift) return false;
+      const eId = normShift(entryShift.id);
+      const eShort = normShift(entryShift.shortLabel);
+      const tId = normShift(keyId);
+      const tLbl = normShift(keyLabel);
+      return (
+        (tId && (eId === tId || eShort === tId)) ||
+        (tLbl && (eId === tLbl || eShort === tLbl))
+      );
+    };
+
+    const shiftDefs = (Array.isArray(shiftsConfig) && shiftsConfig.length > 0
+      ? shiftsConfig
+      : DEFAULT_SHIFTS_CONFIG
+    ).map((s) => ({
+      id: s.id,
+      shortLabel: s.shortLabel || s.id,
+    }));
+
+    const byShiftSummary = shiftDefs.map((sDef) => {
+      const activeEntry = (history || []).find((h) => h.id === activeHistoryId);
+      const entry =
+        activeEntry && matchesShiftKey(activeEntry.shift, sDef.id, sDef.shortLabel)
+          ? activeEntry
+          : (history || []).find((h) => matchesShiftKey(h.shift, sDef.id, sDef.shortLabel));
+
+      const rep =
+        entry && entry.id === activeHistoryId && reports
+          ? reports
+          : entry?.reports || null;
+
+      return {
+        id: sDef.id,
+        label: sDef.shortLabel,
+        lines: sumReportLines(rep),
+        reports: rep,
+        uploadedAt: entry?.uploadedAt || '',
+      };
+    });
+
+    const sumFromShifts = byShiftSummary.reduce((accSum, item) => accSum + item.lines, 0);
+    const accumulated3Shifts = sumFromShifts > 0 ? sumFromShifts : sumReportLines(acc);
 
     if (activeShift?.isGeneral) {
       return {
         accumulated3Shifts,
         selectedShiftLines: accumulated3Shifts,
+        byShiftSummary,
         activeReports: acc,
         updatedAt: lneUpdatedAt,
         scopeLabel: 'General',
       };
     }
 
-    const activeEntry = (history || []).find((h) => h.id === activeHistoryId);
-    const matchEntry =
-      activeEntry && activeEntry.shift?.id === activeShift?.id
-        ? activeEntry
-        : (history || []).find((h) => h.shift?.id === activeShift?.id);
+    const matchedSummary = byShiftSummary.find((item) =>
+      matchesShiftKey(activeShift, item.id, item.label)
+    );
 
-    const targetReports = matchEntry?.reports || null;
-    const shiftLines = targetReports
-      ? (targetReports.piezas?.reduce((s, r) => s + (Number(r.sumaTotal) || 0), 0) || 0) +
-        (targetReports.refri?.reduce((s, r) => s + (Number(r.sumaTotal) || 0), 0) || 0) +
-        (targetReports.cajas?.reduce((s, r) => s + (Number(r.sumaTotal) || 0), 0) || 0)
-      : 0;
-    const latestDate = matchEntry?.uploadedAt || lneUpdatedAt || '';
+    const targetReports = matchedSummary?.reports || null;
+    const shiftLines = matchedSummary ? matchedSummary.lines : 0;
+    const latestDate = matchedSummary?.uploadedAt || (targetReports ? lneUpdatedAt : '');
 
     return {
       accumulated3Shifts,
       selectedShiftLines: shiftLines,
+      byShiftSummary,
       activeReports: targetReports,
       updatedAt: latestDate,
       scopeLabel: activeShift?.shortLabel || activeShift?.id || 'Turno',
     };
-  }, [activeShift, history, reports, activeHistoryId, lneUpdatedAt]);
+  }, [activeShift, history, reports, activeHistoryId, lneUpdatedAt, shiftsConfig]);
 
   const pendingOpenings = useMemo(
     () =>
@@ -1911,6 +1959,38 @@ export default function App() {
                         <span className="text-oxxoRed">
                           {dashboardFaltanteInfo.accumulated3Shifts.toLocaleString('es-MX')}
                         </span>
+                      </div>
+
+                      {/* Resumen de líneas por turno */}
+                      <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-slate-200/70 dark:border-slate-800/70 text-center">
+                        {(dashboardFaltanteInfo.byShiftSummary || []).map((sItem) => {
+                          const isCurrentShift =
+                            !activeShift?.isGeneral &&
+                            String(activeShift?.id || '').toLowerCase() ===
+                              String(sItem.id || '').toLowerCase();
+                          return (
+                            <div
+                              key={`dash-lne-sh-${sItem.id}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleShiftChange(sItem.id);
+                              }}
+                              title={`Ver ${sItem.label}`}
+                              className={`rounded-lg px-2 py-1.5 border transition ${
+                                isCurrentShift
+                                  ? 'border-oxxoRed bg-red-50/80 dark:bg-red-950/40'
+                                  : 'border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 hover:border-oxxoRed'
+                              }`}
+                            >
+                              <div className="text-[9px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
+                                {sItem.label}
+                              </div>
+                              <div className="text-sm font-black text-slate-900 dark:text-white">
+                                {sItem.lines.toLocaleString('es-MX')}
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
 
                       <div className="space-y-1.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-800/70 text-xs">

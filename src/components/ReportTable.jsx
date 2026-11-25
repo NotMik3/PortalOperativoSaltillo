@@ -199,14 +199,18 @@ export default function ReportTable({
     return Array.from(set);
   }, [commentsCatalog, rows]);
 
-  // 1. Gráfica por usuario dependiendo del comentario elegido en Configuración (`userChartComment`)
+  // 1. Gráfica por usuario (filtra por `userChartComment` si está configurado, o muestra todos los usuarios con comentario/líneas)
   const userChartSeries = useMemo(() => {
     const targetComm = String(userChartComment || '').trim().toLowerCase();
-    if (!targetComm) return [];
 
     const userMap = new Map();
     for (const r of rows) {
-      if (String(r.comentario || '').trim().toLowerCase() !== targetComm) continue;
+      const rowComm = String(r.comentario || '').trim().toLowerCase();
+      if (targetComm) {
+        if (rowComm !== targetComm) continue;
+      } else if (!rowComm) {
+        continue;
+      }
       if (Array.isArray(r.rawRecords) && r.rawRecords.length > 0) {
         for (const rec of r.rawRecords) {
           const uName = String(rec.usuario || 'Sin usuario').trim() || 'Sin usuario';
@@ -238,15 +242,14 @@ export default function ReportTable({
     return Math.max(...userChartSeries.map((s) => s.value), 1);
   }, [userChartSeries]);
 
-  // 2. Gráfica general: suma total de líneas del ítem dependiendo del comentario elegido en Configuración
+  // 2. Gráfica general: usa los comentarios elegidos en Configuración, o automáticamente todos los comentarios asignados en la tabla
   const generalChartSeries = useMemo(() => {
-    const chosen = Array.isArray(chartableComments) ? chartableComments : [];
-    if (chosen.length === 0) return [];
+    const chosen = Array.isArray(chartableComments)
+      ? chartableComments.map((rawOpt) => String(rawOpt || '').trim()).filter(Boolean)
+      : [];
 
-    return chosen
-      .map((rawOpt) => String(rawOpt || '').trim())
-      .filter(Boolean)
-      .map((opt) => {
+    if (chosen.length > 0) {
+      return chosen.map((opt) => {
         const val = rows
           .filter((r) => String(r.comentario || '').trim().toLowerCase() === opt.toLowerCase())
           .reduce((acc, r) => acc + (Number(r.sumaTotal) || 0), 0);
@@ -261,6 +264,26 @@ export default function ReportTable({
           pct,
         };
       });
+    }
+
+    const autoMap = new Map();
+    for (const r of rows) {
+      const c = String(r.comentario || '').trim();
+      if (!c) continue;
+      autoMap.set(c, (autoMap.get(c) || 0) + (Number(r.sumaTotal) || 0));
+    }
+
+    return Array.from(autoMap.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([opt, val]) => ({
+        id: `gen-${opt}`,
+        label: opt,
+        value: val,
+        pct:
+          totalEliminatedLines > 0
+            ? ((val / totalEliminatedLines) * 100).toFixed(1)
+            : '0.0',
+      }));
   }, [chartableComments, rows, totalEliminatedLines]);
 
   const maxGeneralSeriesVal = useMemo(() => {
