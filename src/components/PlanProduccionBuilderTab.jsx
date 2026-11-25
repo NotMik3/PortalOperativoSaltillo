@@ -233,7 +233,7 @@ function extractRawPdfStrings(arrayBuffer) {
 async function extractTextFromPdfBuffer(arrayBuffer) {
   let pagesTokens = [];
   try {
-    const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const pdfjsLib = await import(/* @vite-ignore */ 'pdfjs-dist/legacy/build/pdf.mjs');
     if (pdfjsLib?.GlobalWorkerOptions && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
       pdfjsLib.GlobalWorkerOptions.workerSrc = '';
     }
