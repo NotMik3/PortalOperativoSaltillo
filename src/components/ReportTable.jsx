@@ -987,7 +987,8 @@ export default function ReportTable({
               </div>
             </div>
 
-            {/* 4. Gráfica automática UDA */}
+            {/* 4. Gráfica automática UDA (no se muestra en Piezas) */}
+            {activeArea !== 'piezas' && includeUda && (
             <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
               <div className="bg-oxxoDark text-white px-4 py-2.5 flex items-center justify-between text-xs font-bold">
                 <span className="flex items-center gap-2">
@@ -1033,7 +1034,11 @@ export default function ReportTable({
               </div>
             </div>
 
-            {/* 5. Gráfica automática Posible UDA */}
+            </div>
+            )}
+
+            {/* 5. Gráfica automática Posible UDA (no se muestra en Piezas) */}
+            {activeArea !== 'piezas' && includeUda && (
             <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
               <div className="bg-oxxoDark text-white px-4 py-2.5 flex items-center justify-between text-xs font-bold">
                 <span className="flex items-center gap-2">
@@ -1078,6 +1083,7 @@ export default function ReportTable({
                 )}
               </div>
             </div>
+            )}
           </div>
         )}
       </div>

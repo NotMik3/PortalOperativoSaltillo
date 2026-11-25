@@ -221,46 +221,6 @@
   background-image: linear-gradient(90deg, var(--color-chart-end), var(--color-chart-start));
 }
 
-/* Modo Translúcido con efectos Blur en todo el portal */
-html.translucent body {
-  background-image:
-    radial-gradient(circle at 12% 18%, color-mix(in srgb, var(--color-primary) 18%, transparent), transparent 45%),
-    radial-gradient(circle at 88% 82%, color-mix(in srgb, var(--color-secondary) 20%, transparent), transparent 48%);
-  background-attachment: fixed;
-}
-
-html.translucent header {
-  background-color: color-mix(in srgb, var(--color-primary) 82%, transparent) !important;
-  backdrop-filter: blur(16px) saturate(160%);
-  -webkit-backdrop-filter: blur(16px) saturate(160%);
-}
-
-html.translucent aside {
-  background-color: rgba(248, 250, 252, 0.65) !important;
-  backdrop-filter: blur(16px) saturate(150%);
-  -webkit-backdrop-filter: blur(16px) saturate(150%);
-}
-
-html.dark.translucent aside {
-  background-color: rgba(2, 6, 23, 0.62) !important;
-}
-
-html.translucent .bg-white,
-html.translucent .bg-white\/60,
-html.translucent .bg-slate-50\/70 {
-  background-color: rgba(255, 255, 255, 0.62) !important;
-  backdrop-filter: blur(14px) saturate(150%);
-  -webkit-backdrop-filter: blur(14px) saturate(150%);
-}
-
-html.dark.translucent .dark\:bg-slate-900,
-html.dark.translucent .dark\:bg-slate-900\/50,
-html.dark.translucent .dark\:bg-slate-950 {
-  background-color: rgba(15, 23, 42, 0.58) !important;
-  backdrop-filter: blur(14px) saturate(150%);
-  -webkit-backdrop-filter: blur(14px) saturate(150%);
-}
-
 @layer base {
   body {
     font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;

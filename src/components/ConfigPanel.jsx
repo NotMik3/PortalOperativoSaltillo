@@ -137,7 +137,7 @@ export default function ConfigPanel({
   onToggleDarkMode,
   translucentMode = false,
   onToggleTranslucentMode,
-  paletteId = 'oxxo-clasico',
+  paletteId = 'mono-negro-blanco',
   onChangePalette,
   initialSection = 'cedis',
 }) {
@@ -886,18 +886,7 @@ export default function ConfigPanel({
               Modo Oscuro
             </button>
 
-            <button
-              type="button"
-              onClick={() => onToggleTranslucentMode && onToggleTranslucentMode((prev) => !prev)}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold border transition ${
-                translucentMode
-                  ? 'bg-oxxoRed text-white border-oxxoRed shadow-sm'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-200'
-              }`}
-            >
-              <Layers className="w-4 h-4" />
-              {translucentMode ? 'Translúcido Blur: ON' : 'Modo Translúcido Blur'}
-            </button>
+
           </div>
 
           <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">

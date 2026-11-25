@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Users,
   Plus,
@@ -58,6 +58,14 @@ export const DEFAULT_STAFF = [
 ];
 
 const ATTENDANCE_OPTIONS = ['ASISTIO', 'FALTA', 'INCAPACIDAD', 'VACACIONES', 'DESCANSO'];
+
+const SHARED_CALENDAR_STORAGE_KEY = 'portal_operaciones_shared_leave_calendar_v1';
+const LEAVE_TOPICS = ['Vacaciones', 'Permiso', 'Incapacidad', 'Falta', 'Descanso', 'Comisión'];
+const MONTH_NAMES_ES = [
+  'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
+];
+
 
 export default function PlantillasTab({
   activeArea = 'Secos',
@@ -257,8 +265,175 @@ export default function PlantillasTab({
     return Array.isArray(teamsByArea?.[targetArea]) ? teamsByArea[targetArea] : [];
   }, [teamsByArea, newFlexArea, activeArea]);
 
+  const [calendarYear, setCalendarYear] = useState(() => new Date().getFullYear());
+  const [calendarMonth, setCalendarMonth] = useState(() => new Date().getMonth());
+  const [selectedPersonId, setSelectedPersonId] = useState(() => (staff[0]?.id || ''));
+  const [selectedTopic, setSelectedTopic] = useState('Vacaciones');
+  const [customTopic, setCustomTopic] = useState('');
+  const [calendarNotes, setCalendarNotes] = useState('');
+  const [overlapWarning, setOverlapWarning] = useState('');
+  const [leaveAssignments, setLeaveAssignments] = useState(() => {
+    try {
+      const saved = localStorage.getItem(SHARED_CALENDAR_STORAGE_KEY);
+      if (!saved) return [];
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SHARED_CALENDAR_STORAGE_KEY, JSON.stringify(leaveAssignments));
+    } catch {
+      // Ignorar
+    }
+  }, [leaveAssignments]);
+
+  const activeTopicLabel = (customTopic.trim() || selectedTopic || 'Vacaciones').trim();
+
+  const staffById = useMemo(() => {
+    const m = new Map();
+    (staff || []).forEach((s) => m.set(s.id, s));
+    return m;
+  }, [staff]);
+
+  const formatIsoDate = (yr, mo, dy) =>
+    `${yr}-${String(mo + 1).padStart(2, '0')}-${String(dy).padStart(2, '0')}`;
+
+  const todayIso = useMemo(() => {
+    const now = new Date();
+    return formatIsoDate(now.getFullYear(), now.getMonth(), now.getDate());
+  }, []);
+
+  const upcomingOrActiveAlerts = useMemo(() => {
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+
+    return (leaveAssignments || [])
+      .filter((item) => {
+        const person = staffById.get(item.personId);
+        const crew = person?.turno || item.turno || 'Tripulacion A';
+        if (crew !== currentTurno) return false;
+        const [y, m, d] = String(item.date || '').split('-').map(Number);
+        if (!y || !m || !d) return false;
+        const targetTime = new Date(y, m - 1, d).getTime();
+        return targetTime >= todayStart && targetTime <= todayStart + sevenDaysMs;
+      })
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  }, [leaveAssignments, staffById, currentTurno]);
+
+  const assignmentsByDate = useMemo(() => {
+    const map = new Map();
+    for (const item of leaveAssignments || []) {
+      if (!item.date) continue;
+      if (!map.has(item.date)) map.set(item.date, []);
+      map.get(item.date).push(item);
+    }
+    return map;
+  }, [leaveAssignments]);
+
+  const handleAssignDay = (dateIso) => {
+    const targetPerson =
+      staffById.get(selectedPersonId) ||
+      turnoStaff[0] ||
+      staff[0] || {
+        id: 'manual-st',
+        nombre: 'Sin asignar',
+        equipo: currentAreaTeams[0] || 'Surtido',
+        area: activeArea,
+        turno: currentTurno,
+      };
+
+    const existingOnDay = assignmentsByDate.get(dateIso) || [];
+    const samePersonSameDay = existingOnDay.find((x) => x.personId === targetPerson.id);
+
+    if (samePersonSameDay || existingOnDay.length > 0) {
+      setOverlapWarning(
+        `Aviso: En la fecha ${dateIso} ya existen ${existingOnDay.length} registro(s) asignados (${existingOnDay
+          .map((x) => `${x.posicion} · ${x.nombre} [${x.tema}]`)
+          .join(', ')}). Verifica para evitar empalmes entre tripulaciones.`
+      );
+    } else {
+      setOverlapWarning('');
+    }
+
+    if (samePersonSameDay) return;
+
+    const posicion = `${targetPerson.turno || currentTurno} · ${targetPerson.area || activeArea} · ${
+      targetPerson.equipo || 'Surtido'
+    }`;
+
+    setLeaveAssignments((prev) => [
+      ...prev,
+      {
+        id: `lv-${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        date: dateIso,
+        personId: targetPerson.id,
+        nombre: targetPerson.nombre,
+        posicion,
+        turno: targetPerson.turno || currentTurno,
+        tema: activeTopicLabel,
+        nota: calendarNotes.trim(),
+      },
+    ]);
+  };
+
+  const monthDaysGrid = useMemo(() => {
+    const firstDayOfMonth = new Date(calendarYear, calendarMonth, 1).getDay(); // 0=Sun
+    const daysInMonth = new Date(calendarYear, calendarMonth + 1, 0).getDate();
+    const cells = [];
+    for (let i = 0; i < firstDayOfMonth; i++) {
+      cells.push(null);
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+      const iso = formatIsoDate(calendarYear, calendarMonth, d);
+      cells.push({ day: d, iso, items: assignmentsByDate.get(iso) || [] });
+    }
+    return cells;
+  }, [calendarYear, calendarMonth, assignmentsByDate]);
+
   return (
     <div className="space-y-5">
+      {/* Alertas superiores de personal próximo o activo en vacaciones / permisos de la tripulación seleccionada */}
+      {upcomingOrActiveAlerts.length > 0 && (
+        <div className="rounded-xl border-2 border-oxxoYellow bg-amber-50 dark:bg-amber-950/40 p-4 space-y-2 shadow-sm">
+          <div className="text-xs font-extrabold uppercase tracking-wider text-slate-900 dark:text-oxxoYellow">
+            Aviso · Próximos / Activos en {currentTurno} (próximos 7 días)
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
+            {upcomingOrActiveAlerts.map((al) => {
+              const isToday = al.date === todayIso;
+              return (
+                <div
+                  key={`al-${al.id}`}
+                  className="flex items-center justify-between gap-2 rounded-lg bg-white dark:bg-slate-900 px-3 py-2 border border-amber-300 dark:border-amber-800"
+                >
+                  <div className="truncate">
+                    <span className="font-extrabold text-slate-900 dark:text-white">
+                      {al.nombre}
+                    </span>
+                    <span className="block text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                      {al.posicion} · <strong>{al.tema}</strong>
+                    </span>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded font-mono text-[10px] font-extrabold shrink-0 ${
+                      isToday
+                        ? 'bg-red-600 text-white animate-pulse'
+                        : 'bg-oxxoYellow text-slate-900'
+                    }`}
+                  >
+                    {isToday ? 'HOY' : al.date}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
       {/* Selector de 3 tripulaciones (3 turnos) + Subcarpetas por área (Cajas, Secos, Refri) */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3 shadow-sm">
         <div className="flex flex-wrap items-center gap-2">
@@ -576,6 +751,180 @@ export default function PlantillasTab({
             </button>
           </form>
         )}
+      </div>
+
+
+      {/* Calendario anual compartido entre las 3 tripulaciones para evitar empalmes */}
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+          <div>
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
+              Calendario de Vacaciones, Permisos y Temas (Compartido 3 Tripulaciones)
+            </h3>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Visible para Tripulación A, B y C para coordinar y evitar empalmes entre supervisores.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <select
+              value={calendarMonth}
+              onChange={(e) => setCalendarMonth(Number(e.target.value))}
+              aria-label="Seleccionar mes"
+              className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-bold"
+            >
+              {MONTH_NAMES_ES.map((mName, mIdx) => (
+                <option key={mName} value={mIdx}>
+                  {mName}
+                </option>
+              ))}
+            </select>
+
+            <input
+              type="number"
+              min="2024"
+              max="2035"
+              value={calendarYear}
+              onChange={(e) => setCalendarYear(Number(e.target.value) || new Date().getFullYear())}
+              className="w-20 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono font-bold text-center"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+          <select
+            value={selectedPersonId}
+            onChange={(e) => {
+              setSelectedPersonId(e.target.value);
+              setOverlapWarning('');
+            }}
+            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-semibold"
+          >
+            {(staff || []).map((st) => (
+              <option key={`cal-st-${st.id}`} value={st.id}>
+                {st.nombre} ({st.turno || 'Tripulacion A'} · {st.area || 'Secos'})
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={selectedTopic}
+            onChange={(e) => setSelectedTopic(e.target.value)}
+            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-semibold"
+          >
+            {LEAVE_TOPICS.map((tp) => (
+              <option key={tp} value={tp}>
+                {tp}
+              </option>
+            ))}
+          </select>
+
+          <input
+            type="text"
+            value={customTopic}
+            onChange={(e) => setCustomTopic(e.target.value)}
+            placeholder="Otro tema (opcional)..."
+            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+          />
+
+          <input
+            type="text"
+            value={calendarNotes}
+            onChange={(e) => setCalendarNotes(e.target.value)}
+            placeholder="Nota o motivo..."
+            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+          />
+        </div>
+
+        {overlapWarning && (
+          <div className="rounded-lg border border-red-300 bg-red-50 dark:bg-red-950/50 text-red-800 dark:text-red-200 px-3.5 py-2.5 text-xs font-bold">
+            {overlapWarning}
+          </div>
+        )}
+
+        <div className="grid grid-cols-7 gap-1.5 text-center text-[10px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
+          {['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'].map((dName) => (
+            <div key={dName} className="py-1">
+              {dName}
+            </div>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-7 gap-1.5 text-xs">
+          {monthDaysGrid.map((cell, idx) => {
+            if (!cell) {
+              return (
+                <div
+                  key={`empty-${idx}`}
+                  className="min-h-[84px] rounded-lg bg-slate-50/40 dark:bg-slate-950/30 border border-transparent"
+                />
+              );
+            }
+            const countAssigned = cell.items.length;
+            const hasConflict = countAssigned > 1;
+            const isToday = cell.iso === todayIso;
+
+            return (
+              <div
+                key={cell.iso}
+                onClick={() => handleAssignDay(cell.iso)}
+                className={`cursor-pointer min-h-[84px] rounded-lg border p-1.5 flex flex-col justify-between transition ${
+                  hasConflict
+                    ? 'border-red-400 bg-red-50/70 dark:bg-red-950/30'
+                    : isToday
+                    ? 'border-oxxoYellow bg-amber-50/60 dark:bg-amber-950/20'
+                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 hover:border-slate-400'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-mono font-extrabold text-slate-800 dark:text-slate-100">
+                    {cell.day}
+                  </span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-extrabold ${
+                      countAssigned > 0
+                        ? hasConflict
+                          ? 'bg-red-600 text-white'
+                          : 'bg-oxxoYellow text-slate-900'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
+                    }`}
+                  >
+                    {countAssigned}
+                  </span>
+                </div>
+
+                <div className="space-y-1 mt-1 overflow-y-auto max-h-14">
+                  {cell.items.map((asg) => (
+                    <div
+                      key={asg.id}
+                      onClick={(e) => e.stopPropagation()}
+                      className="flex items-center justify-between gap-1 rounded bg-slate-100 dark:bg-slate-900 px-1.5 py-0.5 text-[10px] leading-tight"
+                    >
+                      <div className="truncate">
+                        <span className="font-bold text-slate-800 dark:text-slate-100">
+                          {asg.nombre}
+                        </span>
+                        <span className="block text-[9px] text-slate-500 dark:text-slate-400 truncate">
+                          {asg.posicion} · {asg.tema}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLeaveAssignments((prev) => prev.filter((x) => x.id !== asg.id))
+                        }
+                        title="Quitar asignación"
+                        className="text-slate-400 hover:text-red-600 shrink-0"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {/* Pase de lista interactivo + Resumen lateral derecho estilo Dashboard */}

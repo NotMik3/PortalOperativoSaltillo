@@ -133,7 +133,7 @@ export default function App() {
 
   const [paletteId, setPaletteId] = useState(() => {
     try {
-      return localStorage.getItem(PALETTE_STORAGE_KEY) || 'oxxo-clasico';
+      return localStorage.getItem(PALETTE_STORAGE_KEY) || 'mono-negro-blanco';
     } catch {
       return 'oxxo-clasico';
     }
@@ -1795,7 +1795,7 @@ export default function App() {
 
                               <div className="flex items-center gap-1 shrink-0">
                                 <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">
-                                  {activeShift?.isGeneral ? 'Total:' : 'Meta:'}
+                                  'Meta:'
                                 </span>
                                 <input
                                   type="number"
