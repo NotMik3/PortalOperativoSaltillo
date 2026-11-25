@@ -37,6 +37,7 @@ import HistoryPanel from './components/HistoryPanel';
 import StoresTab from './components/StoresTab';
 import PlantillasTab, { WORK_AREAS, DEFAULT_TEAMS_BY_AREA, DEFAULT_STAFF } from './components/PlantillasTab';
 import ProductionTab from './components/ProductionTab';
+import PlanProduccionBuilderTab from './components/PlanProduccionBuilderTab';
 import {
   DEFAULT_CONFIG,
   DEFAULT_COMMENTS_CATALOG,
@@ -551,6 +552,8 @@ export default function App() {
       : sidebarTab === 'tiendas'
       ? 'SEGUIMIENTO TIENDAS'
       : sidebarTab === 'produccion'
+      ? 'DEMANDA'
+      : sidebarTab === 'plan_produccion'
       ? 'PLAN DE PRODUCCION'
       : sidebarTab === 'plantillas'
       ? 'PLANTILLAS'
@@ -1621,7 +1624,7 @@ export default function App() {
                   <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
                 )}
                 <Layers className="w-4 h-4 shrink-0" />
-                {sidebarExpanded && <span className="truncate">Faltante operativo</span>}
+                {sidebarExpanded && <span className="truncate">FALTANTE OPERATIVO</span>}
               </button>
 
               <button
@@ -1630,7 +1633,7 @@ export default function App() {
                   setSidebarTab('produccion');
                   setSidebarExpanded(false);
                 }}
-                title="PLAN DE PRODUCCION"
+                title="DEMANDA"
                 className={`w-full flex items-center ${
                   sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
                 } py-2 rounded-lg text-xs font-bold transition ${
@@ -1642,8 +1645,30 @@ export default function App() {
                 {sidebarExpanded && (
                   <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
                 )}
+                <Package className="w-4 h-4 shrink-0" />
+                {sidebarExpanded && <span className="truncate">DEMANDA</span>}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSidebarTab('plan_produccion');
+                  setSidebarExpanded(false);
+                }}
+                title="PLAN DE PRODUCCION"
+                className={`w-full flex items-center ${
+                  sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
+                } py-2 rounded-lg text-xs font-bold transition ${
+                  sidebarTab === 'plan_produccion'
+                    ? 'bg-oxxoRed text-white shadow-sm'
+                    : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
+                }`}
+              >
+                {sidebarExpanded && (
+                  <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
+                )}
                 <Factory className="w-4 h-4 shrink-0" />
-                {sidebarExpanded && <span className="truncate">Plan de produccion</span>}
+                {sidebarExpanded && <span className="truncate">PLAN DE PRODUCCION</span>}
               </button>
 
               <button
@@ -1665,7 +1690,7 @@ export default function App() {
                   <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
                 )}
                 <Clock className="w-4 h-4 shrink-0" />
-                {sidebarExpanded && <span className="truncate">Plantillas</span>}
+                {sidebarExpanded && <span className="truncate">PLANTILLAS</span>}
               </button>
 
               {sidebarExpanded && (
@@ -1710,7 +1735,7 @@ export default function App() {
                   <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
                 )}
                 <Store className="w-4 h-4 shrink-0" />
-                {sidebarExpanded && <span className="truncate">Seguimiento tiendas</span>}
+                {sidebarExpanded && <span className="truncate">SEGUIMIENTO TIENDAS</span>}
               </button>
             </div>
           </div>
@@ -1740,7 +1765,7 @@ export default function App() {
                   sidebarTab === 'config' ? 'text-slate-900' : 'text-oxxoRed'
                 }`}
               />
-              {sidebarExpanded && <span className="truncate">Configuración</span>}
+              {sidebarExpanded && <span className="truncate">CONFIGURACIÓN</span>}
             </button>
           </div>
         </aside>
@@ -2585,7 +2610,7 @@ export default function App() {
             />
           )}
 
-          {/* Vista: PLAN DE PRODUCCION */}
+          {/* Vista: DEMANDA */}
           {sidebarTab === 'produccion' && (
             <ProductionTab
               productionData={productionData}
@@ -2599,6 +2624,9 @@ export default function App() {
               fileName={productionFileName}
             />
           )}
+
+          {/* Vista: PLAN DE PRODUCCION (Armado de plan con macro) */}
+          {sidebarTab === 'plan_produccion' && <PlanProduccionBuilderTab />}
 
           {/* Vista: PLANTILLAS (v4) */}
           {sidebarTab === 'plantillas' && (
