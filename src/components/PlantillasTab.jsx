@@ -129,11 +129,11 @@ export default function PlantillasTab({
   const [newFlexTeam, setNewFlexTeam] = useState('');
   const [teamFilter, setTeamFilter] = useState('TODOS');
 
-  // Todo minimizado por defecto en esta pestaña
+  // Equipos y agregar personal minimizados; pase de lista y calendario expandidos con opción de minimizar
   const [minimizedTeamBox, setMinimizedTeamBox] = useState(true);
   const [minimizedStaffBox, setMinimizedStaffBox] = useState(true);
-  const [minimizedRosterBox, setMinimizedRosterBox] = useState(true);
-  const [minimizedCalendarBox, setMinimizedCalendarBox] = useState(true);
+  const [minimizedRosterBox, setMinimizedRosterBox] = useState(false);
+  const [minimizedCalendarBox, setMinimizedCalendarBox] = useState(false);
 
   const turnoStaff = useMemo(
     () => staff.filter((m) => (m.turno || 'Tripulacion A') === currentTurno),
@@ -343,10 +343,16 @@ export default function PlantillasTab({
     return formatIsoDate(now.getFullYear(), now.getMonth(), now.getDate());
   }, []);
 
-  // Calendario 1 por cada área (Cajas, Secos, Refri), compartido entre las 3 tripulaciones
+  // Calendario 1 por cada área (Cajas, Secos, Refri): solo colaboradores del área activa
   const areaAssignments = useMemo(
-    () => (leaveAssignments || []).filter((item) => (item.area || 'Secos') === activeArea),
-    [leaveAssignments, activeArea]
+    () =>
+      (leaveAssignments || []).filter((item) => {
+        if ((item.area || 'Secos') !== activeArea) return false;
+        const person = staffById.get(item.personId);
+        if (person && (person.area || 'Secos') !== activeArea) return false;
+        return true;
+      }),
+    [leaveAssignments, activeArea, staffById]
   );
 
   const upcomingOrActiveAlerts = useMemo(() => {
@@ -1098,11 +1104,13 @@ export default function PlantillasTab({
                 }}
                 className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-semibold"
               >
-                {(staff || []).map((st) => (
-                  <option key={`cal-st-${st.id}`} value={st.id}>
-                    {st.nombre} ({st.turno || 'Tripulacion A'} · {st.area || 'Secos'})
-                  </option>
-                ))}
+                {(staff || [])
+                  .filter((st) => (st.area || 'Secos') === activeArea)
+                  .map((st) => (
+                    <option key={`cal-st-${st.id}`} value={st.id}>
+                      {st.nombre} ({st.turno || 'Tripulacion A'} · {st.area || 'Secos'})
+                    </option>
+                  ))}
               </select>
 
               <select
