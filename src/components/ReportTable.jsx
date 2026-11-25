@@ -157,15 +157,32 @@ export default function ReportTable({
     });
   }, [rows, search, colFilters, sortConfig, includeUda]);
 
-  // Suma de "sumaTotal" para conteo de líneas eliminadas
+  const isUdaItemRow = (r) => {
+    const code = String(r?.item || '').trim();
+    const tag = String(r?.uda || '').trim().toUpperCase();
+    const inCfg =
+      (uda5List || []).some((x) => String(x).trim() === code) ||
+      (posibleUdaList || []).some((x) => String(x).trim() === code);
+    return tag === 'UDA5' || tag === 'UDA' || tag === 'POSIBLE UDA' || inCfg;
+  };
+
+  // Suma de "sumaTotal" para conteo de líneas eliminadas (en Refri no contabiliza UDAs)
   const totalEliminatedLines = useMemo(
-    () => rows.reduce((acc, r) => acc + (Number(r.sumaTotal) || 0), 0),
-    [rows]
+    () =>
+      rows.reduce((acc, r) => {
+        if (includeUda && isUdaItemRow(r)) return acc;
+        return acc + (Number(r.sumaTotal) || 0);
+      }, 0),
+    [rows, includeUda, uda5List, posibleUdaList]
   );
 
   const grandTotal = useMemo(
-    () => processedRows.reduce((acc, r) => acc + (Number(r.sumaTotal) || 0), 0),
-    [processedRows]
+    () =>
+      processedRows.reduce((acc, r) => {
+        if (includeUda && isUdaItemRow(r)) return acc;
+        return acc + (Number(r.sumaTotal) || 0);
+      }, 0),
+    [processedRows, includeUda, uda5List, posibleUdaList]
   );
 
   // Ítems que impactaron con su porcentaje
