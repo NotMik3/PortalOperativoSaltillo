@@ -1728,41 +1728,7 @@ export default function App() {
                 {/* Columna 1 (3 cols): Demanda + Surtidores por área extendido hasta alinear con Faltante Operativo */}
                 <div className="xl:col-span-3 py-1.5 flex flex-col justify-between space-y-5">
                   <div className="space-y-3 pb-4 border-b border-slate-200/80 dark:border-slate-800/80">
-                    <div className="space-y-2">
-                      <div
-                        onClick={() => setSidebarTab('produccion')}
-                        className="cursor-pointer text-center space-y-0.5"
-                      >
-                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                          DEMANDA POR AREA
-                        </div>
-                        <div className="text-4xl md:text-5xl font-black tracking-tight text-oxxoRed">
-                          {demandTotalNumber.toLocaleString('es-MX')}
-                        </div>
-                        <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                          Restante: {demandRestanteNumber.toLocaleString('es-MX')}
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-3 gap-1.5 pt-1 text-center">
-                        {dashboardAreaBreakdown.map((dArea) => (
-                          <div
-                            key={`dem-area-${dArea.key}`}
-                            onClick={() => setSidebarTab('produccion')}
-                            className="cursor-pointer rounded-lg px-2 py-1.5 border border-slate-200/80 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40"
-                          >
-                            <div className="text-[9px] font-bold uppercase text-slate-400">
-                              {dArea.label}
-                            </div>
-                            <div className="text-xs font-extrabold text-slate-900 dark:text-white">
-                              {(Number(dArea.demanda) || 0).toLocaleString('es-MX')}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-1 gap-3 pt-0.5">
+  <div className="grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-1 gap-3 pt-0.5">
                       {dashboardAreaBreakdown.map((ar) => {
                         const objetivoRef = Number(ar.demanda) > 0 ? Number(ar.demanda) : Number(ar.metaASurtir);
                         const pctNum =
@@ -1799,6 +1765,9 @@ export default function App() {
                                 <AreaIcon className="w-3.5 h-3.5 text-oxxoRed shrink-0" />
                                 <span className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-100">
                                   {ar.label}
+                                </span>
+                                <span className="text-xs font-black text-oxxoRed">
+                                  {(Number(ar.demanda) || 0).toLocaleString('es-MX')}
                                 </span>
                               </div>
 
