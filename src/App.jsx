@@ -2048,27 +2048,7 @@ export default function App() {
                             String(activeShift?.id || '').toLowerCase() ===
                               String(sItem.id || '').toLowerCase();
                           return (
-                            <div
-                              key={`dash-lne-sh-${sItem.id}`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleShiftChange(sItem.id);
-                              }}
-                              title={`Ver ${sItem.label}`}
-                              className={`rounded-lg px-2 py-1.5 border transition ${
-                                isCurrentShift
-                                  ? 'border-oxxoRed bg-red-50/80 dark:bg-red-950/40'
-                                  : 'border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 hover:border-oxxoRed'
-                              }`}
-                            >
-                              <div className="text-[9px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
-                                {sItem.label}
-                              </div>
-                              <div className="text-sm font-black text-slate-900 dark:text-white">
-                                {sItem.lines.toLocaleString('es-MX')}
-                              </div>
-                            </div>
-                          );
+                                                      );
                         })}
                       </div>
 
