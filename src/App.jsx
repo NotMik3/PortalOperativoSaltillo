@@ -1795,7 +1795,7 @@ export default function App() {
 
                               <div className="flex items-center gap-1 shrink-0">
                                 <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">
-                                  'Meta:'
+                                  Meta:
                                 </span>
                                 <input
                                   type="number"
