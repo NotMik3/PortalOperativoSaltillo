@@ -1020,8 +1020,11 @@ export default function App() {
         : Number(pByShift[shiftKey]?.[ar.key]) || 0;
       const baseObjetivo = demanda > 0 ? demanda : metaASurtir;
       const restante = Math.max(0, baseObjetivo - surtidoParaRestante);
-      const surtidoPct = baseObjetivo > 0 ? ((surtido / baseObjetivo) * 100).toFixed(1) : '0.0';
-      const restantePct = baseObjetivo > 0 ? ((restante / baseObjetivo) * 100).toFixed(1) : '0.0';
+      const avanceAlMomento = Math.max(0, baseObjetivo - restante);
+      const surtidoPct =
+        baseObjetivo > 0 ? Math.min(100, (avanceAlMomento / baseObjetivo) * 100).toFixed(1) : '0.0';
+      const restantePct =
+        baseObjetivo > 0 ? Math.max(0, (restante / baseObjetivo) * 100).toFixed(1) : '0.0';
       const areaLastThree = productionData?.lastThreePainted?.[ar.key] || [];
       const currentRoute =
         areaLastThree.length > 0
@@ -1162,11 +1165,14 @@ export default function App() {
         };
       }
 
-      // Deduce el turno de cada entrada del historial: prioriza la hora/fecha de los registros del reporte si existe, o entry.shift
-      const entry = (history || []).find((h) => {
-        if (h.shift && matchesShiftKey(h.shift, sDef.id, sDef.shortLabel)) return true;
-        return false;
-      });
+      // Deduce el turno de cada entrada del historial: prioriza entrada coincidente con el turno
+      const matchingEntries = (history || []).filter(
+        (h) => h.shift && matchesShiftKey(h.shift, sDef.id, sDef.shortLabel)
+      );
+      const entry =
+        matchingEntries.find((h) => h.id === activeHistoryId) ||
+        matchingEntries[0] ||
+        null;
 
       const rep =
         entry && entry.id === activeHistoryId && reports
@@ -1295,7 +1301,7 @@ export default function App() {
     };
   }, [staffList, teamsByArea]);
 
-  // TOPs de Faltante Operativo sincronizados con el turno elegido o General en el Dashboard
+  // TOPs de Faltante Operativo estrictamente sincronizados con el turno elegido o General en el Dashboard
   const dashboardTopFaltante = useMemo(() => {
     const scopedReports = dashboardFaltanteInfo.activeReports;
     const rows = [
@@ -1753,9 +1759,14 @@ export default function App() {
   <div className="grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-1 gap-3 pt-0.5">
                       {dashboardAreaBreakdown.map((ar) => {
                         const objetivoRef = Number(ar.demanda) > 0 ? Number(ar.demanda) : Number(ar.metaASurtir);
+                        const restanteVal = Math.max(0, Number(ar.restante) || 0);
+                        const surtidoMomentoVal =
+                          objetivoRef > 0
+                            ? Math.max(0, Math.min(objetivoRef, objetivoRef - restanteVal))
+                            : Math.max(0, Number(ar.surtido) || 0);
                         const pctNum =
                           objetivoRef > 0
-                            ? Math.min(100, Math.max(0, (Number(ar.surtido) / objetivoRef) * 100))
+                            ? Math.min(100, Math.max(0, (surtidoMomentoVal / objetivoRef) * 100))
                             : 0;
                         const barColorClass = 'theme-gradient-bar';
                         const surtTextColorClass =
