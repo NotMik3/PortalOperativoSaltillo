@@ -2040,18 +2040,6 @@ export default function App() {
                         </span>
                       </div>
 
-                      {/* Resumen de líneas por turno */}
-                      <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-slate-200/70 dark:border-slate-800/70 text-center">
-                        {(dashboardFaltanteInfo.byShiftSummary || []).map((sItem) => {
-                          const isCurrentShift =
-                            !activeShift?.isGeneral &&
-                            String(activeShift?.id || '').toLowerCase() ===
-                              String(sItem.id || '').toLowerCase();
-                          return (
-                                                      );
-                        })}
-                      </div>
-
                       {/* Desglose por área (Cajas, Piezas, Refri) del turno activo o General */}
                       <div className="grid grid-cols-3 gap-1.5 pt-1.5 text-center">
                         {[
