@@ -1082,10 +1082,29 @@ export default function App() {
       shortLabel: s.shortLabel || s.id,
     }));
 
+    const uda5Set = new Set((config?.uda5 || []).map((x) => String(x).trim()));
+    const isUdaRow = (r) => {
+      const code = String(r?.item || '').trim();
+      const tag = String(r?.uda || '').trim().toUpperCase();
+      return tag === 'UDA5' || tag === 'UDA' || uda5Set.has(code);
+    };
+
     const getAreaBreakdownFromReport = (rep) => ({
-      cajas: rep?.cajas?.reduce((s, r) => s + (Number(r.sumaTotal) || 0), 0) || 0,
-      piezas: rep?.piezas?.reduce((s, r) => s + (Number(r.sumaTotal) || 0), 0) || 0,
-      refri: rep?.refri?.reduce((s, r) => s + (Number(r.sumaTotal) || 0), 0) || 0,
+      cajas:
+        rep?.cajas?.reduce(
+          (s, r) => (isUdaRow(r) ? s : s + (Number(r.sumaTotal) || 0)),
+          0
+        ) || 0,
+      piezas:
+        rep?.piezas?.reduce(
+          (s, r) => (isUdaRow(r) ? s : s + (Number(r.sumaTotal) || 0)),
+          0
+        ) || 0,
+      refri:
+        rep?.refri?.reduce(
+          (s, r) => (isUdaRow(r) ? s : s + (Number(r.sumaTotal) || 0)),
+          0
+        ) || 0,
     });
 
     const sumAreas = (bd) => (bd ? (bd.cajas || 0) + (bd.piezas || 0) + (bd.refri || 0) : 0);
