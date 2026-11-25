@@ -975,6 +975,10 @@ export default function App() {
       '2do Turno': { cajas: 0, piezas: 0, refri: 0 },
       '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
     };
+    const lastRouteRow =
+      Array.isArray(productionData?.routes) && productionData.routes.length > 0
+        ? productionData.routes[productionData.routes.length - 1]
+        : null;
 
     return areas.map((ar) => {
       const surtido = productionData
@@ -984,22 +988,15 @@ export default function App() {
             (productionData.shiftTotals?.['3er Turno']?.[ar.key] || 0)
           : productionData.shiftTotals?.[shiftKey]?.[ar.key] || 0
         : 0;
-      const dByShift = manualDemandByShift || {
-        '1er Turno': { cajas: 0, piezas: 0, refri: 0 },
-        '2do Turno': { cajas: 0, piezas: 0, refri: 0 },
-        '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
-      };
-      const demanda = isAllTurns
-        ? (Number(dByShift['1er Turno']?.[ar.key]) || 0) +
-          (Number(dByShift['2do Turno']?.[ar.key]) || 0) +
-          (Number(dByShift['3er Turno']?.[ar.key]) || 0)
-        : surtido;
+      const demanda = lastRouteRow
+        ? Number(lastRouteRow[ar.key]) || 0
+        : Number(productionData?.demand?.[ar.key]) || 0;
       const metaASurtir = isAllTurns
         ? (Number(pByShift['1er Turno']?.[ar.key]) || 0) +
           (Number(pByShift['2do Turno']?.[ar.key]) || 0) +
           (Number(pByShift['3er Turno']?.[ar.key]) || 0)
         : Number(pByShift[shiftKey]?.[ar.key]) || 0;
-      const baseObjetivo = metaASurtir > 0 ? metaASurtir : demanda;
+      const baseObjetivo = demanda > 0 ? demanda : metaASurtir;
       const restante = Math.max(0, baseObjetivo - surtido);
       const surtidoPct = baseObjetivo > 0 ? ((surtido / baseObjetivo) * 100).toFixed(1) : '0.0';
       const restantePct = baseObjetivo > 0 ? ((restante / baseObjetivo) * 100).toFixed(1) : '0.0';
@@ -1022,7 +1019,7 @@ export default function App() {
         recentRoutes,
       };
     });
-  }, [productionData, activeShift, manualGoalsByShift, manualDemandByShift]);
+  }, [productionData, activeShift, manualGoalsByShift]);
 
   // Faltante operativo en Dashboard: distingue Turno (1er, 2do, 3er) y Área (Cajas, Piezas, Refri)
   const dashboardFaltanteInfo = useMemo(() => {
@@ -1731,15 +1728,13 @@ export default function App() {
                 {/* Columna 1 (3 cols): Demanda + Surtidores por área extendido hasta alinear con Faltante Operativo */}
                 <div className="xl:col-span-3 py-1.5 flex flex-col justify-between space-y-5">
                   <div className="space-y-3 pb-4 border-b border-slate-200/80 dark:border-slate-800/80">
-                    <div className="text-center space-y-2">
+                    <div className="space-y-2">
                       <div
                         onClick={() => setSidebarTab('produccion')}
-                        className="cursor-pointer space-y-0.5"
+                        className="cursor-pointer text-center space-y-0.5"
                       >
                         <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                          {activeShift?.isGeneral
-                            ? 'Demanda manual · General'
-                            : `Suma pintado · ${activeShift?.id || '1er Turno'}`}
+                          DEMANDA POR AREA
                         </div>
                         <div className="text-4xl md:text-5xl font-black tracking-tight text-oxxoRed">
                           {demandTotalNumber.toLocaleString('es-MX')}
@@ -1749,46 +1744,27 @@ export default function App() {
                         </div>
                       </div>
 
-                      {activeShift?.isGeneral && (
-                        <div className="grid grid-cols-3 gap-1.5 pt-1 text-left">
-                          {[
-                            { key: 'cajas', label: 'Cajas' },
-                            { key: 'piezas', label: 'Piezas' },
-                            { key: 'refri', label: 'Refri' },
-                          ].map((dItem) => {
-                            const valNum = manualDemandByShift?.['1er Turno']?.[dItem.key] ?? 0;
-                            return (
-                              <div key={`md-${dItem.key}`} className="space-y-0.5">
-                                <label className="block text-[9px] font-bold uppercase text-slate-500 dark:text-slate-400">
-                                  {dItem.label}
-                                </label>
-                                <input
-                                  type="number"
-                                  min="0"
-                                  step="1"
-                                  value={valNum}
-                                  onChange={(e) => {
-                                    const n = Math.max(0, Number(e.target.value) || 0);
-                                    setManualDemandByShift((prev) => ({
-                                      ...prev,
-                                      '1er Turno': {
-                                        ...(prev?.['1er Turno'] || { cajas: 0, piezas: 0, refri: 0 }),
-                                        [dItem.key]: n,
-                                      },
-                                    }));
-                                  }}
-                                  className="w-full px-1.5 py-1 text-[11px] font-mono font-bold rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
-                                />
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
+                      <div className="grid grid-cols-3 gap-1.5 pt-1 text-center">
+                        {dashboardAreaBreakdown.map((dArea) => (
+                          <div
+                            key={`dem-area-${dArea.key}`}
+                            onClick={() => setSidebarTab('produccion')}
+                            className="cursor-pointer rounded-lg px-2 py-1.5 border border-slate-200/80 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40"
+                          >
+                            <div className="text-[9px] font-bold uppercase text-slate-400">
+                              {dArea.label}
+                            </div>
+                            <div className="text-xs font-extrabold text-slate-900 dark:text-white">
+                              {(Number(dArea.demanda) || 0).toLocaleString('es-MX')}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-1 gap-3 pt-0.5">
                       {dashboardAreaBreakdown.map((ar) => {
-                        const objetivoRef = Number(ar.metaASurtir) > 0 ? Number(ar.metaASurtir) : Number(ar.demanda);
+                        const objetivoRef = Number(ar.demanda) > 0 ? Number(ar.demanda) : Number(ar.metaASurtir);
                         const pctNum =
                           objetivoRef > 0
                             ? Math.min(100, Math.max(0, (Number(ar.surtido) / objetivoRef) * 100))
@@ -1895,7 +1871,7 @@ export default function App() {
                                 {ar.surtido.toLocaleString('es-MX')}
                               </span>
                               <span className="text-[11px] font-extrabold text-red-600 dark:text-red-400 animate-pulse shrink-0">
-                                Restante: {Math.max(0, ar.metaASurtir - ar.surtido).toLocaleString('es-MX')} de {ar.metaASurtir.toLocaleString('es-MX')}
+                                Restante: {Math.max(0, (Number(ar.demanda) || 0) - (Number(ar.surtido) || 0)).toLocaleString('es-MX')} de {(Number(ar.demanda) || 0).toLocaleString('es-MX')}
                               </span>
                             </div>
 

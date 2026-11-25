@@ -451,10 +451,31 @@ export function parseProductionWorkbook(workbook) {
     );
   }
 
+  const lastRoute = routes[routes.length - 1] || null;
+  const sinRutaDemand = lastRoute
+    ? {
+        cajas: Number(lastRoute.cajas) || 0,
+        piezas: Number(lastRoute.piezas) || 0,
+        refri: Number(lastRoute.refri) || 0,
+        ruta: lastRoute.ruta || 'SIN RUTA',
+      }
+    : { cajas: 0, piezas: 0, refri: 0, ruta: 'SIN RUTA' };
+
+  const effectiveDemand =
+    sinRutaDemand.cajas || sinRutaDemand.piezas || sinRutaDemand.refri
+      ? {
+          ...demand,
+          cajas: sinRutaDemand.cajas,
+          piezas: sinRutaDemand.piezas,
+          refri: sinRutaDemand.refri,
+          source: 'ultima_fila_plan',
+        }
+      : demand;
+
   const remainingTotals = {
-    cajas: (demand.cajas || 0) - realizedTotals.cajas,
-    piezas: (demand.piezas || 0) - realizedTotals.piezas,
-    refri: (demand.refri || 0) - realizedTotals.refri,
+    cajas: (effectiveDemand.cajas || 0) - realizedTotals.cajas,
+    piezas: (effectiveDemand.piezas || 0) - realizedTotals.piezas,
+    refri: (effectiveDemand.refri || 0) - realizedTotals.refri,
   };
 
   return {
@@ -463,13 +484,14 @@ export function parseProductionWorkbook(workbook) {
     planTotals,
     areaTotals: realizedTotals,
     remainingTotals,
+    sinRutaDemand,
     lastThreePainted: {
       cajas: paintedHistory.cajas.slice(-3),
       piezas: paintedHistory.piezas.slice(-3),
       refri: paintedHistory.refri.slice(-3),
       all: paintedHistory.all.slice(-3),
     },
-    demand,
+    demand: effectiveDemand,
     planByShift,
     detectedColumns: {
       ruta: XLSX.utils.encode_col(cols.rutaCol),
