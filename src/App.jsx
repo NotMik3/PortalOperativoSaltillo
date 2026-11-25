@@ -1306,7 +1306,8 @@ export default function App() {
       const isUda = rawUdaTag === 'UDA5' || rawUdaTag === 'UDA' || uda5CfgSet.has(code);
       const isPosibleUda = !isUda && (rawUdaTag === 'POSIBLE UDA' || posibleUdaCfgSet.has(code));
 
-      if (chosenSet.size === 0 || chosenSet.has(commLower)) {
+      const isUda5Item = rawUdaTag === 'UDA5' || uda5CfgSet.has(code);
+      if (!isUda5Item && (chosenSet.size === 0 || chosenSet.has(commLower))) {
         if (!itemMap.has(code)) {
           itemMap.set(code, { label: code, desc, total: qty });
         } else {
@@ -1339,15 +1340,16 @@ export default function App() {
       .sort((a, b) => b.total - a.total)
       .slice(0, 5);
 
-    const topUda = Array.from(udaMap.values())
-      .sort((a, b) => b.total - a.total)
-      .slice(0, 5);
+    const allUdaSorted = Array.from(udaMap.values())
+      .sort((a, b) => b.total - a.total);
+    const totalUda = allUdaSorted.reduce((sum, u) => sum + (Number(u.total) || 0), 0);
+    const topUda = allUdaSorted.slice(0, 5);
 
     const topPosibleUda = Array.from(posibleUdaMap.values())
       .sort((a, b) => b.total - a.total)
       .slice(0, 3);
 
-    return { topUsers, remainingUsers, topItems, topUda, topPosibleUda };
+    return { topUsers, remainingUsers, topItems, topUda, totalUda, topPosibleUda };
   }, [dashboardFaltanteInfo.activeReports, config]);
 
   const getAreaAlertStyle = (areaKey, restantePctNum) => {
@@ -2147,23 +2149,31 @@ export default function App() {
                         {(dashboardTopFaltante.topUda || []).length === 0 ? (
                           <div className="text-[11px] text-slate-400">Sin datos UDA</div>
                         ) : (
-                          dashboardTopFaltante.topUda.map((uItem, idx) => (
-                            <div key={`top-uda-${idx}`} className="flex items-center justify-between gap-2">
-                              <div className="truncate text-slate-700 dark:text-slate-200">
-                                <span className="font-mono font-bold">
-                                  {idx + 1}. {uItem.label}
-                                </span>
-                                {uItem.desc && (
-                                  <span className="ml-1 font-sans font-normal text-slate-500 dark:text-slate-400">
-                                    · {uItem.desc}
+                          <>
+                            {dashboardTopFaltante.topUda.map((uItem, idx) => (
+                              <div key={`top-uda-${idx}`} className="flex items-center justify-between gap-2">
+                                <div className="truncate text-slate-700 dark:text-slate-200">
+                                  <span className="font-mono font-bold">
+                                    {idx + 1}. {uItem.label}
                                   </span>
-                                )}
+                                  {uItem.desc && (
+                                    <span className="ml-1 font-sans font-normal text-slate-500 dark:text-slate-400">
+                                      · {uItem.desc}
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="font-bold text-amber-600 dark:text-amber-400 shrink-0">
+                                  {uItem.total.toLocaleString('es-MX')}
+                                </span>
                               </div>
-                              <span className="font-bold text-amber-600 dark:text-amber-400 shrink-0">
-                                {uItem.total.toLocaleString('es-MX')}
+                            ))}
+                            <div className="flex items-center justify-between pt-1.5 mt-1 border-t border-amber-200/60 dark:border-amber-800/40 font-extrabold text-amber-700 dark:text-amber-300">
+                              <span>Total UDA5</span>
+                              <span>
+                                {(dashboardTopFaltante.totalUda || 0).toLocaleString('es-MX')}
                               </span>
                             </div>
-                          ))
+                          </>
                         )}
                       </div>
 

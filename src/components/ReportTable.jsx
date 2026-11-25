@@ -185,11 +185,14 @@ export default function ReportTable({
     [processedRows, includeUda, uda5List, posibleUdaList]
   );
 
-  // Ítems que impactaron con su porcentaje
+  // Ítems que impactaron con su porcentaje (excluye UDA5)
   const impactedItems = useMemo(() => {
+    const uda5Set = new Set((uda5List || []).map((x) => String(x).trim()));
     const map = new Map();
     for (const r of rows) {
       const code = String(r.item || 'SIN ITEM').trim();
+      const tag = String(r.uda || '').trim().toUpperCase();
+      if (tag === 'UDA5' || uda5Set.has(code)) continue;
       const qty = Number(r.sumaTotal) || 0;
       if (!map.has(code)) {
         map.set(code, { item: code, producto: r.producto || '', totalLineas: qty });
