@@ -11,15 +11,23 @@ import {
   XCircle,
   AlertCircle,
   Trash2,
+  GripVertical,
+  ArrowUp,
+  ArrowDown,
+  RotateCcw,
 } from 'lucide-react';
+
+const ROUTE_CODE_RE = /^[A-Z]{2,6}[A-Z0-9]{2,6}$/;
+const DATE_STR_RE = /^\d{1,2}-[A-Z]{3}-\d{2}$/i;
+const DISTRO_RE = /^\d{8,12}$/;
 
 function findHeaderAndCols(rows) {
   let headerRowIdx = -1;
   let colRouteIdx = -1;
 
-  for (let r = 0; r < Math.min(rows.length, 15); r++) {
+  for (let r = 0; r < Math.min(rows.length, 20); r++) {
     const row = rows[r] || [];
-    for (let c = 0; c < Math.min(row.length, 25); c++) {
+    for (let c = 0; c < Math.min(row.length, 30); c++) {
       if (String(row[c] ?? '').trim().toUpperCase() === 'ROUTE') {
         headerRowIdx = r;
         colRouteIdx = c;
@@ -51,6 +59,192 @@ function findHeaderAndCols(rows) {
   return { headerRowIdx, colRouteIdx, colIndexByName };
 }
 
+function parseZoneInquiryPdfRows(pagesText) {
+  const columns = [
+    'T/D',
+    'Route',
+    'Creation Date',
+    'Dest',
+    'Distros',
+    'C9',
+    'CA',
+    'ec',
+    'F1',
+    'P5',
+    'F3',
+    'RE',
+    'CH',
+    'FV',
+    'CN',
+    'EV',
+    'PO',
+  ];
+
+  const colRouteIdx = 1;
+  const colIndexByName = {
+    CA: 6,
+    F1: 8,
+    P5: 9,
+    F3: 10,
+    RE: 11,
+    CH: 12,
+    FV: 13,
+  };
+
+  const parsedRows = [];
+
+  for (const tokens of pagesText) {
+    const clean = (tokens || [])
+      .map((t) => String(t ?? '').trim())
+      .filter((t) => {
+        if (!t || t === '|' || t === ',') return false;
+        const up = t.toUpperCase();
+        if (
+          up === 'ZONE INQUIRY' ||
+          up === 'FECHA CONSULTA' ||
+          /^\d{2}-[A-Z]{3}-\d{2}$/.test(up) ||
+          /^\d{2}:\d{2}:\d{2}$/.test(up) ||
+          up === 'FROM TSP' ||
+          up === 'FROM TSF' ||
+          up === 'LINEA DE SURTIDO' ||
+          up === 'TOTAL:' ||
+          up === '/D' ||
+          up === 'T/D' ||
+          up === 'ROUTE' ||
+          up === 'CREATION DATE' ||
+          up === 'DEST' ||
+          up === 'DISTROS' ||
+          up === 'C9' ||
+          up === 'CA' ||
+          up === 'EC' ||
+          up === 'CC' ||
+          up === 'CE' ||
+          up === 'F1' ||
+          up === 'P1' ||
+          up === 'P5' ||
+          up === 'F3' ||
+          up === 'RE' ||
+          up === 'CH' ||
+          up === 'FV' ||
+          up === 'PV' ||
+          up === 'CN' ||
+          up === 'EV' ||
+          up === 'PO' ||
+          up === 'P' ||
+          up === 'T'
+        ) {
+          return false;
+        }
+        return true;
+      });
+
+    // Reconstruye bloques donde aparecen varias rutas juntas en una línea de PDF
+    // Ej: ["LGA204", "24-NOV-26", "59989", "4031555720", "0", "30", "144", "45", "38", "53", "13", "20"]
+    let idx = 0;
+    while (idx < clean.length) {
+      const tok = clean[idx].toUpperCase();
+      if (ROUTE_CODE_RE.test(tok) && !DATE_STR_RE.test(tok) && !DISTRO_RE.test(tok)) {
+        const ruta = tok;
+        idx += 1;
+
+        // Saltar fechas/destinos/distros hasta encontrar los números de cantidades
+        const nums = [];
+        while (idx < clean.length) {
+          const cur = clean[idx];
+          const curUp = cur.toUpperCase();
+          if (ROUTE_CODE_RE.test(curUp) && !DATE_STR_RE.test(curUp) && !DISTRO_RE.test(curUp)) {
+            break;
+          }
+          if (DATE_STR_RE.test(curUp) || DISTRO_RE.test(curUp) || curUp.includes('NOV-26')) {
+            idx += 1;
+            continue;
+          }
+          const n = parseFloat(cur.replace(/[^0-9.-]/g, ''));
+          if (Number.isFinite(n)) {
+            nums.push(n);
+          }
+          idx += 1;
+          if (nums.length >= 9) break;
+        }
+
+        // En el PDF Zone Inquiry los valores numéricos siguen el orden:
+        // [C9, CA, F1, P5, F3, RE, CH, FV, CN/EV]
+        const ca = nums.length >= 2 ? nums[1] : 0;
+        const f1 = nums.length >= 3 ? nums[2] : 0;
+        const f5 = nums.length >= 5 ? nums[4] : 0;
+        const f3 = nums.length >= 5 ? nums[4] : 0;
+        const re = nums.length >= 6 ? nums[5] : 0;
+        const ch = nums.length >= 7 ? nums[6] : 0;
+        const fv = nums.length >= 8 ? nums[7] : 0;
+
+        const rowArr = new Array(columns.length).fill('');
+        rowArr[colRouteIdx] = ruta;
+        rowArr[colIndexByName.CA] = ca;
+        rowArr[colIndexByName.F1] = f1;
+        rowArr[colIndexByName.F5] = f5;
+        rowArr[colIndexByName.F3] = f3;
+        rowArr[colIndexByName.RE] = re;
+        rowArr[colIndexByName.CH] = ch;
+        rowArr[colIndexByName.FV] = fv;
+        parsedRows.push(rowArr);
+      } else {
+        idx += 1;
+      }
+    }
+  }
+
+  if (parsedRows.length === 0) return [];
+  return [columns, ...parsedRows];
+}
+
+async function extractTextFromPdfBuffer(arrayBuffer) {
+  try {
+    const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    if (pdfjsLib?.GlobalWorkerOptions && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = '';
+    }
+    const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) });
+    const pdf = await loadingTask.promise;
+    const pagesTokens = [];
+    for (let p = 1; p <= pdf.numPages; p++) {
+      const page = await pdf.getPage(p);
+      const content = await page.getTextContent();
+      const rowMap = new Map();
+      for (const item of content.items || []) {
+        const yKey = Math.round((item.transform?.[5] ?? 0) / 4) * 4;
+        if (!rowMap.has(yKey)) rowMap.set(yKey, []);
+        rowMap.get(yKey).push({ x: item.transform?.[4] ?? 0, str: item.str || '' });
+      }
+      const sortedY = Array.from(rowMap.keys()).sort((a, b) => b - a);
+      for (const y of sortedY) {
+        const parts = rowMap
+          .get(y)
+          .sort((a, b) => a.x - b.x)
+          .map((t) => t.str.trim())
+          .filter(Boolean);
+        if (parts.length > 0) pagesTokens.push(parts);
+      }
+    }
+    const structured = parseZoneInquiryPdfRows(pagesTokens);
+    return structured.length > 0 ? structured : pagesTokens;
+  } catch {
+    const bytes = new Uint8Array(arrayBuffer);
+    const rawStr = new TextDecoder('latin1').decode(bytes);
+    const matches = rawStr.match(/\(([^()\\]|\\.)*\)/g) || [];
+    const tokens = matches
+      .map((m) =>
+        m
+          .slice(1, -1)
+          .replace(/\\([()\\])/g, '$1')
+          .trim()
+      )
+      .filter(Boolean);
+    if (tokens.length === 0) return [];
+    const structured = parseZoneInquiryPdfRows([tokens]);
+    return structured.length > 0 ? structured : [tokens];
+  }
+}
+
 function numVal(v) {
   if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
   const cleaned = String(v ?? '').replace(/[^0-9.-]/g, '');
@@ -64,6 +258,9 @@ export default function PlanProduccionBuilderTab() {
   const [fileName, setFileName] = useState('');
   const [error, setError] = useState('');
   const [planRows, setPlanRows] = useState([]);
+  const [dragRowId, setDragRowId] = useState(null);
+  const [dragOverRowId, setDragOverRowId] = useState(null);
+  const [customOrderActive, setCustomOrderActive] = useState(false);
   const [search, setSearch] = useState('');
   const [showFilters, setShowFilters] = useState(true);
   const [colFilters, setColFilters] = useState({
@@ -78,13 +275,26 @@ export default function PlanProduccionBuilderTab() {
     setError('');
     try {
       const buffer = await file.arrayBuffer();
-      const wb = XLSX.read(buffer, { type: 'array', cellDates: true });
-      const wsOrigen = wb.Sheets['PEGAR INFO'] || wb.Sheets[wb.SheetNames[0]];
-      if (!wsOrigen) {
-        throw new Error('No se encontró ninguna hoja válida en el archivo Excel.');
-      }
+      const isPdf =
+        file.type === 'application/pdf' || String(file.name || '').toLowerCase().endsWith('.pdf');
 
-      const aoa = XLSX.utils.sheet_to_json(wsOrigen, { header: 1, defval: '' });
+      let aoa = [];
+      if (isPdf) {
+        aoa = await extractTextFromPdfBuffer(buffer);
+        if (!aoa || aoa.length === 0) {
+          throw new Error(
+            'No se pudo extraer texto tabular del PDF. Si el PDF es escaneado o una imagen, súbelo en Excel (.xlsx).'
+          );
+        }
+      } else {
+        const wb = XLSX.read(buffer, { type: 'array', cellDates: true });
+        const wsOrigen = wb.Sheets['PEGAR INFO'] || wb.Sheets[wb.SheetNames[0]];
+        if (!wsOrigen) {
+          throw new Error('No se encontró ninguna hoja válida en el archivo Excel.');
+        }
+
+        aoa = XLSX.utils.sheet_to_json(wsOrigen, { header: 1, defval: '' });
+      }
       if (!aoa || aoa.length === 0) {
         throw new Error('La hoja no contiene datos.');
       }
@@ -146,7 +356,7 @@ export default function PlanProduccionBuilderTab() {
       setColFilters({ ruta: '', cajas: '', secos: '', refri: '' });
       setFileName(file.name);
     } catch (err) {
-      setError(err?.message || 'Error al procesar el archivo Excel.');
+      setError(err?.message || 'Error al procesar el archivo.');
     }
   };
 
@@ -154,13 +364,54 @@ export default function PlanProduccionBuilderTab() {
     setPlanRows([]);
     setFileName('');
     setError('');
+    setCustomOrderActive(false);
+    setDragRowId(null);
+    setDragOverRowId(null);
     setSearch('');
     setColFilters({ ruta: '', cajas: '', secos: '', refri: '' });
   };
 
+  const moveRowBetween = (sourceId, targetId) => {
+    if (!sourceId || !targetId || sourceId === targetId) return;
+    setPlanRows((prev) => {
+      const srcIdx = prev.findIndex((r) => r.id === sourceId);
+      const tgtIdx = prev.findIndex((r) => r.id === targetId);
+      if (srcIdx === -1 || tgtIdx === -1) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(srcIdx, 1);
+      next.splice(tgtIdx, 0, moved);
+      return next;
+    });
+    setCustomOrderActive(true);
+  };
+
+  const nudgeRow = (rowId, delta) => {
+    setPlanRows((prev) => {
+      const idx = prev.findIndex((r) => r.id === rowId);
+      if (idx === -1) return prev;
+      const targetIdx = idx + delta;
+      if (targetIdx < 0 || targetIdx >= prev.length) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(idx, 1);
+      next.splice(targetIdx, 0, moved);
+      return next;
+    });
+    setCustomOrderActive(true);
+  };
+
+  const handleResetAlphabeticalOrder = () => {
+    setPlanRows((prev) =>
+      [...prev].sort((a, b) => a.ruta.localeCompare(b.ruta, 'es', { numeric: true }))
+    );
+    setCustomOrderActive(false);
+  };
+
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return planRows.filter((row) => {
+    const baseList = customOrderActive
+      ? planRows
+      : [...planRows].sort((a, b) => a.ruta.localeCompare(b.ruta, 'es', { numeric: true }));
+    return baseList.filter((row) => {
       if (q) {
         const matchGlobal =
           row.ruta.toLowerCase().includes(q) ||
@@ -225,7 +476,7 @@ export default function PlanProduccionBuilderTab() {
       <input
         ref={inputRef}
         type="file"
-        accept=".xlsx,.xls,.xlsm,.csv"
+        accept=".xlsx,.xls,.xlsm,.csv,.pdf"
         className="hidden"
         onChange={(e) => {
           if (e.target.files?.[0]) {
@@ -262,7 +513,7 @@ export default function PlanProduccionBuilderTab() {
               className="inline-flex items-center gap-1.5 bg-white text-oxxoRed hover:bg-red-50 text-xs font-bold px-3 py-2 rounded-lg transition shadow-sm"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              Cargar Excel
+              Cargar Excel / PDF
             </button>
 
             <button
@@ -274,6 +525,18 @@ export default function PlanProduccionBuilderTab() {
               <Download className="w-3.5 h-3.5" />
               Exportar Excel
             </button>
+
+            {customOrderActive && (
+              <button
+                type="button"
+                onClick={handleResetAlphabeticalOrder}
+                title="Restaurar orden original por ruta"
+                className="inline-flex items-center gap-1.5 bg-white/15 hover:bg-white/25 text-white border border-white/40 text-xs font-bold px-3 py-2 rounded-lg transition"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Orden original
+              </button>
+            )}
 
             {planRows.length > 0 && (
               <button
@@ -361,7 +624,7 @@ export default function PlanProduccionBuilderTab() {
               className="mt-5 inline-flex items-center gap-2 bg-oxxoRed hover:bg-red-700 text-white font-semibold text-sm px-5 py-2.5 rounded-lg transition shadow-sm"
             >
               <FileSpreadsheet className="w-4 h-4" />
-              Seleccionar archivo Excel
+              Seleccionar archivo (Excel o PDF)
             </button>
           </div>
         </div>
@@ -372,6 +635,9 @@ export default function PlanProduccionBuilderTab() {
               <table className="w-auto table-auto text-center border-collapse text-xs">
                 <thead className="bg-oxxoDark text-white sticky top-0 z-10 select-none">
                   <tr>
+                    <th className="py-2.5 px-2 font-bold whitespace-nowrap" title="Arrastra o mueve renglones">
+                      ORDEN
+                    </th>
                     <th className="py-2.5 px-4 font-bold whitespace-nowrap">RUTA</th>
                     <th className="py-2.5 px-4 font-bold whitespace-nowrap">CAJAS</th>
                     <th className="py-2.5 px-4 font-bold whitespace-nowrap">SECOS</th>
@@ -379,6 +645,7 @@ export default function PlanProduccionBuilderTab() {
                   </tr>
                   {showFilters && (
                     <tr className="bg-slate-800 border-t border-slate-600">
+                      <th className="p-1.5"></th>
                       <th className="p-1.5">
                         <input
                           type="text"
@@ -430,36 +697,97 @@ export default function PlanProduccionBuilderTab() {
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                   {filteredRows.length === 0 ? (
                     <tr>
-                      <td colSpan={4} className="py-8 px-6 text-center text-slate-400">
+                      <td colSpan={5} className="py-8 px-6 text-center text-slate-400">
                         Sin registros que coincidan con los filtros.
                       </td>
                     </tr>
                   ) : (
-                    filteredRows.map((row) => (
-                      <tr
-                        key={row.id}
-                        className="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
-                      >
-                        <td className="py-2 px-4 font-mono font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
-                          {row.ruta}
-                        </td>
-                        <td className="py-2 px-4 font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap">
-                          {row.cajas.toLocaleString('es-MX')}
-                        </td>
-                        <td className="py-2 px-4 font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap">
-                          {row.secos.toLocaleString('es-MX')}
-                        </td>
-                        <td className="py-2 px-4 font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap">
-                          {row.refri.toLocaleString('es-MX')}
-                        </td>
-                      </tr>
-                    ))
+                    filteredRows.map((row, rIdx) => {
+                      const isOver = dragOverRowId === row.id && dragRowId !== row.id;
+                      return (
+                        <tr
+                          key={row.id}
+                          draggable
+                          onDragStart={(e) => {
+                            setDragRowId(row.id);
+                            setDragOverRowId(row.id);
+                            if (e.dataTransfer) {
+                              e.dataTransfer.effectAllowed = 'move';
+                              e.dataTransfer.setData('text/plain', row.id);
+                            }
+                          }}
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            if (dragOverRowId !== row.id) setDragOverRowId(row.id);
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            const srcId =
+                              dragRowId || (e.dataTransfer ? e.dataTransfer.getData('text/plain') : '');
+                            moveRowBetween(srcId, row.id);
+                            setDragRowId(null);
+                            setDragOverRowId(null);
+                          }}
+                          onDragEnd={() => {
+                            setDragRowId(null);
+                            setDragOverRowId(null);
+                          }}
+                          className={`transition-colors ${
+                            isOver
+                              ? 'border-t-2 border-oxxoRed bg-amber-50/80 dark:bg-amber-950/30'
+                              : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                          }`}
+                        >
+                          <td className="py-1.5 px-2 whitespace-nowrap">
+                            <div className="inline-flex items-center gap-0.5 text-slate-400">
+                              <span
+                                title="Arrastrar renglón"
+                                className="cursor-grab active:cursor-grabbing p-0.5 hover:text-slate-700 dark:hover:text-slate-200"
+                              >
+                                <GripVertical className="w-3.5 h-3.5" />
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => nudgeRow(row.id, -1)}
+                                disabled={rIdx === 0}
+                                title="Subir renglón"
+                                className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30 text-slate-600 dark:text-slate-300"
+                              >
+                                <ArrowUp className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => nudgeRow(row.id, 1)}
+                                disabled={rIdx === filteredRows.length - 1}
+                                title="Bajar renglón"
+                                className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30 text-slate-600 dark:text-slate-300"
+                              >
+                                <ArrowDown className="w-3 h-3" />
+                              </button>
+                            </div>
+                          </td>
+                          <td className="py-2 px-4 font-mono font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                            {row.ruta}
+                          </td>
+                          <td className="py-2 px-4 font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                            {row.cajas.toLocaleString('es-MX')}
+                          </td>
+                          <td className="py-2 px-4 font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                            {row.secos.toLocaleString('es-MX')}
+                          </td>
+                          <td className="py-2 px-4 font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                            {row.refri.toLocaleString('es-MX')}
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
 
                 {filteredRows.length > 0 && (
                   <tfoot className="bg-oxxoRed text-white font-extrabold border-t-2 border-slate-300 dark:border-slate-700">
                     <tr>
+                      <td className="py-2.5 px-2 whitespace-nowrap"></td>
                       <td className="py-2.5 px-4 whitespace-nowrap">TOTAL GENERAL</td>
                       <td className="py-2.5 px-4 font-mono whitespace-nowrap">
                         {totals.cajas.toLocaleString('es-MX')}
