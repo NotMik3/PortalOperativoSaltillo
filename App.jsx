@@ -1,26 +1,43 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import * as XLSX from 'xlsx';
 import {
-  Download,
   Settings,
-  Layers,
-  Snowflake,
-  Package,
   FileSpreadsheet,
   History,
   Clock,
-  Upload,
   Store,
   LayoutDashboard,
   ChevronLeft,
   ChevronRight,
   CornerDownRight,
+  Factory,
+  Sun,
+  Moon,
+  Package,
+  Layers,
+  Snowflake,
+  Users,
+  AlertTriangle,
+  Beer,
+  DoorOpen,
+  Award,
+  UserCheck,
+  ListChecks,
+  RefreshCw,
 } from 'lucide-react';
+import {
+  pickExcelWithHandle,
+  readFileFromSavedHandle,
+  supportsFileSystemAccess,
+} from './utils/fileHandleStore';
 import FileUploader from './components/FileUploader';
-import ConfigPanel from './components/ConfigPanel';
+import ConfigPanel, { DEFAULT_CEDIS_LIST, DEFAULT_AVANCE_RULES } from './components/ConfigPanel';
 import ReportTable from './components/ReportTable';
 import HistoryPanel from './components/HistoryPanel';
 import StoresTab from './components/StoresTab';
+import PlantillasTab, { WORK_AREAS, DEFAULT_TEAMS_BY_AREA, DEFAULT_STAFF } from './components/PlantillasTab';
+import ProductionTab from './components/ProductionTab';
+import PlanProduccionBuilderTab from './components/PlanProduccionBuilderTab';
 import {
   DEFAULT_CONFIG,
   DEFAULT_COMMENTS_CATALOG,
@@ -32,18 +49,41 @@ import {
   DEFAULT_STORES_COMMENTS_CATALOG,
   parseStoresWorkbook,
 } from './utils/storesProcessor';
+import { parseProductionWorkbook } from './utils/productionProcessor';
 import { exportLneWorkbook } from './utils/excelExporter';
-import { detectShiftFromRecords, getShiftFromDate } from './utils/shiftUtils';
+import {
+  DEFAULT_SHIFTS_CONFIG,
+  buildShiftOptions,
+  detectShiftFromRecords,
+  getShiftFromDate,
+  buildAccumulatedReports,
+} from './utils/shiftUtils';
 
 const CONFIG_STORAGE_KEY = 'lne_cedis_saltillo_config_v2';
 const HISTORY_STORAGE_KEY = 'lne_cedis_saltillo_history_v2';
 const STORES_STORAGE_KEY = 'lne_cedis_saltillo_stores_v2';
+const PRODUCTION_STORAGE_KEY = 'portal_operaciones_production_v1';
 const CEDIS_STORAGE_KEY = 'portal_operaciones_cedis_v1';
+const CEDIS_LIST_STORAGE_KEY = 'portal_operaciones_cedis_list_v1';
+const SHIFTS_STORAGE_KEY = 'portal_operaciones_shifts_v1';
 const DARK_MODE_STORAGE_KEY = 'portal_operaciones_dark_mode_v1';
+const PALETTE_STORAGE_KEY = 'portal_operaciones_palette_v1';
 const MAX_HISTORY_ITEMS = 25;
 
 export default function App() {
   const collapseTimeoutRef = useRef(null);
+  const lneFileInputRef = useRef(null);
+
+  const [cedisList, setCedisList] = useState(() => {
+    try {
+      const saved = localStorage.getItem(CEDIS_LIST_STORAGE_KEY);
+      if (!saved) return DEFAULT_CEDIS_LIST;
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_CEDIS_LIST;
+    } catch {
+      return DEFAULT_CEDIS_LIST;
+    }
+  });
 
   const [cedisName, setCedisName] = useState(() => {
     try {
@@ -54,11 +94,49 @@ export default function App() {
     }
   });
 
+  const [shiftsConfig, setShiftsConfig] = useState(() => {
+    try {
+      const saved = localStorage.getItem(SHIFTS_STORAGE_KEY);
+      if (!saved) return DEFAULT_SHIFTS_CONFIG;
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_SHIFTS_CONFIG;
+    } catch {
+      return DEFAULT_SHIFTS_CONFIG;
+    }
+  });
+
+  const [avanceRules, setAvanceRules] = useState(() => {
+    try {
+      const saved = localStorage.getItem('portal_operaciones_avance_rules_v1');
+      if (!saved) return DEFAULT_AVANCE_RULES;
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_AVANCE_RULES;
+    } catch {
+      return DEFAULT_AVANCE_RULES;
+    }
+  });
+
   const [darkMode, setDarkMode] = useState(() => {
     try {
       return localStorage.getItem(DARK_MODE_STORAGE_KEY) === 'true';
     } catch {
       return false;
+    }
+  });
+
+  const [translucentMode, setTranslucentMode] = useState(() => {
+    try {
+      return localStorage.getItem('portal_operaciones_translucent_mode_v1') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const [paletteId, setPaletteId] = useState(() => {
+    try {
+      return localStorage.getItem(PALETTE_STORAGE_KEY) || 'mono-negro-blanco';
+    } catch {
+      return 'oxxo-clasico';
     }
   });
 
@@ -75,14 +153,12 @@ export default function App() {
       return {
         ...DEFAULT_CONFIG,
         ...parsed,
-        commentsCatalog:
-          parsed.commentsCatalog && parsed.commentsCatalog.length > 0
-            ? parsed.commentsCatalog
-            : DEFAULT_COMMENTS_CATALOG,
-        storesCommentsCatalog:
-          parsed.storesCommentsCatalog && parsed.storesCommentsCatalog.length > 0
-            ? parsed.storesCommentsCatalog
-            : DEFAULT_STORES_COMMENTS_CATALOG,
+        commentsCatalog: Array.isArray(parsed.commentsCatalog)
+          ? parsed.commentsCatalog
+          : [],
+        storesCommentsCatalog: Array.isArray(parsed.storesCommentsCatalog)
+          ? parsed.storesCommentsCatalog
+          : [],
       };
     } catch {
       return {
@@ -116,19 +192,175 @@ export default function App() {
     }
   });
 
-  // Dashboard primero por defecto, seguido por subcarpetas: 'dashboard' | 'faltante' | 'tiendas' | 'config'
-  const [sidebarTab, setSidebarTab] = useState('dashboard');
-  const [configInitialSection, setConfigInitialSection] = useState('faltante');
+  const [beerStores, setBeerStores] = useState(() => {
+    try {
+      const saved = localStorage.getItem('portal_operaciones_beer_stores_v1');
+      if (!saved) return [];
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [topFneStores, setTopFneStores] = useState(() => {
+    try {
+      const saved = localStorage.getItem('portal_operaciones_top_fne_stores_v4');
+      if (!saved) return [];
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [teamsByArea, setTeamsByArea] = useState(() => {
+    try {
+      const saved = localStorage.getItem('portal_operaciones_teams_by_area_v4');
+      if (!saved) return DEFAULT_TEAMS_BY_AREA;
+      const parsed = JSON.parse(saved);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return { ...DEFAULT_TEAMS_BY_AREA, ...parsed };
+      }
+      return DEFAULT_TEAMS_BY_AREA;
+    } catch {
+      return DEFAULT_TEAMS_BY_AREA;
+    }
+  });
+
+  const [staffList, setStaffList] = useState(() => {
+    try {
+      const saved = localStorage.getItem('portal_operaciones_staff_v4');
+      if (!saved) return DEFAULT_STAFF;
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) ? parsed : DEFAULT_STAFF;
+    } catch {
+      return DEFAULT_STAFF;
+    }
+  });
+
+  const [plantillaArea, setPlantillaArea] = useState('Secos');
+  const [plantillaTurno, setPlantillaTurno] = useState('Tripulacion A');
+  const [manualDemandByShift, setManualDemandByShift] = useState(() => {
+    try {
+      const saved = localStorage.getItem('portal_operaciones_manual_demand_v1');
+      if (!saved) {
+        return {
+          '1er Turno': { cajas: 0, piezas: 0, refri: 0 },
+          '2do Turno': { cajas: 0, piezas: 0, refri: 0 },
+          '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
+        };
+      }
+      const parsed = JSON.parse(saved);
+      return parsed && typeof parsed === 'object'
+        ? parsed
+        : {
+            '1er Turno': { cajas: 0, piezas: 0, refri: 0 },
+            '2do Turno': { cajas: 0, piezas: 0, refri: 0 },
+            '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
+          };
+    } catch {
+      return {
+        '1er Turno': { cajas: 0, piezas: 0, refri: 0 },
+        '2do Turno': { cajas: 0, piezas: 0, refri: 0 },
+        '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
+      };
+    }
+  });
+  const [manualGoalsByShift, setManualGoalsByShift] = useState(() => {
+    try {
+      const saved = localStorage.getItem('portal_operaciones_manual_goals_v1');
+      if (!saved) {
+        return {
+          '1er Turno': { cajas: 0, piezas: 0, refri: 0 },
+          '2do Turno': { cajas: 0, piezas: 0, refri: 0 },
+          '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
+        };
+      }
+      const parsed = JSON.parse(saved);
+      return parsed && typeof parsed === 'object' ? parsed : {
+        '1er Turno': { cajas: 0, piezas: 0, refri: 0 },
+        '2do Turno': { cajas: 0, piezas: 0, refri: 0 },
+        '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
+      };
+    } catch {
+      return {
+        '1er Turno': { cajas: 0, piezas: 0, refri: 0 },
+        '2do Turno': { cajas: 0, piezas: 0, refri: 0 },
+        '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
+      };
+    }
+  });
+  const [showMorePlantillaDash, setShowMorePlantillaDash] = useState(false);
+  const [showMoreUsersDash, setShowMoreUsersDash] = useState(false);
+  const [showMoreDemandaDash, setShowMoreDemandaDash] = useState(false);
+
+  const [productionData, setProductionData] = useState(() => {
+    try {
+      const saved = localStorage.getItem(PRODUCTION_STORAGE_KEY);
+      if (!saved) return null;
+      return JSON.parse(saved);
+    } catch {
+      return null;
+    }
+  });
+  const [productionFileName, setProductionFileName] = useState(() => {
+    try {
+      const saved = localStorage.getItem(PRODUCTION_STORAGE_KEY);
+      if (!saved) return '';
+      return JSON.parse(saved)?.sourceFile || '';
+    } catch {
+      return '';
+    }
+  });
+  const [productionUpdatedAt, setProductionUpdatedAt] = useState(() => {
+    try {
+      const saved = localStorage.getItem(PRODUCTION_STORAGE_KEY);
+      if (!saved) return '';
+      return JSON.parse(saved)?.updatedAt || '';
+    } catch {
+      return '';
+    }
+  });
+  const [storesUpdatedAt, setStoresUpdatedAt] = useState(() => {
+    try {
+      const saved = localStorage.getItem(STORES_STORAGE_KEY);
+      if (!saved) return '';
+      return JSON.parse(saved)?.updatedAt || '';
+    } catch {
+      return '';
+    }
+  });
+  const [lneUpdatedAt, setLneUpdatedAt] = useState(() => {
+    try {
+      const saved = localStorage.getItem(HISTORY_STORAGE_KEY);
+      if (!saved) return '';
+      const arr = JSON.parse(saved);
+      return Array.isArray(arr) && arr[0]?.uploadedAt ? arr[0].uploadedAt : '';
+    } catch {
+      return '';
+    }
+  });
+  const [productionError, setProductionError] = useState('');
+  const [refreshingAll, setRefreshingAll] = useState(false);
+  const [refreshNotice, setRefreshNotice] = useState('');
+
+  const [sidebarTab, setSidebarTab] = useState('dashboard'); // 'dashboard' | 'faltante' | 'tiendas' | 'produccion' | 'config'
+  const [configInitialSection, setConfigInitialSection] = useState('cedis');
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
 
   const [activeHistoryId, setActiveHistoryId] = useState(null);
   const [baseRecords, setBaseRecords] = useState(null);
   const [fileName, setFileName] = useState('');
-  const [activeShift, setActiveShift] = useState(() => getShiftFromDate(new Date()));
+  const [activeShift, setActiveShift] = useState(() =>
+    getShiftFromDate(new Date(), DEFAULT_SHIFTS_CONFIG)
+  );
   const [reports, setReports] = useState(null);
   const [lneSubTab, setLneSubTab] = useState('piezas'); // 'piezas' | 'refri' | 'cajas' | 'history'
   const [error, setError] = useState('');
   const [storesError, setStoresError] = useState('');
+
+  const shiftOptions = useMemo(() => buildShiftOptions(shiftsConfig), [shiftsConfig]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -145,12 +377,59 @@ export default function App() {
   }, [darkMode]);
 
   useEffect(() => {
+    const root = document.documentElement;
+    if (translucentMode) {
+      root.classList.add('translucent');
+    } else {
+      root.classList.remove('translucent');
+    }
+    try {
+      localStorage.setItem('portal_operaciones_translucent_mode_v1', String(translucentMode));
+    } catch {
+      // Ignorar
+    }
+  }, [translucentMode]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-palette', paletteId);
+    try {
+      localStorage.setItem(PALETTE_STORAGE_KEY, paletteId);
+    } catch {
+      // Ignorar
+    }
+  }, [paletteId]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CEDIS_LIST_STORAGE_KEY, JSON.stringify(cedisList));
+    } catch {
+      // Ignorar
+    }
+  }, [cedisList]);
+
+  useEffect(() => {
     try {
       localStorage.setItem(CEDIS_STORAGE_KEY, cedisName);
     } catch {
       // Ignorar
     }
   }, [cedisName]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SHIFTS_STORAGE_KEY, JSON.stringify(shiftsConfig));
+    } catch {
+      // Ignorar
+    }
+  }, [shiftsConfig]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('portal_operaciones_avance_rules_v1', JSON.stringify(avanceRules));
+    } catch {
+      // Ignorar
+    }
+  }, [avanceRules]);
 
   useEffect(() => {
     try {
@@ -168,13 +447,7 @@ export default function App() {
     }
   }, [history]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORES_STORAGE_KEY, JSON.stringify(storesData));
-    } catch {
-      // Ignorar
-    }
-  }, [storesData]);
+
 
   useEffect(() => {
     return () => {
@@ -184,19 +457,112 @@ export default function App() {
     };
   }, []);
 
-  const currentTabTitle =
-    sidebarTab === 'dashboard'
-      ? 'Dashboard'
-      : sidebarTab === 'faltante'
-      ? 'Faltante operativo'
-      : sidebarTab === 'tiendas'
-      ? 'Seguimiento tiendas'
-      : 'Configuración';
-
-  const displayCedis = (cedisName || 'Saltillo').trim();
+  // Títulos superiores de pestaña en MAYÚSCULAS
+  useEffect(() => {
+    try {
+      if (productionData) {
+        localStorage.setItem(
+          PRODUCTION_STORAGE_KEY,
+          JSON.stringify({
+            ...productionData,
+            sourceFile: productionFileName,
+            updatedAt: productionUpdatedAt,
+          })
+        );
+      }
+    } catch {
+      // Ignorar
+    }
+  }, [productionData, productionFileName, productionUpdatedAt]);
 
   useEffect(() => {
-    document.title = `${currentTabTitle} | Portal operaciones (${displayCedis})`;
+    try {
+      localStorage.setItem(
+        STORES_STORAGE_KEY,
+        JSON.stringify({ ...storesData, updatedAt: storesUpdatedAt })
+      );
+    } catch {
+      // Ignorar
+    }
+  }, [storesData, storesUpdatedAt]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('portal_operaciones_beer_stores_v1', JSON.stringify(beerStores));
+    } catch {
+      // Ignorar
+    }
+  }, [beerStores]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('portal_operaciones_top_fne_stores_v4', JSON.stringify(topFneStores));
+    } catch {
+      // Ignorar
+    }
+  }, [topFneStores]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('portal_operaciones_teams_by_area_v4', JSON.stringify(teamsByArea));
+    } catch {
+      // Ignorar
+    }
+  }, [teamsByArea]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('portal_operaciones_staff_v4', JSON.stringify(staffList));
+    } catch {
+      // Ignorar
+    }
+  }, [staffList]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('portal_operaciones_manual_goals_v1', JSON.stringify(manualGoalsByShift));
+    } catch {
+      // Ignorar
+    }
+  }, [manualGoalsByShift]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('portal_operaciones_manual_demand_v1', JSON.stringify(manualDemandByShift));
+    } catch {
+      // Ignorar
+    }
+  }, [manualDemandByShift]);
+
+  const formatLastUpdated = (isoStr) => {
+    if (!isoStr) return 'Sin actualización registrada';
+    const d = new Date(isoStr);
+    if (Number.isNaN(d.getTime())) return 'Sin actualización registrada';
+    return `Act.: ${d.toLocaleString('es-MX', {
+      dateStyle: 'short',
+      timeStyle: 'short',
+    })}`;
+  };
+
+  const currentTabTitle =
+    sidebarTab === 'dashboard'
+      ? 'DASHBOARD'
+      : sidebarTab === 'faltante'
+      ? 'FALTANTE OPERATIVO'
+      : sidebarTab === 'tiendas'
+      ? 'SEGUIMIENTO TIENDAS'
+      : sidebarTab === 'produccion'
+      ? 'DEMANDA'
+      : sidebarTab === 'plan_produccion'
+      ? 'PLAN DE PRODUCCION'
+      : sidebarTab === 'plantillas'
+      ? 'PLANTILLAS'
+      : 'CONFIGURACIÓN';
+
+  const displayCedis = (cedisName || 'Saltillo').trim().toUpperCase();
+
+  useEffect(() => {
+    document.title = `${currentTabTitle} | PORTAL OPERACIONES ${displayCedis}`;
   }, [currentTabTitle, displayCedis]);
 
   const handleSidebarMouseEnter = () => {
@@ -223,83 +589,254 @@ export default function App() {
     );
   };
 
-  // Carga de archivo para Faltante Operativo
-  const handleFileLoaded = (file) => {
-    setError('');
-    const reader = new FileReader();
-
-    reader.onload = (evt) => {
-      try {
-        const data = new Uint8Array(evt.target.result);
-        const workbook = XLSX.read(data, { type: 'array' });
-
-        const extractedConfig = extractConfigFromWorkbook(workbook);
-        const activeConfig = extractedConfig
-          ? {
-              ...config,
-              ...extractedConfig,
-            }
-          : config;
-
-        if (extractedConfig) {
-          setConfig(activeConfig);
-        }
-
-        const { records } = parseBaseRecords(workbook);
-        const detectedShift = detectShiftFromRecords(records);
-        const generated = runLneAnalysis(records, activeConfig);
-
-        const newEntryId = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-        const newHistoryEntry = {
-          id: newEntryId,
-          fileName: file.name,
-          uploadedAt: new Date().toISOString(),
-          shift: detectedShift,
-          reports: generated,
-        };
-
-        setBaseRecords(records);
-        setFileName(file.name);
-        setActiveShift(detectedShift);
-        setReports(generated);
-        setActiveHistoryId(newEntryId);
-        setHistory((prev) => [newHistoryEntry, ...prev].slice(0, MAX_HISTORY_ITEMS));
-
-        setSidebarTab('faltante');
-        setLneSubTab('piezas');
-      } catch (err) {
-        setError(err.message || 'No se pudo leer el archivo Excel.');
-      }
-    };
-
-    reader.readAsArrayBuffer(file);
+  const showTempRefreshNotice = (msg) => {
+    setRefreshNotice(msg);
+    setTimeout(() => {
+      setRefreshNotice((prev) => (prev === msg ? '' : prev));
+    }, 3200);
   };
 
-  // Carga de archivo exclusiva para Seguimiento Tiendas
-  const handleStoresFileLoaded = (file) => {
-    setStoresError('');
-    const reader = new FileReader();
+  const handleFileLoaded = async (file, { silentSwitch = false } = {}) => {
+    if (!file) return false;
+    setError('');
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      const data = new Uint8Array(arrayBuffer);
+      const workbook = XLSX.read(data, { type: 'array' });
 
-    reader.onload = (evt) => {
-      try {
-        const data = new Uint8Array(evt.target.result);
-        const workbook = XLSX.read(data, { type: 'array', cellDates: true });
-        const parsedStores = parseStoresWorkbook(workbook);
-        setStoresData({
-          ...parsedStores,
-          sourceFile: file.name,
-        });
-      } catch (err) {
-        setStoresError(
-          err.message || "No se pudieron leer las hojas 'TIENDAS CERRADAS' / 'APERTURAS'."
-        );
+      const extractedConfig = extractConfigFromWorkbook(workbook);
+      const activeConfig = extractedConfig
+        ? {
+            ...config,
+            ...extractedConfig,
+          }
+        : config;
+
+      if (extractedConfig) {
+        setConfig(activeConfig);
       }
-    };
 
-    reader.readAsArrayBuffer(file);
+      const { records } = parseBaseRecords(workbook);
+      const detectedShift = detectShiftFromRecords(records, shiftsConfig);
+      const generated = runLneAnalysis(records, activeConfig);
+
+      // Conservar comentarios asignados previamente si coincide el ítem
+      if (reports) {
+        const keepComments = (oldList = [], newList = []) => {
+          const map = new Map(oldList.map((r) => [r.id, r.comentario]));
+          return newList.map((r) => ({ ...r, comentario: map.get(r.id) || r.comentario || '' }));
+        };
+        generated.piezas = keepComments(reports.piezas, generated.piezas);
+        generated.refri = keepComments(reports.refri, generated.refri);
+        generated.cajas = keepComments(reports.cajas, generated.cajas);
+      }
+
+      const newEntryId = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const newHistoryEntry = {
+        id: newEntryId,
+        fileName: file.name,
+        uploadedAt: new Date().toISOString(),
+        shift: detectedShift,
+        reports: generated,
+      };
+
+      const nowIso = new Date().toISOString();
+      setBaseRecords(records);
+      setFileName(file.name);
+      setLneUpdatedAt(nowIso);
+      setActiveShift(detectedShift);
+      setReports(generated);
+      setActiveHistoryId(newEntryId);
+      setHistory((prev) => [newHistoryEntry, ...prev].slice(0, MAX_HISTORY_ITEMS));
+
+      if (!silentSwitch) {
+        setSidebarTab('faltante');
+        setLneSubTab('piezas');
+      }
+      return true;
+    } catch (err) {
+      setError(err?.message || 'No se pudo leer el archivo Excel.');
+      if (!silentSwitch) {
+        setSidebarTab('faltante');
+        setLneSubTab('piezas');
+      }
+      return false;
+    }
+  };
+
+  const handleSelectLneExcelWithHandle = async () => {
+    if (supportsFileSystemAccess()) {
+      try {
+        const picked = await pickExcelWithHandle('lne_excel');
+        if (picked?.file) {
+          await handleFileLoaded(picked.file);
+          showTempRefreshNotice(`Ruta vinculada: ${picked.file.name}`);
+        }
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+    lneFileInputRef.current?.click();
+  };
+
+  const handleRefreshLneFromDisk = async () => {
+    const savedFile = await readFileFromSavedHandle('lne_excel');
+    if (savedFile) {
+      const ok = await handleFileLoaded(savedFile, { silentSwitch: true });
+      if (ok) showTempRefreshNotice(`Faltante actualizado (${savedFile.name})`);
+      return ok;
+    }
+    await handleSelectLneExcelWithHandle();
+    return false;
+  };
+
+  const handleProductionFileLoaded = async (file) => {
+    if (!file) return false;
+    setProductionError('');
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      const workbook = XLSX.read(arrayBuffer, { type: 'array', cellStyles: true });
+      const parsed = parseProductionWorkbook(workbook);
+      const nowIso = new Date().toISOString();
+      setProductionData(parsed);
+      setProductionFileName(file.name);
+      setProductionUpdatedAt(nowIso);
+      return true;
+    } catch (err) {
+      setProductionError(
+        err?.message || 'No se pudo leer el archivo de Plan de producción.'
+      );
+      return false;
+    }
+  };
+
+  const handleSelectProductionExcelWithHandle = async (fallbackInputRef) => {
+    if (supportsFileSystemAccess()) {
+      try {
+        const picked = await pickExcelWithHandle('production_excel');
+        if (picked?.file) {
+          await handleProductionFileLoaded(picked.file);
+          showTempRefreshNotice(`Ruta vinculada: ${picked.file.name}`);
+        }
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+    if (fallbackInputRef?.current) fallbackInputRef.current.click();
+  };
+
+  const handleRefreshProductionFromDisk = async (fallbackInputRef) => {
+    const savedFile = await readFileFromSavedHandle('production_excel');
+    if (savedFile) {
+      const ok = await handleProductionFileLoaded(savedFile);
+      if (ok) showTempRefreshNotice(`Producción actualizada (${savedFile.name})`);
+      return ok;
+    }
+    if (fallbackInputRef) {
+      await handleSelectProductionExcelWithHandle(fallbackInputRef);
+    }
+    return false;
+  };
+
+  const handleStoresFileLoaded = async (file) => {
+    if (!file) return false;
+    setStoresError('');
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      const data = new Uint8Array(arrayBuffer);
+      const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+      const parsedStores = parseStoresWorkbook(workbook);
+      const nowIso = new Date().toISOString();
+      setStoresData({
+        ...parsedStores,
+        sourceFile: file.name,
+      });
+      setStoresUpdatedAt(nowIso);
+      return true;
+    } catch (err) {
+      setStoresError(
+        err?.message || "No se pudieron leer las hojas 'TIENDAS CERRADAS' / 'APERTURAS'."
+      );
+      return false;
+    }
+  };
+
+  const handleSelectStoresExcelWithHandle = async (fallbackInputRef) => {
+    if (supportsFileSystemAccess()) {
+      try {
+        const picked = await pickExcelWithHandle('stores_excel');
+        if (picked?.file) {
+          await handleStoresFileLoaded(picked.file);
+          showTempRefreshNotice(`Ruta vinculada: ${picked.file.name}`);
+        }
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+    if (fallbackInputRef?.current) fallbackInputRef.current.click();
+  };
+
+  const handleRefreshStoresFromDisk = async (fallbackInputRef) => {
+    const savedFile = await readFileFromSavedHandle('stores_excel');
+    if (savedFile) {
+      const ok = await handleStoresFileLoaded(savedFile);
+      if (ok) showTempRefreshNotice(`Tiendas actualizadas (${savedFile.name})`);
+      return ok;
+    }
+    if (fallbackInputRef) {
+      await handleSelectStoresExcelWithHandle(fallbackInputRef);
+    }
+    return false;
+  };
+
+  const handleRefreshAllFromDisk = async () => {
+    setRefreshingAll(true);
+    try {
+      let updatedCount = 0;
+      const fProd = await readFileFromSavedHandle('production_excel');
+      if (fProd && (await handleProductionFileLoaded(fProd))) updatedCount += 1;
+
+      const fLne = await readFileFromSavedHandle('lne_excel');
+      if (fLne && (await handleFileLoaded(fLne, { silentSwitch: true }))) updatedCount += 1;
+
+      const fStores = await readFileFromSavedHandle('stores_excel');
+      if (fStores && (await handleStoresFileLoaded(fStores))) updatedCount += 1;
+
+      if (updatedCount > 0) {
+        showTempRefreshNotice(
+          `Refresh completado: ${updatedCount} ${updatedCount === 1 ? 'archivo actualizado' : 'archivos actualizados'} desde su ubicación`
+        );
+      } else {
+        // Si aún no hay ubicaciones guardadas, vincula según la pestaña activa
+        if (sidebarTab === 'produccion') {
+          await handleSelectProductionExcelWithHandle(null);
+        } else if (sidebarTab === 'tiendas') {
+          await handleSelectStoresExcelWithHandle(null);
+        } else {
+          await handleSelectLneExcelWithHandle();
+        }
+      }
+    } finally {
+      setRefreshingAll(false);
+    }
   };
 
   const handleUpdateStoreComment = (subTab, rowId, newComment) => {
+    if (subTab === 'cerveza') {
+      setBeerStores((prev) =>
+        prev.map((row) => (row.id === rowId ? { ...row, comentario: newComment } : row))
+      );
+      return;
+    }
+    if (subTab === 'top_fne') {
+      setTopFneStores((prev) =>
+        prev.map((row) => (row.id === rowId ? { ...row, comentario: newComment } : row))
+      );
+      return;
+    }
     setStoresData((prev) => {
       if (subTab === 'cerradas') {
         return {
@@ -336,6 +873,15 @@ export default function App() {
     }
   };
 
+  const handleUpdateShiftsConfig = (updatedShifts) => {
+    setShiftsConfig(updatedShifts);
+    if (!activeShift.isGeneral) {
+      const refreshedOptions = buildShiftOptions(updatedShifts);
+      const match = refreshedOptions.find((o) => o.id === activeShift.id);
+      if (match) setActiveShift(match);
+    }
+  };
+
   const handleUpdateComment = (area, rowId, value) => {
     setReports((prev) => {
       if (!prev) return prev;
@@ -368,7 +914,9 @@ export default function App() {
   const handleLoadHistoryEntry = (entry) => {
     setBaseRecords(null);
     setFileName(entry.fileName);
-    setActiveShift(entry.shift || getShiftFromDate(new Date(entry.uploadedAt)));
+    setActiveShift(
+      entry.shift || getShiftFromDate(new Date(entry.uploadedAt), shiftsConfig)
+    );
     setReports(entry.reports);
     setActiveHistoryId(entry.id);
     setError('');
@@ -389,45 +937,517 @@ export default function App() {
     setActiveHistoryId(null);
   };
 
-  const handleResetAll = () => {
-    setBaseRecords(null);
-    setReports(null);
-    setFileName('');
-    setActiveHistoryId(null);
-    setActiveShift(getShiftFromDate(new Date()));
-    setError('');
-    setLneSubTab('piezas');
-  };
-
-  const shiftOptions = [
-    { id: '1er Turno', label: '1er Turno (06:30 - 13:30)', shortLabel: '1er Turno', schedule: '06:30 a 13:30' },
-    { id: '2do Turno', label: '2do Turno (13:30 - 22:30)', shortLabel: '2do Turno', schedule: '13:30 a 22:30' },
-    { id: '3er Turno', label: '3er Turno (22:30 - 06:30)', shortLabel: '3er Turno', schedule: '22:30 a 06:30' },
-  ];
-
   const handleShiftChange = (shiftId) => {
     const found = shiftOptions.find((s) => s.id === shiftId);
     if (!found) return;
     setActiveShift(found);
-    if (activeHistoryId) {
+    if (activeHistoryId && !found.isGeneral) {
       setHistory((prev) =>
         prev.map((item) => (item.id === activeHistoryId ? { ...item, shift: found } : item))
       );
     }
   };
 
-  const piezasCount = reports?.piezas?.length ?? 0;
-  const refriCount = reports?.refri?.length ?? 0;
-  const cajasCount = reports?.cajas?.length ?? 0;
+  // Reporte efectivo: si está seleccionado "General", acumula los 3 turnos
+  const effectiveReports = useMemo(() => {
+    if (activeShift.isGeneral) {
+      if (!reports && history.length === 0) return null;
+      return buildAccumulatedReports(history, reports, activeHistoryId);
+    }
+    return reports;
+  }, [activeShift, reports, history, activeHistoryId]);
+
+  const piezasCount = effectiveReports?.piezas?.length ?? 0;
+  const refriCount = effectiveReports?.refri?.length ?? 0;
+  const cajasCount = effectiveReports?.cajas?.length ?? 0;
   const totalFaltanteCount = piezasCount + refriCount + cajasCount;
   const closedCount = storesData.closedStores.length;
   const openingsCount = storesData.openingsStores.length;
   const totalStoresCount = closedCount + openingsCount;
 
+  const dashboardAreaBreakdown = useMemo(() => {
+    const areas = [
+      { key: 'cajas', label: 'Cajas' },
+      { key: 'piezas', label: 'Piezas' },
+      { key: 'refri', label: 'Refri' },
+    ];
+    const isAllTurns = Boolean(activeShift?.isGeneral);
+    const shiftKey = activeShift?.id || '1er Turno';
+    const normShiftId = String(shiftKey).toLowerCase();
+    const isSegundoTurno = normShiftId.includes('2do') || normShiftId.includes('segundo');
+    const isTercerTurno = normShiftId.includes('3er') || normShiftId.includes('tercer');
+
+    const pByShift = manualGoalsByShift || {
+      '1er Turno': { cajas: 0, piezas: 0, refri: 0 },
+      '2do Turno': { cajas: 0, piezas: 0, refri: 0 },
+      '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
+    };
+    const lastRouteRow =
+      Array.isArray(productionData?.routes) && productionData.routes.length > 0
+        ? productionData.routes[productionData.routes.length - 1]
+        : null;
+
+    return areas.map((ar) => {
+      const t1Val = Number(productionData?.shiftTotals?.['1er Turno']?.[ar.key]) || 0;
+      const t2Val = Number(productionData?.shiftTotals?.['2do Turno']?.[ar.key]) || 0;
+      const t3Val = Number(productionData?.shiftTotals?.['3er Turno']?.[ar.key]) || 0;
+
+      const surtido = productionData
+        ? isAllTurns
+          ? t1Val + t2Val + t3Val
+          : Number(productionData.shiftTotals?.[shiftKey]?.[ar.key]) || 0
+        : 0;
+
+      // Acumulado para calcular el restante según turno:
+      // 1er turno: solo lo del 1er turno
+      // 2do turno: total 1er turno + lo que se lleva al momento en 2do turno
+      // 3er turno: turnos anteriores (1er + 2do) + lo que se lleva al momento en 3er turno
+      // General: acumulado de los 3 turnos
+      const surtidoParaRestante = !productionData
+        ? 0
+        : isAllTurns
+        ? t1Val + t2Val + t3Val
+        : isTercerTurno
+        ? t1Val + t2Val + t3Val
+        : isSegundoTurno
+        ? t1Val + t2Val
+        : t1Val;
+
+      const demanda = lastRouteRow
+        ? Number(lastRouteRow[ar.key]) || 0
+        : Number(productionData?.demand?.[ar.key]) || 0;
+      const metaASurtir = isAllTurns
+        ? (Number(pByShift['1er Turno']?.[ar.key]) || 0) +
+          (Number(pByShift['2do Turno']?.[ar.key]) || 0) +
+          (Number(pByShift['3er Turno']?.[ar.key]) || 0)
+        : Number(pByShift[shiftKey]?.[ar.key]) || 0;
+      const baseObjetivo = demanda > 0 ? demanda : metaASurtir;
+      const restante = Math.max(0, baseObjetivo - surtidoParaRestante);
+      const avanceAlMomento = Math.max(0, baseObjetivo - restante);
+      const surtidoPct =
+        baseObjetivo > 0 ? Math.min(100, (avanceAlMomento / baseObjetivo) * 100).toFixed(1) : '0.0';
+      const restantePct =
+        baseObjetivo > 0 ? Math.max(0, (restante / baseObjetivo) * 100).toFixed(1) : '0.0';
+      const areaLastThree = productionData?.lastThreePainted?.[ar.key] || [];
+      const currentRoute =
+        areaLastThree.length > 0
+          ? areaLastThree[areaLastThree.length - 1]?.ruta || '—'
+          : '—';
+      const recentRoutes = areaLastThree.map((x) => x.ruta).filter(Boolean);
+      return {
+        key: ar.key,
+        label: ar.label,
+        surtido,
+        restante,
+        metaASurtir,
+        demanda,
+        surtidoPct,
+        restantePct,
+        currentRoute,
+        recentRoutes,
+      };
+    });
+  }, [productionData, activeShift, manualGoalsByShift]);
+
+  // Faltante operativo en Dashboard: distingue Turno (1er, 2do, 3er) y Área (Cajas, Piezas, Refri)
+  const dashboardFaltanteInfo = useMemo(() => {
+    const normShift = (val) =>
+      String(val || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '');
+
+    const matchesShiftKey = (entryShift, keyId, keyLabel) => {
+      if (!entryShift) return false;
+      const eId = normShift(entryShift.id);
+      const eShort = normShift(entryShift.shortLabel);
+      const tId = normShift(keyId);
+      const tLbl = normShift(keyLabel);
+      return (
+        (tId && (eId === tId || eShort === tId)) ||
+        (tLbl && (eId === tLbl || eShort === tLbl))
+      );
+    };
+
+    const extractRecordDate = (raw) => {
+      if (!raw) return null;
+      if (raw instanceof Date && !isNaN(raw)) return raw;
+      if (typeof raw === 'number' && raw > 20000) {
+        const utcDays = Math.floor(raw - 25569);
+        const utcValue = utcDays * 86400;
+        const fractionalDay = raw - Math.floor(raw) + 0.0000001;
+        const totalSeconds = Math.floor(86400 * fractionalDay);
+        const dateInfo = new Date((utcValue + totalSeconds) * 1000);
+        const localDate = new Date(
+          dateInfo.getUTCFullYear(),
+          dateInfo.getUTCMonth(),
+          dateInfo.getUTCDate(),
+          dateInfo.getUTCHours(),
+          dateInfo.getUTCMinutes(),
+          dateInfo.getUTCSeconds()
+        );
+        if (!isNaN(localDate)) return localDate;
+      }
+      if (typeof raw === 'string' && raw.includes(':')) {
+        const match = raw.match(/(\d{1,2}):(\d{2})/);
+        if (match) {
+          const d = new Date();
+          d.setHours(parseInt(match[1], 10), parseInt(match[2], 10), 0, 0);
+          return d;
+        }
+      }
+      return null;
+    };
+
+    const shiftDefs = (Array.isArray(shiftsConfig) && shiftsConfig.length > 0
+      ? shiftsConfig
+      : DEFAULT_SHIFTS_CONFIG
+    ).map((s) => ({
+      id: s.id,
+      shortLabel: s.shortLabel || s.id,
+    }));
+
+    const uda5Set = new Set((config?.uda5 || []).map((x) => String(x).trim()));
+    const isUdaRow = (r) => {
+      const code = String(r?.item || '').trim();
+      const tag = String(r?.uda || '').trim().toUpperCase();
+      return tag === 'UDA5' || tag === 'UDA' || uda5Set.has(code);
+    };
+
+    const getAreaBreakdownFromReport = (rep) => ({
+      cajas:
+        rep?.cajas?.reduce(
+          (s, r) => (isUdaRow(r) ? s : s + (Number(r.sumaTotal) || 0)),
+          0
+        ) || 0,
+      piezas:
+        rep?.piezas?.reduce(
+          (s, r) => (isUdaRow(r) ? s : s + (Number(r.sumaTotal) || 0)),
+          0
+        ) || 0,
+      refri:
+        rep?.refri?.reduce(
+          (s, r) => (isUdaRow(r) ? s : s + (Number(r.sumaTotal) || 0)),
+          0
+        ) || 0,
+    });
+
+    const sumAreas = (bd) => (bd ? (bd.cajas || 0) + (bd.piezas || 0) + (bd.refri || 0) : 0);
+
+    // Si hay registros base con hora/fecha en el archivo actual, calcula el desglose real por turno y área de esos registros
+    const recordsByShift = new Map();
+    if (Array.isArray(baseRecords) && baseRecords.length > 0) {
+      let hasAnyRecordTime = false;
+      for (const rec of baseRecords) {
+        const dt = extractRecordDate(rec.fecha);
+        if (dt) {
+          hasAnyRecordTime = true;
+          const sh = getShiftFromDate(dt, shiftsConfig);
+          const shId = sh?.id || '1er Turno';
+          if (!recordsByShift.has(shId)) recordsByShift.set(shId, []);
+          recordsByShift.get(shId).push(rec);
+        }
+      }
+      if (!hasAnyRecordTime) {
+        recordsByShift.clear();
+      }
+    }
+
+    const byShiftSummary = shiftDefs.map((sDef) => {
+      if (recordsByShift.size > 0) {
+        const shRecs = recordsByShift.get(sDef.id) || [];
+        const shRep = shRecs.length > 0 ? runLneAnalysis(shRecs, config) : null;
+        const areaBreakdown = getAreaBreakdownFromReport(shRep);
+        return {
+          id: sDef.id,
+          label: sDef.shortLabel,
+          lines: sumAreas(areaBreakdown),
+          areaBreakdown,
+          reports: shRep,
+          uploadedAt: lneUpdatedAt,
+        };
+      }
+
+      // Deduce el turno de cada entrada del historial: prioriza entrada coincidente con el turno
+      const matchingEntries = (history || []).filter(
+        (h) => h.shift && matchesShiftKey(h.shift, sDef.id, sDef.shortLabel)
+      );
+      const entry =
+        matchingEntries.find((h) => h.id === activeHistoryId) ||
+        matchingEntries[0] ||
+        null;
+
+      const rep =
+        entry && entry.id === activeHistoryId && reports
+          ? reports
+          : entry?.reports || null;
+
+      const areaBreakdown = getAreaBreakdownFromReport(rep);
+      return {
+        id: sDef.id,
+        label: sDef.shortLabel,
+        lines: sumAreas(areaBreakdown),
+        areaBreakdown,
+        reports: rep,
+        uploadedAt: entry?.uploadedAt || '',
+      };
+    });
+
+    const acc = buildAccumulatedReports(history, reports, activeHistoryId);
+    const totalAreaBreakdown = byShiftSummary.reduce(
+      (accBd, item) => ({
+        cajas: accBd.cajas + (item.areaBreakdown?.cajas || 0),
+        piezas: accBd.piezas + (item.areaBreakdown?.piezas || 0),
+        refri: accBd.refri + (item.areaBreakdown?.refri || 0),
+      }),
+      { cajas: 0, piezas: 0, refri: 0 }
+    );
+    const fallbackTotalBd = getAreaBreakdownFromReport(acc);
+    const accumulated3Shifts =
+      sumAreas(totalAreaBreakdown) > 0 ? sumAreas(totalAreaBreakdown) : sumAreas(fallbackTotalBd);
+
+    if (activeShift?.isGeneral) {
+      return {
+        accumulated3Shifts,
+        selectedShiftLines: accumulated3Shifts,
+        areaBreakdown:
+          sumAreas(totalAreaBreakdown) > 0 ? totalAreaBreakdown : fallbackTotalBd,
+        byShiftSummary,
+        activeReports: acc,
+        updatedAt: lneUpdatedAt,
+        scopeLabel: 'General',
+      };
+    }
+
+    const matchedSummary = byShiftSummary.find((item) =>
+      matchesShiftKey(activeShift, item.id, item.label)
+    );
+
+    const targetReports = matchedSummary?.reports || null;
+    const shiftLines = matchedSummary ? matchedSummary.lines : 0;
+    const areaBreakdown = matchedSummary?.areaBreakdown || { cajas: 0, piezas: 0, refri: 0 };
+    const latestDate = matchedSummary?.uploadedAt || (targetReports ? lneUpdatedAt : '');
+
+    return {
+      accumulated3Shifts,
+      selectedShiftLines: shiftLines,
+      areaBreakdown,
+      byShiftSummary,
+      activeReports: targetReports,
+      updatedAt: latestDate,
+      scopeLabel: activeShift?.shortLabel || activeShift?.id || 'Turno',
+    };
+  }, [activeShift, history, reports, activeHistoryId, lneUpdatedAt, shiftsConfig, baseRecords, config]);
+
+  const pendingOpenings = useMemo(
+    () =>
+      (storesData.openingsStores || []).filter(
+        (o) => String(o.estatus || '').trim().toUpperCase() === 'PENDIENTE'
+      ),
+    [storesData.openingsStores]
+  );
+
+  const demandTotalNumber = useMemo(
+    () => dashboardAreaBreakdown.reduce((acc, a) => acc + a.demanda, 0),
+    [dashboardAreaBreakdown]
+  );
+
+  const demandRestanteNumber = useMemo(
+    () => dashboardAreaBreakdown.reduce((acc, a) => acc + a.restante, 0),
+    [dashboardAreaBreakdown]
+  );
+
+  const dashboardPlantillaStats = useMemo(() => {
+    const activeMembers = (staffList || []).filter((m) => m.asistencia === 'ASISTIO');
+    const getEffectiveTeam = (m) => {
+      const flex = String(m.flexibilidad || '').trim();
+      if (flex.includes(' - ')) return flex.split(' - ').slice(1).join(' - ').trim();
+      return flex || String(m.equipo || '').trim();
+    };
+
+    const porAreaResumen = WORK_AREAS.map((ar) => {
+      const areaTeams = Array.isArray(teamsByArea?.[ar]) ? teamsByArea[ar] : [];
+      const surtidoTeamName =
+        areaTeams.find((t) => String(t).toLowerCase().includes('surtido')) || 'Surtido';
+      const surtidoresCount = activeMembers.filter(
+        (m) => (m.area || 'Secos') === ar && getEffectiveTeam(m) === surtidoTeamName
+      ).length;
+
+      const miembrosArea = (staffList || []).filter((m) => (m.area || 'Secos') === ar);
+      const presentesArea = miembrosArea.filter((m) => m.asistencia === 'ASISTIO').length;
+      const pctAsistencia =
+        miembrosArea.length > 0 ? ((presentesArea / miembrosArea.length) * 100).toFixed(0) : '0';
+      const completo = miembrosArea.length > 0 && presentesArea === miembrosArea.length;
+      const ausentesArea = miembrosArea.filter((m) => m.asistencia !== 'ASISTIO');
+
+      const otrosEquiposArea = areaTeams
+        .filter((t) => t !== surtidoTeamName)
+        .map((t) => ({
+          equipo: t,
+          count: activeMembers.filter(
+            (m) => (m.area || 'Secos') === ar && getEffectiveTeam(m) === t
+          ).length,
+        }));
+
+      return {
+        area: ar,
+        surtidoresCount,
+        pctAsistencia,
+        completo,
+        ausentesArea,
+        otrosEquiposArea,
+      };
+    });
+
+    return {
+      porAreaResumen,
+    };
+  }, [staffList, teamsByArea]);
+
+  // TOPs de Faltante Operativo estrictamente sincronizados con el turno elegido o General en el Dashboard
+  const dashboardTopFaltante = useMemo(() => {
+    const scopedReports = dashboardFaltanteInfo.activeReports;
+    const rows = [
+      ...(scopedReports?.piezas || []),
+      ...(scopedReports?.refri || []),
+      ...(scopedReports?.cajas || []),
+    ];
+
+    const targetUserComm = String(config?.userChartComment || '').trim().toLowerCase();
+    const userMap = new Map();
+    if (targetUserComm) {
+      for (const r of rows) {
+        if (String(r.comentario || '').trim().toLowerCase() !== targetUserComm) continue;
+        if (Array.isArray(r.rawRecords) && r.rawRecords.length > 0) {
+          for (const rec of r.rawRecords) {
+            const uName = String(rec.usuario || 'Sin usuario').trim() || 'Sin usuario';
+            userMap.set(uName, (userMap.get(uName) || 0) + (Number(rec.lines) || 1));
+          }
+        } else {
+          const uName = String(r.usuario || 'Sin usuario').trim() || 'Sin usuario';
+          userMap.set(uName, (userMap.get(uName) || 0) + (Number(r.sumaTotal) || 0));
+        }
+      }
+    }
+    const sortedUsers = Array.from(userMap.entries())
+      .map(([label, total]) => ({ label, total }))
+      .sort((a, b) => b.total - a.total);
+    const topUsers = sortedUsers.slice(0, 5);
+    const remainingUsers = sortedUsers.slice(5);
+
+    const chosenComms = Array.isArray(config?.chartableComments) ? config.chartableComments : [];
+    const chosenSet = new Set(chosenComms.map((c) => String(c).trim().toLowerCase()).filter(Boolean));
+    const itemMap = new Map();
+    const udaMap = new Map();
+    const posibleUdaMap = new Map();
+
+    const uda5CfgSet = new Set((config?.uda5 || []).map((x) => String(x).trim()));
+    const posibleUdaCfgSet = new Set((config?.posibleUda || []).map((x) => String(x).trim()));
+
+    for (const r of rows) {
+      const commLower = String(r.comentario || '').trim().toLowerCase();
+      const code = String(r.item || 'SIN ITEM').trim();
+      const desc = String(r.producto || '').trim();
+      const qty = Number(r.sumaTotal) || 0;
+      const rawUdaTag = String(r.uda || '').trim().toUpperCase();
+      const isUda = rawUdaTag === 'UDA5' || rawUdaTag === 'UDA' || uda5CfgSet.has(code);
+      const isPosibleUda = !isUda && (rawUdaTag === 'POSIBLE UDA' || posibleUdaCfgSet.has(code));
+
+      const isUda5Item = rawUdaTag === 'UDA5' || uda5CfgSet.has(code);
+      if (!isUda5Item && (chosenSet.size === 0 || chosenSet.has(commLower))) {
+        if (!itemMap.has(code)) {
+          itemMap.set(code, { label: code, desc, total: qty });
+        } else {
+          const cur = itemMap.get(code);
+          cur.total += qty;
+          if (!cur.desc && desc) cur.desc = desc;
+        }
+      }
+
+      if (isUda) {
+        if (!udaMap.has(code)) {
+          udaMap.set(code, { label: code, desc, total: qty });
+        } else {
+          const curU = udaMap.get(code);
+          curU.total += qty;
+          if (!curU.desc && desc) curU.desc = desc;
+        }
+      } else if (isPosibleUda) {
+        if (!posibleUdaMap.has(code)) {
+          posibleUdaMap.set(code, { label: code, desc, total: qty });
+        } else {
+          const curP = posibleUdaMap.get(code);
+          curP.total += qty;
+          if (!curP.desc && desc) curP.desc = desc;
+        }
+      }
+    }
+
+    const topItems = Array.from(itemMap.values())
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 5);
+
+    const allUdaSorted = Array.from(udaMap.values())
+      .sort((a, b) => b.total - a.total);
+    const totalUda = allUdaSorted.reduce((sum, u) => sum + (Number(u.total) || 0), 0);
+    const topUda = allUdaSorted.slice(0, 5);
+
+    const topPosibleUda = Array.from(posibleUdaMap.values())
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 3);
+
+    return { topUsers, remainingUsers, topItems, topUda, totalUda, topPosibleUda };
+  }, [dashboardFaltanteInfo.activeReports, config]);
+
+  const getAreaAlertStyle = (areaKey, restantePctNum) => {
+    const rulesForArea = (avanceRules || []).filter(
+      (r) => !r.area || r.area === 'TODAS' || r.area === areaKey
+    );
+    const sortedRules = [...rulesForArea].sort(
+      (a, b) => Number(a.maxRemainingPct || 0) - Number(b.maxRemainingPct || 0)
+    );
+    const matched = sortedRules.find(
+      (r) => restantePctNum < Number(r.maxRemainingPct || 0)
+    );
+    if (!matched) {
+      return {
+        containerClass: '',
+        textClass: 'text-slate-600 dark:text-slate-300',
+      };
+    }
+
+    const blinkClass = matched.blink ? 'animate-pulse' : '';
+    const colorMap = {
+      emerald: `text-emerald-600 dark:text-emerald-400 ${blinkClass}`,
+      amber: `text-amber-600 dark:text-amber-300 ${blinkClass}`,
+      red: `text-red-600 dark:text-red-400 ${blinkClass}`,
+      sky: `text-sky-600 dark:text-sky-300 ${blinkClass}`,
+      purple: `text-purple-600 dark:text-purple-300 ${blinkClass}`,
+    };
+
+    return {
+      containerClass: '',
+      textClass: colorMap[matched.color] || `text-slate-700 dark:text-slate-200 ${blinkClass}`,
+    };
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors">
-      <header className="bg-oxxoRed text-white shadow-md">
-        <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-4">
+      <input
+        ref={lneFileInputRef}
+        type="file"
+        accept=".xlsx,.xls,.xlsm,.csv"
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files?.[0]) {
+            handleFileLoaded(e.target.files[0]);
+            e.target.value = '';
+          }
+        }}
+      />
+
+      <header className="bg-oxxoRed text-white shadow-md transition-colors">
+        <div className="w-full px-4 md:px-6 py-3 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <img
               src="/logo-oxxo.png"
@@ -438,8 +1458,8 @@ export default function App() {
               <div className="text-[11px] font-bold uppercase tracking-wider text-oxxoYellow">
                 {currentTabTitle}
               </div>
-              <h1 className="text-base md:text-lg font-extrabold tracking-tight leading-tight">
-                Portal operaciones ({displayCedis})
+              <h1 className="text-base md:text-lg font-extrabold tracking-tight leading-tight uppercase">
+                PORTAL OPERACIONES {displayCedis}
               </h1>
               <div className="flex flex-wrap items-center gap-2 mt-0.5">
                 <span className="inline-flex items-center gap-1 text-[11px] bg-black/25 text-white px-2 py-0.5 rounded font-semibold">
@@ -469,10 +1489,49 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {refreshNotice && (
+              <span className="text-[11px] font-bold bg-emerald-600 text-white px-2.5 py-1.5 rounded-lg shadow-sm">
+                {refreshNotice}
+              </span>
+            )}
+
+            <button
+              type="button"
+              onClick={handleRefreshAllFromDisk}
+              disabled={refreshingAll}
+              title="Actualizar archivos Excel desde las ubicaciones guardadas"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-extrabold bg-oxxoYellow text-slate-900 hover:opacity-90 transition shadow-sm disabled:opacity-60"
+            >
+              <RefreshCw className={`w-4 h-4 ${refreshingAll ? 'animate-spin' : ''}`} />
+              <span>{refreshingAll ? 'Actualizando...' : 'Refresh'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setDarkMode((prev) => !prev)}
+              title={darkMode ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              aria-label="Cambiar modo oscuro o claro"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-white/15 hover:bg-white/25 text-white transition"
+            >
+              {darkMode ? (
+                <>
+                  <Sun className="w-4 h-4 text-oxxoYellow" />
+                  <span>Claro</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="w-4 h-4 text-white" />
+                  <span>Oscuro</span>
+                </>
+              )}
+            </button>
+
             {sidebarTab === 'faltante' && (
               <button
                 type="button"
-                onClick={() => setLneSubTab('history')}
+                onClick={() =>
+                  setLneSubTab((prev) => (prev === 'history' ? 'piezas' : 'history'))
+                }
                 className={`inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-lg transition ${
                   lneSubTab === 'history'
                     ? 'bg-oxxoYellow text-slate-900'
@@ -483,38 +1542,16 @@ export default function App() {
                 Histórico ({history.length})
               </button>
             )}
-
-            {reports && sidebarTab === 'faltante' && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => exportLneWorkbook(reports, activeShift.label)}
-                  className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3.5 py-2 rounded-lg transition shadow-sm"
-                >
-                  <Download className="w-4 h-4" />
-                  Exportar Excel
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleResetAll}
-                  className="inline-flex items-center gap-1.5 bg-white text-oxxoRed hover:bg-red-50 text-xs font-bold px-3.5 py-2 rounded-lg transition shadow-sm"
-                >
-                  <Upload className="w-4 h-4" />
-                  Nuevo archivo
-                </button>
-              </>
-            )}
           </div>
         </div>
       </header>
 
       <div className="flex-1 flex relative">
-        {/* Pestañas laterales: Dashboard titular arriba y subcarpetas debajo */}
+        {/* Barra lateral del mismo color que el fondo de las pestañas y sincronizada con tema y paleta */}
         <aside
           onMouseEnter={handleSidebarMouseEnter}
           onMouseLeave={handleSidebarMouseLeave}
-          className={`bg-oxxoDark text-white border-r border-slate-700 shrink-0 transition-all duration-200 flex flex-col justify-between py-4 z-20 ${
+          className={`bg-slate-100 dark:bg-slate-950 text-slate-700 dark:text-slate-200 border-r border-slate-200 dark:border-slate-800 shrink-0 transition-all duration-200 flex flex-col justify-between py-4 z-20 ${
             sidebarExpanded ? 'w-60 px-3' : 'w-14 items-center px-1.5'
           }`}
         >
@@ -522,14 +1559,14 @@ export default function App() {
             <div
               className={`flex items-center ${
                 sidebarExpanded ? 'justify-between px-1' : 'justify-center'
-              } text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1`}
+              } text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1`}
             >
-              {sidebarExpanded && <span>Módulos</span>}
+              {sidebarExpanded && <span>MÓDULOS</span>}
               <button
                 type="button"
                 onClick={() => setSidebarExpanded((prev) => !prev)}
                 title={sidebarExpanded ? 'Contraer barra' : 'Expandir barra'}
-                className="p-1 rounded hover:bg-white/10 text-slate-300"
+                className="p-1 rounded hover:bg-slate-200/80 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"
               >
                 {sidebarExpanded ? (
                   <ChevronLeft className="w-3.5 h-3.5" />
@@ -539,41 +1576,34 @@ export default function App() {
               </button>
             </div>
 
-            {/* Titular principal: Dashboard */}
+            {/* Titular principal en MAYÚSCULAS: DASHBOARD */}
             <button
               type="button"
               onClick={() => {
                 setSidebarTab('dashboard');
                 setSidebarExpanded(false);
               }}
-              title="Dashboard"
+              title="DASHBOARD"
               className={`w-full flex items-center ${
                 sidebarExpanded ? 'gap-3 px-3' : 'justify-center px-0'
-              } py-2.5 rounded-lg text-xs font-extrabold transition ${
+              } py-2.5 rounded-lg text-xs font-extrabold uppercase tracking-wide transition ${
                 sidebarTab === 'dashboard'
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'bg-white/10 text-white hover:bg-white/20'
+                  ? 'bg-oxxoRed text-white shadow-sm'
+                  : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-800 hover:border-oxxoRed'
               }`}
             >
               <LayoutDashboard className="w-4 h-4 shrink-0" />
-              {sidebarExpanded && <span className="truncate">Dashboard</span>}
+              {sidebarExpanded && <span className="truncate">DASHBOARD</span>}
             </button>
 
-            {/* Sub-carpetas debajo de Dashboard */}
+            {/* Subcarpetas en orden alfabético debajo de DASHBOARD */}
             <div
               className={`space-y-1.5 pt-1 ${
                 sidebarExpanded
-                  ? 'pl-2.5 ml-2 border-l border-slate-600/80'
-                  : 'border-t border-slate-700/70 pt-2'
+                  ? 'pl-2.5 ml-2 border-l border-slate-300 dark:border-slate-700'
+                  : 'border-t border-slate-200 dark:border-slate-800 pt-2'
               }`}
             >
-              {sidebarExpanded && (
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 px-1 pb-0.5">
-                  Subcarpetas
-                </div>
-              )}
-
-              {/* Subcarpeta 1: Faltante operativo */}
               <button
                 type="button"
                 onClick={() => {
@@ -581,218 +1611,860 @@ export default function App() {
                   if (lneSubTab === 'history') setLneSubTab('piezas');
                   setSidebarExpanded(false);
                 }}
-                title="Faltante operativo"
+                title="FALTANTE OPERATIVO"
                 className={`w-full flex items-center ${
                   sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
                 } py-2 rounded-lg text-xs font-bold transition ${
                   sidebarTab === 'faltante'
                     ? 'bg-oxxoRed text-white shadow-sm'
-                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                    : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
                 }`}
               >
                 {sidebarExpanded && (
                   <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
                 )}
                 <Layers className="w-4 h-4 shrink-0" />
-                {sidebarExpanded && <span className="truncate">Faltante operativo</span>}
+                {sidebarExpanded && <span className="truncate">FALTANTE OPERATIVO</span>}
               </button>
 
-              {/* Subcarpeta 2: Seguimiento tiendas */}
+              <button
+                type="button"
+                onClick={() => {
+                  setSidebarTab('produccion');
+                  setSidebarExpanded(false);
+                }}
+                title="DEMANDA"
+                className={`w-full flex items-center ${
+                  sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
+                } py-2 rounded-lg text-xs font-bold transition ${
+                  sidebarTab === 'produccion'
+                    ? 'bg-oxxoRed text-white shadow-sm'
+                    : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
+                }`}
+              >
+                {sidebarExpanded && (
+                  <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
+                )}
+                <Package className="w-4 h-4 shrink-0" />
+                {sidebarExpanded && <span className="truncate">DEMANDA</span>}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSidebarTab('plan_produccion');
+                  setSidebarExpanded(false);
+                }}
+                title="PLAN DE PRODUCCION"
+                className={`w-full flex items-center ${
+                  sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
+                } py-2 rounded-lg text-xs font-bold transition ${
+                  sidebarTab === 'plan_produccion'
+                    ? 'bg-oxxoRed text-white shadow-sm'
+                    : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
+                }`}
+              >
+                {sidebarExpanded && (
+                  <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
+                )}
+                <Factory className="w-4 h-4 shrink-0" />
+                {sidebarExpanded && <span className="truncate">PLAN DE PRODUCCION</span>}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSidebarTab('plantillas');
+                  setSidebarExpanded(false);
+                }}
+                title="PLANTILLAS"
+                className={`w-full flex items-center ${
+                  sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
+                } py-2 rounded-lg text-xs font-bold transition ${
+                  sidebarTab === 'plantillas'
+                    ? 'bg-oxxoRed text-white shadow-sm'
+                    : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
+                }`}
+              >
+                {sidebarExpanded && (
+                  <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
+                )}
+                <Clock className="w-4 h-4 shrink-0" />
+                {sidebarExpanded && <span className="truncate">PLANTILLAS</span>}
+              </button>
+
+              {sidebarExpanded && (
+                <div className="pl-6 space-y-1">
+                  {WORK_AREAS.map((ar) => (
+                    <button
+                      key={`sb-area-${ar}`}
+                      type="button"
+                      onClick={() => {
+                        setPlantillaArea(ar);
+                        setSidebarTab('plantillas');
+                        setSidebarExpanded(false);
+                      }}
+                      className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition ${
+                        sidebarTab === 'plantillas' && plantillaArea === ar
+                          ? 'bg-oxxoYellow text-slate-900'
+                          : 'text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-900'
+                      }`}
+                    >
+                      <span>· {ar}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
               <button
                 type="button"
                 onClick={() => {
                   setSidebarTab('tiendas');
                   setSidebarExpanded(false);
                 }}
-                title="Seguimiento tiendas"
+                title="SEGUIMIENTO TIENDAS"
                 className={`w-full flex items-center ${
                   sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
                 } py-2 rounded-lg text-xs font-bold transition ${
                   sidebarTab === 'tiendas'
                     ? 'bg-oxxoYellow text-slate-900 shadow-sm'
-                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                    : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
                 }`}
               >
                 {sidebarExpanded && (
                   <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
                 )}
                 <Store className="w-4 h-4 shrink-0" />
-                {sidebarExpanded && <span className="truncate">Seguimiento tiendas</span>}
+                {sidebarExpanded && <span className="truncate">SEGUIMIENTO TIENDAS</span>}
               </button>
             </div>
           </div>
 
           {/* Botón Configuración abajo en la barra lateral */}
-          <div className="w-full pt-4 border-t border-slate-700/80">
+          <div className="w-full pt-4 border-t border-slate-200 dark:border-slate-800">
             <button
               type="button"
               onClick={() => {
                 setConfigInitialSection(
-                  sidebarTab === 'tiendas' ? 'tiendas' : 'faltante'
+                  sidebarTab === 'tiendas' ? 'tiendas' : 'cedis'
                 );
                 setSidebarTab('config');
                 setSidebarExpanded(false);
               }}
-              title="Configuración"
+              title="CONFIGURACIÓN"
               className={`w-full flex items-center ${
                 sidebarExpanded ? 'gap-3 px-3' : 'justify-center px-0'
               } py-2.5 rounded-lg text-xs font-bold transition ${
                 sidebarTab === 'config'
                   ? 'bg-oxxoYellow text-slate-900 shadow-sm'
-                  : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                  : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
               }`}
             >
               <Settings
                 className={`w-4 h-4 shrink-0 ${
-                  sidebarTab === 'config' ? 'text-slate-900' : 'text-oxxoYellow'
+                  sidebarTab === 'config' ? 'text-slate-900' : 'text-oxxoRed'
                 }`}
               />
-              {sidebarExpanded && <span className="truncate">Configuración</span>}
+              {sidebarExpanded && <span className="truncate">CONFIGURACIÓN</span>}
             </button>
           </div>
         </aside>
 
         {/* Contenido principal */}
-        <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-6 space-y-6">
-          {/* Vista 1: Dashboard */}
+        <main className="flex-1 max-w-full w-full mx-auto px-4 md:px-6 py-6 space-y-6">
+          {/* Vista 1: DASHBOARD */}
           {sidebarTab === 'dashboard' && (
             <section className="space-y-6">
-              <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-lg font-extrabold text-slate-800 dark:text-white">
-                    Dashboard — Portal operaciones ({displayCedis})
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Resumen general por módulo · {activeShift.label}
-                  </p>
+
+
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-6 items-stretch">
+                {/* Columna 1 (3 cols): Demanda + Surtidores por área extendido hasta alinear con Faltante Operativo */}
+                <div className="xl:col-span-3 py-1.5 flex flex-col justify-between space-y-5">
+                  <div className="space-y-3 pb-4 border-b border-slate-200/80 dark:border-slate-800/80">
+  <div className="grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-1 gap-3 pt-0.5">
+                      {dashboardAreaBreakdown.map((ar) => {
+                        const objetivoRef = Number(ar.demanda) > 0 ? Number(ar.demanda) : Number(ar.metaASurtir);
+                        const restanteVal = Math.max(0, Number(ar.restante) || 0);
+                        const surtidoMomentoVal =
+                          objetivoRef > 0
+                            ? Math.max(0, Math.min(objetivoRef, objetivoRef - restanteVal))
+                            : Math.max(0, Number(ar.surtido) || 0);
+                        const pctNum =
+                          objetivoRef > 0
+                            ? Math.min(100, Math.max(0, (surtidoMomentoVal / objetivoRef) * 100))
+                            : 0;
+                        const barColorClass = 'theme-gradient-bar';
+                        const surtTextColorClass =
+                          pctNum < 25
+                            ? 'text-red-600 dark:text-red-400'
+                            : pctNum < 50
+                            ? 'text-orange-600 dark:text-orange-400'
+                            : pctNum < 75
+                            ? 'text-amber-500 dark:text-amber-300'
+                            : 'text-emerald-600 dark:text-emerald-400';
+
+                        const AreaIcon =
+                          ar.key === 'cajas'
+                            ? Package
+                            : ar.key === 'refri'
+                            ? Snowflake
+                            : Layers;
+
+                        return (
+                          <div
+                            key={ar.key}
+                            className="py-2.5 px-1.5 border-b border-slate-200/70 dark:border-slate-800/70 flex flex-col space-y-2"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div
+                                onClick={() => setSidebarTab('produccion')}
+                                className="cursor-pointer flex items-center gap-1.5 truncate"
+                              >
+                                <AreaIcon className="w-3.5 h-3.5 text-oxxoRed shrink-0" />
+                                <span className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-100">
+                                  {ar.label}
+                                </span>
+                                <span className="text-xs font-black text-oxxoRed">
+                                  {(Number(ar.demanda) || 0).toLocaleString('es-MX')}
+                                </span>
+                              </div>
+
+                              <div className="flex items-center gap-1 shrink-0">
+                                <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">
+                                  Meta:
+                                </span>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="1"
+                                  value={ar.metaASurtir}
+                                  onClick={(e) => e.stopPropagation()}
+                                  onChange={(e) => {
+                                    const newVal = Math.max(0, Number(e.target.value) || 0);
+                                    const targetTr = activeShift?.isGeneral
+                                      ? '1er Turno'
+                                      : activeShift?.id || '1er Turno';
+                                    setManualGoalsByShift((prev) => {
+                                      const base = prev || {
+                                        '1er Turno': { cajas: 0, piezas: 0, refri: 0 },
+                                        '2do Turno': { cajas: 0, piezas: 0, refri: 0 },
+                                        '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
+                                      };
+                                      if (activeShift?.isGeneral) {
+                                        const otherSum =
+                                          (Number(base['2do Turno']?.[ar.key]) || 0) +
+                                          (Number(base['3er Turno']?.[ar.key]) || 0);
+                                        const adjFirst = Math.max(0, newVal - otherSum);
+                                        return {
+                                          ...base,
+                                          '1er Turno': {
+                                            ...(base['1er Turno'] || { cajas: 0, piezas: 0, refri: 0 }),
+                                            [ar.key]: adjFirst,
+                                          },
+                                        };
+                                      }
+                                      return {
+                                        ...base,
+                                        [targetTr]: {
+                                          ...(base[targetTr] || { cajas: 0, piezas: 0, refri: 0 }),
+                                          [ar.key]: newVal,
+                                        },
+                                      };
+                                    });
+                                  }}
+                                  className="w-20 px-1.5 py-0.5 text-[11px] font-mono font-extrabold text-right rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:border-oxxoRed"
+                                />
+                                <span className="text-sm font-black text-slate-800 dark:text-slate-100">
+                                  {pctNum.toFixed(0)}%
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="relative h-2 w-full rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all duration-500 ${barColorClass}`}
+                                style={{ width: `${pctNum}%` }}
+                              />
+                            </div>
+
+                            {/* Suma de lo pintado por área en grande, llamativo y parpadeante + restante por surtir del total */}
+                            <div
+                              onClick={() => setSidebarTab('produccion')}
+                              className="cursor-pointer flex items-baseline justify-between gap-2 pt-0.5"
+                            >
+                              <span
+                                className={`text-lg md:text-xl font-black tracking-tight animate-pulse leading-tight ${surtTextColorClass}`}
+                              >
+                                {ar.surtido.toLocaleString('es-MX')}
+                              </span>
+                              <span className="text-[11px] font-extrabold text-red-600 dark:text-red-400 animate-pulse shrink-0">
+                                Restante: {(Number(ar.restante) || 0).toLocaleString('es-MX')}
+                              </span>
+                            </div>
+
+                            {showMoreDemandaDash && (
+                              <div className="space-y-1 pt-0.5">
+                                <div className="flex items-center justify-between text-[11px] font-bold text-red-600 dark:text-red-400 animate-pulse leading-tight">
+                                  <span>Restante: {ar.restante.toLocaleString('es-MX')}</span>
+                                  <span>({ar.restantePct}%)</span>
+                                </div>
+                                <div className="space-y-0.5 pt-0.5">
+                                  <div className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400">
+                                    surtiendo al momento
+                                  </div>
+                                  <div className="text-[10px] font-mono font-bold text-slate-700 dark:text-slate-200 truncate">
+                                    {ar.recentRoutes?.length > 0
+                                      ? ar.recentRoutes.slice(-3).join(' · ')
+                                      : ar.currentRoute}
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex items-center justify-between pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setShowMoreDemandaDash((prev) => !prev)}
+                        className="text-[11px] font-bold text-oxxoRed hover:underline"
+                      >
+                        {showMoreDemandaDash ? 'Mostrar menos' : 'Mostrar más'}
+                      </button>
+                      <p className="text-[10px] text-slate-400">
+                        {formatLastUpdated(productionUpdatedAt)}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Surtidores por área extendido para ocupar hasta alinear con Faltante Operativo */}
+                  <div className="flex-1 flex flex-col justify-between space-y-3 bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5">
+                    <div className="space-y-3">
+                      <div
+                        onClick={() => setSidebarTab('plantillas')}
+                        className="cursor-pointer pb-1.5 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between"
+                      >
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                          <Users className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          Surtidores por área
+                        </span>
+                        <span className="text-[10px] font-bold text-emerald-600">
+                          Activo
+                        </span>
+                      </div>
+
+                      <div className="space-y-2.5 text-xs">
+                        {dashboardPlantillaStats.porAreaResumen.map((arInfo) => (
+                          <div
+                            key={`surt-area-${arInfo.area}`}
+                            className="py-2 px-1 border-b border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between gap-2"
+                          >
+                            <div>
+                              <div className="font-extrabold text-slate-800 dark:text-slate-100">
+                                {arInfo.area}
+                              </div>
+                              <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                                {arInfo.pctAsistencia}% asist. ·{' '}
+                                <span className={arInfo.completo ? 'text-emerald-600' : 'text-red-600'}>
+                                  {arInfo.completo ? 'Completo' : 'Incompleto'}
+                                </span>
+                              </div>
+                            </div>
+                            <div className="text-3xl font-black text-emerald-600">
+                              {arInfo.surtidoresCount}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {showMorePlantillaDash && (
+                        <div className="pt-2 space-y-3 border-t border-slate-200/80 dark:border-slate-800/80 text-xs">
+                          {dashboardPlantillaStats.porAreaResumen.map((arInfo) => (
+                            <div key={`more-area-${arInfo.area}`} className="space-y-1">
+                              <div className="text-[10px] font-extrabold uppercase text-slate-600 dark:text-slate-300">
+                                {arInfo.area} ({arInfo.pctAsistencia}% ·{' '}
+                                {arInfo.completo ? 'Completo' : 'Incompleto'})
+                              </div>
+                              {arInfo.otrosEquiposArea.map((eq) => (
+                                <div
+                                  key={`${arInfo.area}-${eq.equipo}`}
+                                  className="flex items-center justify-between py-0.5 text-slate-700 dark:text-slate-200"
+                                >
+                                  <span className="truncate">{eq.equipo}</span>
+                                  <span className="font-bold">{eq.count}</span>
+                                </div>
+                              ))}
+                              {arInfo.ausentesArea.length > 0 && (
+                                <div className="space-y-0.5 pl-2 border-l border-red-300">
+                                  {arInfo.ausentesArea.map((a) => (
+                                    <div
+                                      key={a.id}
+                                      className="flex items-center justify-between text-[11px] text-red-600"
+                                    >
+                                      <span className="truncate">{a.nombre}</span>
+                                      <span className="font-bold">{a.asistencia}</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between">
+                      <button
+                        type="button"
+                        onClick={() => setShowMorePlantillaDash((prev) => !prev)}
+                        className="text-[11px] font-bold text-oxxoRed hover:underline"
+                      >
+                        {showMorePlantillaDash ? 'Mostrar menos' : 'Mostrar más'}
+                      </button>
+                      <span className="text-[10px] text-slate-400">Pase de lista</span>
+                    </div>
+                  </div>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
+
+                {/* Columna 2 (3 cols): Faltante Operativo simétrico */}
+                <div className="xl:col-span-3 py-1.5 flex flex-col">
+                  <div
                     onClick={() => setSidebarTab('faltante')}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-oxxoRed hover:bg-red-700 text-white transition"
+                    className="cursor-pointer flex-1 flex flex-col justify-between space-y-4 bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-4"
                   >
-                    <Layers className="w-3.5 h-3.5" />
-                    Ir a Faltante operativo
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSidebarTab('tiendas')}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-oxxoYellow hover:bg-amber-400 text-slate-900 transition"
-                  >
-                    <Store className="w-3.5 h-3.5" />
-                    Ir a Seguimiento tiendas
-                  </button>
-                </div>
-              </div>
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          <AlertTriangle className="w-3.5 h-3.5 text-oxxoRed shrink-0" />
+                          Faltante Operativo
+                        </span>
+                        <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-oxxoDark text-white">
+                          {dashboardFaltanteInfo.scopeLabel}
+                        </span>
+                      </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div
-                  onClick={() => setSidebarTab('faltante')}
-                  className="cursor-pointer rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm hover:border-oxxoRed transition"
-                >
-                  <span className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">
-                    Faltante operativo (Ítems)
-                  </span>
-                  <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">
-                    {totalFaltanteCount}
+                      <div className="mt-1 text-4xl md:text-5xl font-black tracking-tight text-slate-900 dark:text-white">
+                        <span
+                          className={
+                            dashboardFaltanteInfo.selectedShiftLines > 50
+                              ? 'text-red-600 animate-pulse'
+                              : ''
+                          }
+                        >
+                          {dashboardFaltanteInfo.selectedShiftLines.toLocaleString('es-MX')}
+                        </span>
+                      </div>
+
+                      <div className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                        Acumulado 3 turnos:{' '}
+                        <span className="text-oxxoRed">
+                          {dashboardFaltanteInfo.accumulated3Shifts.toLocaleString('es-MX')}
+                        </span>
+                      </div>
+
+                      {/* Desglose por área (Cajas, Piezas, Refri) del turno activo o General */}
+                      <div className="grid grid-cols-3 gap-1.5 pt-1.5 text-center">
+                        {[
+                          { key: 'cajas', label: 'Cajas' },
+                          { key: 'piezas', label: 'Piezas' },
+                          { key: 'refri', label: 'Refri' },
+                        ].map((arBox) => (
+                          <div
+                            key={`dash-lne-ar-${arBox.key}`}
+                            className="rounded-lg px-2 py-1 border border-slate-200/70 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40"
+                          >
+                            <div className="text-[9px] font-bold uppercase text-slate-400">
+                              {arBox.label}
+                            </div>
+                            <div className="text-xs font-extrabold text-oxxoRed">
+                              {(
+                                dashboardFaltanteInfo.areaBreakdown?.[arBox.key] || 0
+                              ).toLocaleString('es-MX')}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="space-y-1.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-800/70 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
+                            <UserCheck className="w-3 h-3 text-slate-500 shrink-0" />
+                            TOP 5 Usuario
+                          </span>
+                          {(dashboardTopFaltante.remainingUsers || []).length > 0 && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setShowMoreUsersDash((prev) => !prev);
+                              }}
+                              className="text-[10px] font-bold text-oxxoRed hover:underline"
+                            >
+                              {showMoreUsersDash ? 'Mostrar menos' : 'Mostrar más'}
+                            </button>
+                          )}
+                        </div>
+                        {dashboardTopFaltante.topUsers.length === 0 ? (
+                          <div className="text-[11px] text-slate-400">Sin datos</div>
+                        ) : (
+                          <>
+                            {dashboardTopFaltante.topUsers.map((u, idx) => (
+                              <div key={`top-u-${idx}`} className="flex items-center justify-between">
+                                <span className="truncate font-semibold text-slate-700 dark:text-slate-200">
+                                  {idx + 1}. {u.label}
+                                </span>
+                                <span className="font-bold text-slate-900 dark:text-white">
+                                  {u.total.toLocaleString('es-MX')}
+                                </span>
+                              </div>
+                            ))}
+                            {showMoreUsersDash &&
+                              (dashboardTopFaltante.remainingUsers || []).map((u, idx) => (
+                                <div key={`rem-u-${idx}`} className="flex items-center justify-between text-slate-600 dark:text-slate-300">
+                                  <span className="truncate">
+                                    {idx + 6}. {u.label}
+                                  </span>
+                                  <span className="font-semibold">
+                                    {u.total.toLocaleString('es-MX')}
+                                  </span>
+                                </div>
+                              ))}
+                          </>
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-800/70 text-xs">
+                        <div className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
+                          <ListChecks className="w-3 h-3 text-oxxoRed shrink-0" />
+                          TOP 5 Ítems que impactan
+                        </div>
+                        {dashboardTopFaltante.topItems.length === 0 ? (
+                          <div className="text-[11px] text-slate-400">Sin datos</div>
+                        ) : (
+                          dashboardTopFaltante.topItems.map((it, idx) => (
+                            <div key={`top-i-${idx}`} className="flex items-center justify-between gap-2">
+                              <div className="truncate text-slate-700 dark:text-slate-200">
+                                <span className="font-mono font-bold">
+                                  {idx + 1}. {it.label}
+                                </span>
+                                {it.desc && (
+                                  <span className="ml-1 font-sans font-normal text-slate-500 dark:text-slate-400">
+                                    · {it.desc}
+                                  </span>
+                                )}
+                              </div>
+                              <span className="font-bold text-oxxoRed shrink-0">
+                                {it.total.toLocaleString('es-MX')}
+                              </span>
+                            </div>
+                          ))
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-800/70 text-xs">
+                        <div className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase text-amber-600 dark:text-amber-400">
+                          <Award className="w-3 h-3 text-amber-500 shrink-0" />
+                          TOP UDA
+                        </div>
+                        {(dashboardTopFaltante.topUda || []).length === 0 ? (
+                          <div className="text-[11px] text-slate-400">Sin datos UDA</div>
+                        ) : (
+                          <>
+                            {dashboardTopFaltante.topUda.map((uItem, idx) => (
+                              <div key={`top-uda-${idx}`} className="flex items-center justify-between gap-2">
+                                <div className="truncate text-slate-700 dark:text-slate-200">
+                                  <span className="font-mono font-bold">
+                                    {idx + 1}. {uItem.label}
+                                  </span>
+                                  {uItem.desc && (
+                                    <span className="ml-1 font-sans font-normal text-slate-500 dark:text-slate-400">
+                                      · {uItem.desc}
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="font-bold text-amber-600 dark:text-amber-400 shrink-0">
+                                  {uItem.total.toLocaleString('es-MX')}
+                                </span>
+                              </div>
+                            ))}
+                            <div className="flex items-center justify-between pt-1.5 mt-1 border-t border-amber-200/60 dark:border-amber-800/40 font-extrabold text-amber-700 dark:text-amber-300">
+                              <span>Total UDA5</span>
+                              <span>
+                                {(dashboardTopFaltante.totalUda || 0).toLocaleString('es-MX')}
+                              </span>
+                            </div>
+                          </>
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-800/70 text-xs">
+                        <div className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase text-sky-600 dark:text-sky-400">
+                          <ListChecks className="w-3 h-3 text-sky-500 shrink-0" />
+                          TOP 3 Posible UDA
+                        </div>
+                        {(dashboardTopFaltante.topPosibleUda || []).length === 0 ? (
+                          <div className="text-[11px] text-slate-400">Sin datos Posible UDA</div>
+                        ) : (
+                          dashboardTopFaltante.topPosibleUda.map((pItem, idx) => (
+                            <div key={`top-puda-${idx}`} className="flex items-center justify-between gap-2">
+                              <div className="truncate text-slate-700 dark:text-slate-200">
+                                <span className="font-mono font-bold">
+                                  {idx + 1}. {pItem.label}
+                                </span>
+                                {pItem.desc && (
+                                  <span className="ml-1 font-sans font-normal text-slate-500 dark:text-slate-400">
+                                    · {pItem.desc}
+                                  </span>
+                                )}
+                              </div>
+                              <span className="font-bold text-sky-600 dark:text-sky-400 shrink-0">
+                                {pItem.total.toLocaleString('es-MX')}
+                              </span>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+
+                    <p className="text-[10px] text-slate-400 pt-2 border-t border-slate-200/60 dark:border-slate-800/60">
+                      {formatLastUpdated(dashboardFaltanteInfo.updatedAt)}
+                    </p>
                   </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                    Piezas: {piezasCount} · Refri: {refriCount} · Cajas: {cajasCount}
-                  </p>
                 </div>
 
-                <div
-                  onClick={() => setSidebarTab('tiendas')}
-                  className="cursor-pointer rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm hover:border-oxxoRed transition"
-                >
-                  <span className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">
-                    Tiendas cerradas
-                  </span>
-                  <div className="text-2xl font-extrabold text-oxxoRed mt-1">
-                    {closedCount}
-                  </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                    Seguimiento tiendas
-                  </p>
-                </div>
+                {/* Columna 3 (6 cols): Tiendas Cerradas + Aperturas Pendientes arriba, y debajo Tiendas SAL sin cerveza + Tiendas TOP FNE */}
+                <div className="xl:col-span-6 py-1.5 flex flex-col justify-between space-y-5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {/* Tiendas Cerradas */}
+                    <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 space-y-2">
+                      <div
+                        onClick={() => setSidebarTab('tiendas')}
+                        className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
+                      >
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          <Store className="w-3.5 h-3.5 text-oxxoRed shrink-0" />
+                          Tiendas Cerradas
+                        </span>
+                        <div className="text-3xl font-extrabold text-oxxoRed mt-0.5">
+                          {closedCount}
+                        </div>
+                        <p className="text-[10px] text-slate-400">
+                          {formatLastUpdated(storesUpdatedAt)}
+                        </p>
+                      </div>
+                      <div className="overflow-y-auto max-h-52 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
+                        {storesData.closedStores.length === 0 ? (
+                          <div className="py-3 text-slate-400">Sin tiendas cerradas.</div>
+                        ) : (
+                          storesData.closedStores.map((st) => (
+                            <div key={st.id} className="py-2 flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 truncate">
+                                <span className="w-2.5 h-2.5 rounded-full bg-red-600 shrink-0" />
+                                <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
+                                  {st.retek || '—'}
+                                </span>
+                                <span className="text-slate-600 dark:text-slate-300 truncate">
+                                  {st.tienda || '—'}
+                                </span>
+                              </div>
+                              <span className="text-[10px] text-slate-400 shrink-0">
+                                {st.fechaAviso || ''}
+                              </span>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
 
-                <div
-                  onClick={() => setSidebarTab('tiendas')}
-                  className="cursor-pointer rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm hover:border-emerald-600 transition"
-                >
-                  <span className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">
-                    Aperturas
-                  </span>
-                  <div className="text-2xl font-extrabold text-emerald-600 mt-1">
-                    {openingsCount}
-                  </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                    Seguimiento tiendas
-                  </p>
-                </div>
+                    {/* Aperturas Pendientes */}
+                    <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 space-y-2">
+                      <div
+                        onClick={() => setSidebarTab('tiendas')}
+                        className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
+                      >
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          <DoorOpen className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          Aperturas Pendientes
+                        </span>
+                        <div className="text-3xl font-extrabold text-emerald-600 mt-0.5">
+                          {pendingOpenings.length}
+                        </div>
+                        <p className="text-[10px] text-slate-400">
+                          {formatLastUpdated(storesUpdatedAt)}
+                        </p>
+                      </div>
+                      <div className="overflow-y-auto max-h-52 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
+                        {pendingOpenings.length === 0 ? (
+                          <div className="py-3 text-slate-400">Sin aperturas pendientes.</div>
+                        ) : (
+                          (() => {
+                            const withDays = pendingOpenings.filter(
+                              (o) => typeof o.diasRestantesEntrega === 'number'
+                            );
+                            const sortedByProximity = [...withDays].sort(
+                              (a, b) => a.diasRestantesEntrega - b.diasRestantesEntrega
+                            );
+                            const closestId = sortedByProximity[0]?.id || null;
 
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
-                  <span className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">
-                    Total tiendas enlistadas
-                  </span>
-                  <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">
-                    {totalStoresCount}
+                            return pendingOpenings.map((op) => {
+                              const isClosest = op.id === closestId;
+                              return (
+                                <div
+                                  key={op.id}
+                                  className={`flex items-center justify-between gap-2 ${
+                                    isClosest
+                                      ? 'py-2.5 px-2 my-1 rounded-lg bg-amber-50/90 dark:bg-amber-950/40 border border-oxxoYellow shadow-sm'
+                                      : 'py-2'
+                                  }`}
+                                >
+                                  <div className={isClosest ? 'truncate font-extrabold' : 'truncate'}>
+                                    <span
+                                      className={`font-mono font-bold text-slate-800 dark:text-slate-100 mr-1.5 ${
+                                        isClosest ? 'text-sm text-oxxoRed' : ''
+                                      }`}
+                                    >
+                                      {op.retek || '—'}
+                                    </span>
+                                    <span
+                                      className={
+                                        isClosest
+                                          ? 'text-sm font-black text-slate-900 dark:text-white'
+                                          : 'text-slate-600 dark:text-slate-300'
+                                      }
+                                    >
+                                      {op.tienda || '—'}
+                                    </span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => setSidebarTab('tiendas')}
+                                    className={`rounded bg-yellow-400 text-slate-900 font-mono font-extrabold shrink-0 ${
+                                      isClosest ? 'px-2.5 py-1 text-xs' : 'px-2 py-0.5 text-[10px]'
+                                    }`}
+                                  >
+                                    <span className="animate-pulse">
+                                      {typeof op.diasRestantesEntrega === 'number'
+                                        ? `${op.diasRestantesEntrega}d`
+                                        : 'Abrir'}
+                                    </span>
+                                  </button>
+                                </div>
+                              );
+                            });
+                          })()
+                        )}
+                      </div>
+                    </div>
                   </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                    Reportes LNE guardados: {history.length}
-                  </p>
+
+                  {/* Debajo de Tiendas Cerradas y Aperturas: Tiendas SAL sin cerveza y Tiendas TOP FNE simétricos */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {/* Tiendas SAL sin cerveza */}
+                    <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 space-y-2">
+                      <div
+                        onClick={() => setSidebarTab('tiendas')}
+                        className="cursor-pointer pb-2 border-b border-slate-200/60 dark:border-slate-800/60"
+                      >
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          <Beer className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                          Tiendas SAL sin cerveza
+                        </span>
+                        <div className="text-3xl font-extrabold text-amber-500 mt-0.5">
+                          {beerStores.length}
+                        </div>
+                      </div>
+                      <div className="overflow-y-auto max-h-48 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
+                        {beerStores.length === 0 ? (
+                          <div className="py-2 text-slate-400">Sin tiendas SAL sin cerveza.</div>
+                        ) : (
+                          beerStores.map((b) => {
+                            const stUpper = String(b.estatus || '').trim().toUpperCase();
+                            const isAudited = stUpper === 'AUDITADA';
+                            const isPending = stUpper === 'PENDIENTE';
+                            return (
+                              <div key={b.id} className="py-1.5 flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5 truncate">
+                                  {isAudited && (
+                                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                                  )}
+                                  {isPending && (
+                                    <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
+                                  )}
+                                  <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
+                                    {b.retek || '—'}
+                                  </span>
+                                  <span className="text-slate-600 dark:text-slate-300 truncate">
+                                    {b.tienda || '—'}
+                                  </span>
+                                </div>
+                                <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300 shrink-0">
+                                  {b.estatus || b.comentario || ''}
+                                </span>
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Tiendas TOP FNE */}
+                    <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 space-y-2">
+                      <div
+                        onClick={() => setSidebarTab('tiendas')}
+                        className="cursor-pointer pb-2 border-b border-slate-200/60 dark:border-slate-800/60"
+                      >
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          <Award className="w-3.5 h-3.5 text-oxxoRed shrink-0" />
+                          Tiendas TOP FNE
+                        </span>
+                        <div className="text-3xl font-extrabold text-oxxoRed mt-0.5">
+                          {topFneStores.length}
+                        </div>
+                      </div>
+                      <div className="overflow-y-auto max-h-48 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
+                        {topFneStores.length === 0 ? (
+                          <div className="py-2 text-slate-400">Sin tiendas TOP FNE.</div>
+                        ) : (
+                          topFneStores.map((fne) => {
+                            const stUpper = String(fne.estatus || '').trim().toUpperCase();
+                            const isAudited = stUpper === 'AUDITADA';
+                            const isPending = stUpper === 'PENDIENTE';
+                            return (
+                              <div key={fne.id} className="py-1.5 flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5 truncate">
+                                  {isAudited && (
+                                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                                  )}
+                                  {isPending && (
+                                    <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
+                                  )}
+                                  <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
+                                    {fne.retek || '—'}
+                                  </span>
+                                  <span className="text-slate-600 dark:text-slate-300 truncate">
+                                    {fne.tienda || '—'}
+                                  </span>
+                                </div>
+                                <span className="text-[10px] font-bold text-slate-600 dark:text-slate-300 shrink-0">
+                                  {fne.estatus || fne.comentario || ''}
+                                </span>
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             </section>
           )}
 
-          {/* Vista 2: Faltante operativo (con su configuración abajo) */}
+          {/* Vista 2: FALTANTE OPERATIVO */}
           {sidebarTab === 'faltante' && (
-            <div className="space-y-8">
-              {reports && (
-                <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
-                  <button
-                    type="button"
-                    onClick={() => setLneSubTab('piezas')}
-                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition ${
-                      lneSubTab === 'piezas'
-                        ? 'bg-oxxoRed text-white shadow-sm'
-                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-200 border border-slate-200 dark:border-slate-800'
-                    }`}
-                  >
-                    <Layers className="w-4 h-4" />
-                    LNE PIEZAS ({reports.piezas.length})
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setLneSubTab('refri')}
-                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition ${
-                      lneSubTab === 'refri'
-                        ? 'bg-oxxoRed text-white shadow-sm'
-                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-200 border border-slate-200 dark:border-slate-800'
-                    }`}
-                  >
-                    <Snowflake className="w-4 h-4" />
-                    LNE REFRI ({reports.refri.length})
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setLneSubTab('cajas')}
-                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition ${
-                      lneSubTab === 'cajas'
-                        ? 'bg-oxxoRed text-white shadow-sm'
-                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-200 border border-slate-200 dark:border-slate-800'
-                    }`}
-                  >
-                    <Package className="w-4 h-4" />
-                    LNE CAJAS ({reports.cajas.length})
-                  </button>
-                </div>
-              )}
-
+            <div className="space-y-6">
               {lneSubTab === 'history' && (
                 <HistoryPanel
                   history={history}
@@ -803,95 +2475,207 @@ export default function App() {
                 />
               )}
 
-              {!reports && lneSubTab !== 'history' && (
+              {!effectiveReports && lneSubTab !== 'history' && (
                 <FileUploader
                   onFileLoaded={handleFileLoaded}
+                  onPickWithHandle={handleSelectLneExcelWithHandle}
                   error={error}
                   historyCount={history.length}
                   onOpenHistory={() => setLneSubTab('history')}
+                  shiftsConfig={shiftsConfig}
                 />
               )}
 
-              {reports && lneSubTab === 'piezas' && (
+              {error && (
+                <div className="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-xl text-xs font-semibold">
+                  {error}
+                </div>
+              )}
+
+              {effectiveReports && lneSubTab === 'piezas' && (
                 <ReportTable
                   title={`FALTANTE OPERATIVO (PIEZAS) • ${activeShift.shortLabel.toUpperCase()}`}
-                  rows={reports.piezas}
+                  rows={effectiveReports.piezas}
                   includeUda={false}
                   commentsCatalog={config.commentsCatalog}
+                  chartableComments={config.chartableComments || []}
+                  userChartComment={config.userChartComment || ''}
+                  uda5List={config.uda5 || []}
+                  posibleUdaList={config.posibleUda || []}
                   onUpdateComment={(id, val) => handleUpdateComment('piezas', id, val)}
                   onBulkUpdateComments={(ids, val) => handleBulkUpdateComments('piezas', ids, val)}
+                  activeArea="piezas"
+                  onSelectArea={setLneSubTab}
+                  counts={{
+                    piezas: effectiveReports.piezas.length,
+                    refri: effectiveReports.refri.length,
+                    cajas: effectiveReports.cajas.length,
+                  }}
+                  onReloadExcelClick={handleSelectLneExcelWithHandle}
+                  onRefreshFromDiskClick={handleRefreshLneFromDisk}
+                  onExportExcelClick={() =>
+                    exportLneWorkbook(effectiveReports, activeShift.label)
+                  }
+                  isGeneralShift={Boolean(activeShift.isGeneral)}
                 />
               )}
 
-              {reports && lneSubTab === 'refri' && (
+              {effectiveReports && lneSubTab === 'refri' && (
                 <ReportTable
                   title={`FALTANTE OPERATIVO (REFRI) • ${activeShift.shortLabel.toUpperCase()}`}
-                  rows={reports.refri}
+                  rows={effectiveReports.refri}
                   includeUda={true}
                   commentsCatalog={config.commentsCatalog}
+                  chartableComments={config.chartableComments || []}
+                  userChartComment={config.userChartComment || ''}
                   onUpdateComment={(id, val) => handleUpdateComment('refri', id, val)}
                   onBulkUpdateComments={(ids, val) => handleBulkUpdateComments('refri', ids, val)}
+                  activeArea="refri"
+                  onSelectArea={setLneSubTab}
+                  counts={{
+                    piezas: effectiveReports.piezas.length,
+                    refri: effectiveReports.refri.length,
+                    cajas: effectiveReports.cajas.length,
+                  }}
+                  onReloadExcelClick={handleSelectLneExcelWithHandle}
+                  onRefreshFromDiskClick={handleRefreshLneFromDisk}
+                  onExportExcelClick={() =>
+                    exportLneWorkbook(effectiveReports, activeShift.label)
+                  }
+                  isGeneralShift={Boolean(activeShift.isGeneral)}
                 />
               )}
 
-              {reports && lneSubTab === 'cajas' && (
+              {effectiveReports && lneSubTab === 'cajas' && (
                 <ReportTable
                   title={`FALTANTE OPERATIVO (CAJAS) • ${activeShift.shortLabel.toUpperCase()}`}
-                  rows={reports.cajas}
+                  rows={effectiveReports.cajas}
                   includeUda={false}
                   commentsCatalog={config.commentsCatalog}
+                  chartableComments={config.chartableComments || []}
+                  userChartComment={config.userChartComment || ''}
                   onUpdateComment={(id, val) => handleUpdateComment('cajas', id, val)}
                   onBulkUpdateComments={(ids, val) => handleBulkUpdateComments('cajas', ids, val)}
+                  activeArea="cajas"
+                  onSelectArea={setLneSubTab}
+                  counts={{
+                    piezas: effectiveReports.piezas.length,
+                    refri: effectiveReports.refri.length,
+                    cajas: effectiveReports.cajas.length,
+                  }}
+                  onReloadExcelClick={handleSelectLneExcelWithHandle}
+                  onRefreshFromDiskClick={handleRefreshLneFromDisk}
+                  onExportExcelClick={() =>
+                    exportLneWorkbook(effectiveReports, activeShift.label)
+                  }
+                  isGeneralShift={Boolean(activeShift.isGeneral)}
                 />
               )}
-
-              {/* Configuración de Faltante Operativo hasta abajo */}
-              <ConfigPanel
-                config={config}
-                onSaveConfig={handleSaveConfig}
-                onResetDefaults={() =>
-                  handleSaveConfig({
-                    ...DEFAULT_CONFIG,
-                    storesCommentsCatalog: DEFAULT_STORES_COMMENTS_CATALOG,
-                  })
-                }
-                cedisName={cedisName}
-                onChangeCedis={setCedisName}
-                darkMode={darkMode}
-                onToggleDarkMode={setDarkMode}
-                initialSection="faltante"
-              />
             </div>
           )}
 
-          {/* Vista 3: Seguimiento tiendas (SIN configuración de líneas eliminadas) */}
+          {/* Vista 3: SEGUIMIENTO TIENDAS */}
           {sidebarTab === 'tiendas' && (
             <StoresTab
               closedStores={storesData.closedStores}
               openingsStores={storesData.openingsStores}
+              beerStores={beerStores}
+              onAddBeerStore={(item) => setBeerStores((prev) => [item, ...prev])}
+              onDeleteBeerStore={(id) =>
+                setBeerStores((prev) => prev.filter((item) => item.id !== id))
+              }
+              onUpdateBeerStore={(id, patch) =>
+                setBeerStores((prev) =>
+                  prev.map((item) => (item.id === id ? { ...item, ...patch } : item))
+                )
+              }
+              topFneStores={topFneStores}
+              onAddTopFneStore={(item) => setTopFneStores((prev) => [item, ...prev])}
+              onDeleteTopFneStore={(id) =>
+                setTopFneStores((prev) => prev.filter((item) => item.id !== id))
+              }
+              onUpdateTopFneStore={(id, patch) =>
+                setTopFneStores((prev) =>
+                  prev.map((item) => (item.id === id ? { ...item, ...patch } : item))
+                )
+              }
               storesCommentsCatalog={config.storesCommentsCatalog}
+              fneCommentsCatalog={config.fneCommentsCatalog}
               onUpdateComment={handleUpdateStoreComment}
               onFileLoaded={handleStoresFileLoaded}
+              onPickWithHandle={handleSelectStoresExcelWithHandle}
+              onRefreshFromDisk={handleRefreshStoresFromDisk}
               error={storesError}
               fileName={storesData.sourceFile}
             />
           )}
 
-          {/* Vista 4: Configuración completa desde botón Configuración */}
+          {/* Vista: DEMANDA */}
+          {sidebarTab === 'produccion' && (
+            <ProductionTab
+              productionData={productionData}
+              activeShift={activeShift}
+              manualGoalsByShift={manualGoalsByShift}
+              onUpdateManualGoals={setManualGoalsByShift}
+              onFileLoaded={handleProductionFileLoaded}
+              onPickWithHandle={handleSelectProductionExcelWithHandle}
+              onRefreshFromDisk={handleRefreshProductionFromDisk}
+              error={productionError}
+              fileName={productionFileName}
+            />
+          )}
+
+          {/* Vista: PLAN DE PRODUCCION (Armado de plan con macro) */}
+          {sidebarTab === 'plan_produccion' && <PlanProduccionBuilderTab />}
+
+          {/* Vista: PLANTILLAS (v4) */}
+          {sidebarTab === 'plantillas' && (
+            <PlantillasTab
+              activeArea={plantillaArea}
+              onSelectArea={setPlantillaArea}
+              activeTurno={plantillaTurno}
+              onSelectTurno={setPlantillaTurno}
+              teamsByArea={teamsByArea}
+              onUpdateTeamsByArea={setTeamsByArea}
+              staff={staffList}
+              onAddStaff={(member) => setStaffList((prev) => [member, ...prev])}
+              onUpdateStaff={(id, patch) =>
+                setStaffList((prev) =>
+                  prev.map((item) => (item.id === id ? { ...item, ...patch } : item))
+                )
+              }
+              onDeleteStaff={(id) =>
+                setStaffList((prev) => prev.filter((item) => item.id !== id))
+              }
+            />
+          )}
+
+          {/* Vista 4: CONFIGURACIÓN */}
           {sidebarTab === 'config' && (
             <ConfigPanel
               config={config}
               onSaveConfig={handleSaveConfig}
-              onResetDefaults={() =>
+              onResetDefaults={() => {
                 handleSaveConfig({
                   ...DEFAULT_CONFIG,
                   storesCommentsCatalog: DEFAULT_STORES_COMMENTS_CATALOG,
-                })
-              }
+                });
+                handleUpdateShiftsConfig(DEFAULT_SHIFTS_CONFIG);
+              }}
               cedisName={cedisName}
+              cedisList={cedisList}
+              onUpdateCedisList={setCedisList}
               onChangeCedis={setCedisName}
+              avanceRules={avanceRules}
+              onUpdateAvanceRules={setAvanceRules}
+              shiftsConfig={shiftsConfig}
+              onUpdateShiftsConfig={handleUpdateShiftsConfig}
               darkMode={darkMode}
               onToggleDarkMode={setDarkMode}
+              translucentMode={translucentMode}
+              onToggleTranslucentMode={setTranslucentMode}
+              paletteId={paletteId}
+              onChangePalette={setPaletteId}
               initialSection={configInitialSection}
             />
           )}
