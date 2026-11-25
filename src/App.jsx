@@ -970,6 +970,10 @@ export default function App() {
     ];
     const isAllTurns = Boolean(activeShift?.isGeneral);
     const shiftKey = activeShift?.id || '1er Turno';
+    const normShiftId = String(shiftKey).toLowerCase();
+    const isSegundoTurno = normShiftId.includes('2do') || normShiftId.includes('segundo');
+    const isTercerTurno = normShiftId.includes('3er') || normShiftId.includes('tercer');
+
     const pByShift = manualGoalsByShift || {
       '1er Turno': { cajas: 0, piezas: 0, refri: 0 },
       '2do Turno': { cajas: 0, piezas: 0, refri: 0 },
@@ -981,13 +985,31 @@ export default function App() {
         : null;
 
     return areas.map((ar) => {
+      const t1Val = Number(productionData?.shiftTotals?.['1er Turno']?.[ar.key]) || 0;
+      const t2Val = Number(productionData?.shiftTotals?.['2do Turno']?.[ar.key]) || 0;
+      const t3Val = Number(productionData?.shiftTotals?.['3er Turno']?.[ar.key]) || 0;
+
       const surtido = productionData
         ? isAllTurns
-          ? (productionData.shiftTotals?.['1er Turno']?.[ar.key] || 0) +
-            (productionData.shiftTotals?.['2do Turno']?.[ar.key] || 0) +
-            (productionData.shiftTotals?.['3er Turno']?.[ar.key] || 0)
-          : productionData.shiftTotals?.[shiftKey]?.[ar.key] || 0
+          ? t1Val + t2Val + t3Val
+          : Number(productionData.shiftTotals?.[shiftKey]?.[ar.key]) || 0
         : 0;
+
+      // Acumulado para calcular el restante según turno:
+      // 1er turno: solo lo del 1er turno
+      // 2do turno: total 1er turno + lo que se lleva al momento en 2do turno
+      // 3er turno: turnos anteriores (1er + 2do) + lo que se lleva al momento en 3er turno
+      // General: acumulado de los 3 turnos
+      const surtidoParaRestante = !productionData
+        ? 0
+        : isAllTurns
+        ? t1Val + t2Val + t3Val
+        : isTercerTurno
+        ? t1Val + t2Val + t3Val
+        : isSegundoTurno
+        ? t1Val + t2Val
+        : t1Val;
+
       const demanda = lastRouteRow
         ? Number(lastRouteRow[ar.key]) || 0
         : Number(productionData?.demand?.[ar.key]) || 0;
@@ -997,7 +1019,7 @@ export default function App() {
           (Number(pByShift['3er Turno']?.[ar.key]) || 0)
         : Number(pByShift[shiftKey]?.[ar.key]) || 0;
       const baseObjetivo = demanda > 0 ? demanda : metaASurtir;
-      const restante = Math.max(0, baseObjetivo - surtido);
+      const restante = Math.max(0, baseObjetivo - surtidoParaRestante);
       const surtidoPct = baseObjetivo > 0 ? ((surtido / baseObjetivo) * 100).toFixed(1) : '0.0';
       const restantePct = baseObjetivo > 0 ? ((restante / baseObjetivo) * 100).toFixed(1) : '0.0';
       const areaLastThree = productionData?.lastThreePainted?.[ar.key] || [];
@@ -1840,7 +1862,7 @@ export default function App() {
                                 {ar.surtido.toLocaleString('es-MX')}
                               </span>
                               <span className="text-[11px] font-extrabold text-red-600 dark:text-red-400 animate-pulse shrink-0">
-                                Restante: {Math.max(0, (Number(ar.demanda) || 0) - (Number(ar.surtido) || 0)).toLocaleString('es-MX')} de {(Number(ar.demanda) || 0).toLocaleString('es-MX')}
+                                Restante: {(Number(ar.restante) || 0).toLocaleString('es-MX')}
                               </span>
                             </div>
 
