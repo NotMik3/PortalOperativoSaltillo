@@ -17,10 +17,11 @@ import {
   RotateCcw,
 } from 'lucide-react';
 
-const ROUTE_CODE_RE = /^[A-Z]{2,6}(?:[-_ ]?[A-Z0-9]{1,6})?$/;
+const ROUTE_CODE_RE = /^(?:[A-Z]{1,8}[-_ ]?[A-Z0-9]{0,8}|[0-9]{1,4}[-_ ]?[A-Z]{1,6}[A-Z0-9]{0,4}|[A-Z]{1,4}[0-9]{1,5})$/;
 const NON_ROUTE_WORDS = new Set([
   'ZONE', 'INQUIRY', 'FECHA', 'CONSULTA', 'FROM', 'TSP', 'TSF', 'LINEA', 'DE',
-  'SURTIDO', 'TOTAL', 'ROUTE', 'CREATION', 'DATE', 'DEST', 'DISTROS',
+  'SURTIDO', 'TOTAL', 'ROUTE', 'RUTA', 'CREATION', 'DATE', 'DEST', 'DISTROS',
+  'RETEK', 'STORE', 'TIENDA', 'FOLIO', 'PAGINA', 'PAGE', 'HOJA', 'HORA', 'TIME',
   'CA', 'F1', 'F5', 'F3', 'RE', 'CH', 'FV', 'C9', 'EC', 'CC', 'CE', 'P1',
   'PV', 'CN', 'EV', 'PO', 'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
   'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC', 'ENE', 'ABR', 'AGO', 'DIC',
@@ -28,10 +29,10 @@ const NON_ROUTE_WORDS = new Set([
 
 function isRouteToken(rawStr) {
   const up = String(rawStr || '').trim().toUpperCase();
-  if (!up || up.length < 2 || up.length > 12) return false;
+  if (!up || up.length < 2 || up.length > 14) return false;
   if (NON_ROUTE_WORDS.has(up)) return false;
   if (DATE_STR_RE.test(up) || DISTRO_RE.test(up)) return false;
-  if (/^\d+$/.test(up)) return false;
+  if (/^[-+]?\d+(?:[.,]\d+)?$/.test(up)) return false;
   return ROUTE_CODE_RE.test(up);
 }
 const DATE_STR_RE = /^\d{1,2}-[A-Z]{3}-\d{2}$/i;
@@ -336,8 +337,19 @@ function buildAoaFromPositionedItems(pagesItems) {
       }
     }
 
-    const colRanges = persistedColRanges || inferredRanges;
-    if (!colRanges) continue;
+    let colRanges = persistedColRanges || inferredRanges;
+    if (!colRanges) {
+      // Respaldo posicional si no hay encabezados ni muestras previas
+      colRanges = [
+        { name: 'ROUTE', leftBound: -9999, rightBound: 140, centerX: 50 },
+        { name: 'CA', leftBound: 140, rightBound: 220, centerX: 180 },
+        { name: 'F1', leftBound: 220, rightBound: 290, centerX: 255 },
+        { name: 'F5', leftBound: 290, rightBound: 360, centerX: 325 },
+        { name: 'F3', leftBound: 360, rightBound: 430, centerX: 395 },
+        { name: 'RE', leftBound: 430, rightBound: 500, centerX: 465 },
+        { name: 'CH', leftBound: 500, rightBound: 9999, centerX: 540 },
+      ];
+    }
 
     const routeRange = colRanges.find((r) => r.name === 'ROUTE') || null;
 
@@ -428,9 +440,10 @@ function buildAoaFromPositionedItems(pagesItems) {
             lineNumsByCol.CH,
           ]);
         }
-      } else if (foundAnyNumOnLine && lastRouteForContinuation) {
+      } else if (foundAnyNumOnLine) {
+        const activeRoute = lastRouteForContinuation || 'RUTA';
         parsedRows.push([
-          lastRouteForContinuation,
+          activeRoute,
           lineNumsByCol.CA,
           lineNumsByCol.F1,
           lineNumsByCol.F5,
