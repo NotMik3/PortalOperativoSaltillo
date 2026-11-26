@@ -17,7 +17,23 @@ import {
   RotateCcw,
 } from 'lucide-react';
 
-const ROUTE_CODE_RE = /^[A-Z]{2,6}[A-Z0-9]{2,6}$/;
+const ROUTE_CODE_RE = /^[A-Z]{2,6}(?:[-_ ]?[A-Z0-9]{1,6})?$/;
+const NON_ROUTE_WORDS = new Set([
+  'ZONE', 'INQUIRY', 'FECHA', 'CONSULTA', 'FROM', 'TSP', 'TSF', 'LINEA', 'DE',
+  'SURTIDO', 'TOTAL', 'ROUTE', 'CREATION', 'DATE', 'DEST', 'DISTROS',
+  'CA', 'F1', 'F5', 'F3', 'RE', 'CH', 'FV', 'C9', 'EC', 'CC', 'CE', 'P1',
+  'PV', 'CN', 'EV', 'PO', 'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
+  'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC', 'ENE', 'ABR', 'AGO', 'DIC',
+]);
+
+function isRouteToken(rawStr) {
+  const up = String(rawStr || '').trim().toUpperCase();
+  if (!up || up.length < 2 || up.length > 12) return false;
+  if (NON_ROUTE_WORDS.has(up)) return false;
+  if (DATE_STR_RE.test(up) || DISTRO_RE.test(up)) return false;
+  if (/^\d+$/.test(up)) return false;
+  return ROUTE_CODE_RE.test(up);
+}
 const DATE_STR_RE = /^\d{1,2}-[A-Z]{3}-\d{2}$/i;
 const DISTRO_RE = /^\d{8,12}$/;
 
@@ -64,250 +80,279 @@ function findHeaderAndCols(rows) {
   return { headerRowIdx, colRouteIdx, colIndexByName };
 }
 
-function parseZoneInquiryPdfRows(pagesText) {
-  const columns = ['Route', 'CA', 'F1', 'F5', 'F3', 'CH', 'RE', 'FV'];
-  const parsedRows = [];
-
-  for (const tokens of pagesText) {
-    const flatTokens = [];
-    for (const rawTok of tokens || []) {
-      const pieces = String(rawTok ?? '')
-        .split(/[\s|,]+/)
-        .map((s) => s.trim())
-        .filter(Boolean);
-      flatTokens.push(...pieces);
-    }
-
-    const clean = flatTokens.filter((t) => {
-      const up = t.toUpperCase();
-      if (
-        up === 'ZONE' ||
-        up === 'INQUIRY' ||
-        up === 'FECHA' ||
-        up === 'CONSULTA' ||
-        /^\d{2}-[A-Z]{3}-\d{2}$/.test(up) ||
-        /^\d{2}:\d{2}:\d{2}$/.test(up) ||
-        up === 'FROM' ||
-        up === 'TSP' ||
-        up === 'TSF' ||
-        up === 'LINEA' ||
-        up === 'DE' ||
-        up === 'SURTIDO' ||
-        up === 'TOTAL:' ||
-        up === 'TOTAL' ||
-        up === '/D' ||
-        up === 'T/D' ||
-        up === 'ROUTE' ||
-        up === 'CREATION' ||
-        up === 'DATE' ||
-        up === 'DEST' ||
-        up === 'DISTROS' ||
-        up === 'C9' ||
-        up === 'CA' ||
-        up === 'EC' ||
-        up === 'CC' ||
-        up === 'CE' ||
-        up === 'F1' ||
-        up === 'P1' ||
-        up === 'F5' ||
-        up === 'F3' ||
-        up === 'RE' ||
-        up === 'CH' ||
-        up === 'FV' ||
-        up === 'PV' ||
-        up === 'CN' ||
-        up === 'EV' ||
-        up === 'PO' ||
-        up === 'P' ||
-        up === 'T'
-      ) {
-        return false;
-      }
-      return true;
-    });
-
-    let idx = 0;
-    while (idx < clean.length) {
-      const tok = clean[idx].toUpperCase();
-      if (ROUTE_CODE_RE.test(tok) && !DATE_STR_RE.test(tok) && !DISTRO_RE.test(tok)) {
-        const ruta = tok;
-        idx += 1;
-
-        const nums = [];
-        while (idx < clean.length) {
-          const cur = clean[idx];
-          const curUp = cur.toUpperCase();
-          if (ROUTE_CODE_RE.test(curUp) && !DATE_STR_RE.test(curUp) && !DISTRO_RE.test(curUp)) {
-            break;
-          }
-          if (
-            DATE_STR_RE.test(curUp) ||
-            DISTRO_RE.test(curUp) ||
-            curUp.includes('NOV-26') ||
-            curUp.includes('3735') ||
-            curUp.includes('3736') ||
-            curUp === '004'
-          ) {
-            idx += 1;
-            continue;
-          }
-          const n = parseFloat(cur.replace(/[^0-9.-]/g, ''));
-          if (Number.isFinite(n)) {
-            nums.push(n);
-          }
-          idx += 1;
-          if (nums.length >= 8) break;
-        }
-
-        // En el reporte Zone Inquiry: [C9, CA, F1, F5, F3, RE, CH, FV]
-        const ca = nums.length >= 2 ? nums[1] : 0;
-        const f1 = nums.length >= 3 ? nums[2] : 0;
-        const f5 = nums.length >= 4 ? nums[3] : 0;
-        const f3 = nums.length >= 5 ? nums[4] : 0;
-        const ch = nums.length >= 7 ? nums[6] : 0;
-        const re = nums.length >= 6 ? nums[5] : 0;
-        const fv = nums.length >= 8 ? nums[7] : 0;
-
-        parsedRows.push([ruta, ca, f1, f5, f3, ch, re, fv]);
-      } else {
-        idx += 1;
-      }
+async function decompressFlateBytes(compressedBytes) {
+  if (typeof DecompressionStream === 'undefined') return null;
+  for (const fmt of ['deflate', 'deflate-raw']) {
+    try {
+      const ds = new DecompressionStream(fmt);
+      const writer = ds.writable.getWriter();
+      writer.write(compressedBytes);
+      writer.close();
+      const outBuf = await new Response(ds.readable).arrayBuffer();
+      return new TextDecoder('latin1').decode(new Uint8Array(outBuf));
+    } catch {
+      // probar siguiente formato
     }
   }
-
-  if (parsedRows.length === 0) return [];
-  return [columns, ...parsedRows];
+  return null;
 }
 
-function extractRawPdfStrings(arrayBuffer) {
+async function extractPdfContentStreamsText(arrayBuffer) {
   const bytes = new Uint8Array(arrayBuffer);
   const rawStr = new TextDecoder('latin1').decode(bytes);
-  const pagesTokens = [];
+  const pagesLines = [];
 
-  const streamMatches = rawStr.match(/stream[\r\n]+([\s\S]*?)endstream/g) || [];
-  for (const st of streamMatches) {
-    const strMatches = st.match(/\(([^()\\]|\\.)*\)/g) || [];
-    const tokens = strMatches
-      .map((m) =>
-        m
-          .slice(1, -1)
-          .replace(/\\([()\\])/g, '$1')
-          .trim()
-      )
-      .filter(Boolean);
-    if (tokens.length > 0) {
-      pagesTokens.push(tokens);
+  let pos = 0;
+  while (pos < rawStr.length) {
+    const streamIdx = rawStr.indexOf('stream', pos);
+    if (streamIdx === -1) break;
+    let dataStart = streamIdx + 6;
+    if (rawStr[dataStart] === '\r' && rawStr[dataStart + 1] === '\n') dataStart += 2;
+    else if (rawStr[dataStart] === '\n' || rawStr[dataStart] === '\r') dataStart += 1;
+
+    const endIdx = rawStr.indexOf('endstream', dataStart);
+    if (endIdx === -1) break;
+
+    const dictLookback = rawStr.slice(Math.max(0, streamIdx - 300), streamIdx);
+    const isFlate = /\/FlateDecode/.test(dictLookback);
+    let contentStr = rawStr.slice(dataStart, endIdx);
+
+    if (isFlate) {
+      let trimEnd = endIdx;
+      while (trimEnd > dataStart && (bytes[trimEnd - 1] === 10 || bytes[trimEnd - 1] === 13)) {
+        trimEnd -= 1;
+      }
+      const decompressed = await decompressFlateBytes(bytes.slice(dataStart, trimEnd));
+      if (decompressed) contentStr = decompressed;
     }
+
+    // Extrae operadores de texto PDF con coordenadas Tm / Td / Tj / TJ
+    const positionedItems = [];
+    let curX = 0;
+    let curY = 0;
+    const btBlocks = contentStr.match(/BT[\s\S]*?ET/g) || [];
+    for (const block of btBlocks) {
+      const ops = block.split(/\r?\n/);
+      for (const op of ops) {
+        const tmMatch = op.match(/([-0-9.]+)\s+([-0-9.]+)\s+([-0-9.]+)\s+([-0-9.]+)\s+([-0-9.]+)\s+([-0-9.]+)\s+Tm/);
+        if (tmMatch) {
+          curX = parseFloat(tmMatch[5]) || 0;
+          curY = parseFloat(tmMatch[6]) || 0;
+        }
+        const tdMatch = op.match(/([-0-9.]+)\s+([-0-9.]+)\s+T[dD]/);
+        if (tdMatch) {
+          curX += parseFloat(tdMatch[1]) || 0;
+          curY += parseFloat(tdMatch[2]) || 0;
+        }
+        const strMatches = op.match(/\(([^()\\]|\\.)*\)/g) || [];
+        if (strMatches.length > 0) {
+          const joined = strMatches
+            .map((m) => m.slice(1, -1).replace(/\\([()\\])/g, '$1'))
+            .join('');
+          if (joined.trim()) {
+            positionedItems.push({
+              x: curX,
+              y: curY,
+              width: joined.length * 5,
+              str: joined,
+            });
+          }
+        }
+      }
+    }
+
+    if (positionedItems.length > 0) {
+      pagesLines.push(positionedItems);
+    }
+
+    pos = endIdx + 9;
   }
 
-  if (pagesTokens.length === 0) {
-    const fallbackMatches = rawStr.match(/\(([^()\\]|\\.)*\)/g) || [];
-    const tokens = fallbackMatches
-      .map((m) =>
-        m
-          .slice(1, -1)
-          .replace(/\\([()\\])/g, '$1')
-          .trim()
-      )
-      .filter(Boolean);
-    if (tokens.length > 0) pagesTokens.push(tokens);
-  }
-
-  return pagesTokens;
+  return pagesLines;
 }
 
-function buildAoaFromPdfItems(pagesItems) {
+function buildAoaFromPositionedItems(pagesItems) {
   const columns = ['Route', 'CA', 'F1', 'F5', 'F3', 'RE', 'CH'];
   const parsedRows = [];
+  let persistedColRanges = null;
+  let persistedRetekRange = null;
+  let lastRouteForContinuation = null;
 
   for (const pageItems of pagesItems) {
-    // Agrupa por Y aproximado (tolerancia de 4 unidades)
     const linesMap = new Map();
     for (const it of pageItems) {
-      const rawStr = String(it.str || '').trim();
-      if (!rawStr) continue;
-      // Si un item trae múltiples palabras separadas por espacios, sepáralas interpolando X
-      const subTokens = rawStr.split(/\s+/).filter(Boolean);
-      const stepX = subTokens.length > 1 ? (it.width || 20) / subTokens.length : 0;
-      subTokens.forEach((tok, idx) => {
-        const tokX = it.x + idx * stepX;
-        const yKey = Math.round(it.y / 4) * 4;
+      const rawStr = String(it.str || '');
+      if (!rawStr.trim()) continue;
+      const totalLen = Math.max(rawStr.length, 1);
+      const totalWidth = it.width && it.width > 0 ? it.width : totalLen * 5.2;
+      const charW = totalWidth / totalLen;
+
+      const regex = /\S+/g;
+      let m;
+      while ((m = regex.exec(rawStr)) !== null) {
+        const tok = m[0];
+        const tokStartX = it.x + m.index * charW;
+        const tokWidth = tok.length * charW;
+        const tokCenterX = tokStartX + tokWidth / 2;
+        const tokRightX = tokStartX + tokWidth;
+        const yKey = Math.round(it.y / 3) * 3;
         if (!linesMap.has(yKey)) linesMap.set(yKey, []);
-        linesMap.get(yKey).push({ x: tokX, str: tok });
-      });
+        linesMap.get(yKey).push({
+          x: tokStartX,
+          centerX: tokCenterX,
+          rightX: tokRightX,
+          str: tok,
+        });
+      }
     }
 
     const sortedYs = Array.from(linesMap.keys()).sort((a, b) => b - a);
-    const lines = sortedYs.map((y) =>
-      linesMap.get(y).sort((a, b) => a.x - b.x)
-    );
+    const lines = sortedYs.map((y) => linesMap.get(y).sort((a, b) => a.x - b.x));
 
-    // Busca encabezado de columnas en la página para mapear por posición X si existe
-    let headerX = null;
+    // Busca encabezados en la página actual (incluyendo Route, Retek si existe y zonas CA, F1, F5, F3, RE, CH)
+    let headerCols = null;
+    let retekHeaderTok = null;
     for (const ln of lines) {
-      const colPos = {};
+      const found = {};
+      let foundRetek = null;
       for (const t of ln) {
         const up = t.str.toUpperCase();
-        if (up === 'ROUTE' && colPos.ROUTE === undefined) colPos.ROUTE = t.x;
-        if (up === 'CA' && colPos.CA === undefined) colPos.CA = t.x;
-        if (up === 'F1' && colPos.F1 === undefined) colPos.F1 = t.x;
-        if (up === 'F5' && colPos.F5 === undefined) colPos.F5 = t.x;
-        if (up === 'F3' && colPos.F3 === undefined) colPos.F3 = t.x;
-        if (up === 'RE' && colPos.RE === undefined) colPos.RE = t.x;
-        if (up === 'CH' && colPos.CH === undefined) colPos.CH = t.x;
+        if (up === 'ROUTE' && !found.ROUTE) found.ROUTE = t;
+        if ((up === 'RETEK' || up === 'STORE' || up === 'TIENDA') && !foundRetek) {
+          foundRetek = t;
+        }
+        if (up === 'CA' && !found.CA) found.CA = t;
+        if (up === 'F1' && !found.F1) found.F1 = t;
+        if (up === 'F5' && !found.F5) found.F5 = t;
+        if (up === 'F3' && !found.F3) found.F3 = t;
+        if (up === 'RE' && !found.RE) found.RE = t;
+        if (up === 'CH' && !found.CH) found.CH = t;
       }
-      if (colPos.ROUTE !== undefined && colPos.CA !== undefined && colPos.F1 !== undefined) {
-        headerX = colPos;
+      if (found.ROUTE && (found.CA || found.F1 || found.F3 || found.RE || found.CH)) {
+        headerCols = found;
+        retekHeaderTok = foundRetek;
         break;
       }
     }
 
-    if (headerX) {
-      const colEntries = Object.entries(headerX).filter(([, xVal]) => typeof xVal === 'number');
-      for (const ln of lines) {
-        const routeTok = ln.find(
-          (t) =>
-            ROUTE_CODE_RE.test(t.str.toUpperCase()) &&
-            !DATE_STR_RE.test(t.str.toUpperCase()) &&
-            !DISTRO_RE.test(t.str.toUpperCase())
-        );
-        if (!routeTok) continue;
-        const ruta = routeTok.str.toUpperCase();
-        const valsByCol = { CA: 0, F1: 0, F5: 0, F3: 0, RE: 0, CH: 0 };
+    if (headerCols) {
+      const orderedHeaders = Object.entries(headerCols)
+        .map(([name, tok]) => ({
+          name,
+          x: tok.x,
+          centerX: tok.centerX,
+          rightX: tok.rightX,
+        }))
+        .sort((a, b) => a.centerX - b.centerX);
 
-        for (const t of ln) {
-          if (t === routeTok) continue;
-          const up = t.str.toUpperCase();
-          if (DATE_STR_RE.test(up) || DISTRO_RE.test(up)) continue;
-          const numMatch = t.str.replace(/[^0-9.-]/g, '');
-          if (!numMatch || !/^[-+]?\d+(\.\d+)?$/.test(numMatch)) continue;
-          const val = parseFloat(numMatch);
-          if (!Number.isFinite(val)) continue;
+      persistedColRanges = orderedHeaders.map((h, idx) => {
+        const prev = orderedHeaders[idx - 1];
+        const next = orderedHeaders[idx + 1];
+        const leftBound = prev ? (prev.centerX + h.centerX) / 2 : h.x - 40;
+        const rightBound = next ? (h.centerX + next.centerX) / 2 : h.rightX + 40;
+        return { name: h.name, leftBound, rightBound, centerX: h.centerX };
+      });
 
-          // Encuentra la columna de encabezado más cercana en X
-          let bestCol = null;
-          let bestDist = Infinity;
-          for (const [cName, cX] of colEntries) {
-            if (cName === 'ROUTE') continue;
-            const dist = Math.abs(t.x - cX);
-            if (dist < bestDist) {
-              bestDist = dist;
-              bestCol = cName;
+      if (retekHeaderTok) {
+        persistedRetekRange = {
+          leftBound: retekHeaderTok.x - 25,
+          rightBound: retekHeaderTok.rightX + 25,
+        };
+      }
+    }
+
+    const colRanges = persistedColRanges;
+    if (!colRanges) continue;
+
+    const routeRange = colRanges.find((r) => r.name === 'ROUTE') || null;
+
+    for (const ln of lines) {
+      // Identifica la ruta de carga (columna Route), priorizando el token ubicado en la columna Route si existe
+      let routeTok = null;
+      if (routeRange) {
+        routeTok =
+          ln.find(
+            (t) =>
+              isRouteToken(t.str) &&
+              t.centerX >= routeRange.leftBound - 15 &&
+              t.centerX <= routeRange.rightBound + 15
+          ) || null;
+      }
+      if (!routeTok) {
+        routeTok =
+          ln.find((t) => {
+            if (!isRouteToken(t.str)) return false;
+            if (
+              persistedRetekRange &&
+              t.centerX >= persistedRetekRange.leftBound &&
+              t.centerX <= persistedRetekRange.rightBound
+            ) {
+              return false;
             }
-          }
-          if (bestCol && bestDist <= 45) {
-            valsByCol[bestCol] += val;
-          }
+            return true;
+          }) || null;
+      }
+
+      const lineNumsByCol = { CA: 0, F1: 0, F5: 0, F3: 0, RE: 0, CH: 0 };
+      let foundAnyNumOnLine = false;
+
+      for (const t of ln) {
+        if (routeTok && t === routeTok) continue;
+        const up = t.str.toUpperCase();
+        if (DATE_STR_RE.test(up) || DISTRO_RE.test(up)) continue;
+
+        // Si el token cae dentro de la columna RETEK (tienda), no se suma como cantidad de zona
+        if (
+          persistedRetekRange &&
+          t.centerX >= persistedRetekRange.leftBound &&
+          t.centerX <= persistedRetekRange.rightBound
+        ) {
+          continue;
         }
 
+        const cleanedNum = t.str.replace(/,/g, '');
+        if (!/^[-+]?\d+(\.\d+)?$/.test(cleanedNum)) continue;
+        const val = parseFloat(cleanedNum);
+        if (!Number.isFinite(val)) continue;
+
+        const matchedRange =
+          colRanges.find(
+            (r) =>
+              r.name !== 'ROUTE' &&
+              ((t.centerX >= r.leftBound && t.centerX <= r.rightBound) ||
+                (t.rightX >= r.leftBound && t.rightX <= r.rightBound))
+          ) || null;
+
+        if (matchedRange && lineNumsByCol[matchedRange.name] !== undefined) {
+          lineNumsByCol[matchedRange.name] += val;
+          foundAnyNumOnLine = true;
+        }
+      }
+
+      if (routeTok) {
+        const ruta = routeTok.str.toUpperCase().replace(/\s+/g, '');
+        lastRouteForContinuation = ruta;
+        if (foundAnyNumOnLine) {
+          parsedRows.push([
+            ruta,
+            lineNumsByCol.CA,
+            lineNumsByCol.F1,
+            lineNumsByCol.F5,
+            lineNumsByCol.F3,
+            lineNumsByCol.RE,
+            lineNumsByCol.CH,
+          ]);
+        }
+      } else if (foundAnyNumOnLine && lastRouteForContinuation) {
+        // Fila de tienda (RETEK) bajo la misma ruta o continuación cortada entre páginas: suma sus zonas a la ruta activa
         parsedRows.push([
-          ruta,
-          valsByCol.CA,
-          valsByCol.F1,
-          valsByCol.F5,
-          valsByCol.F3,
-          valsByCol.RE,
-          valsByCol.CH,
+          lastRouteForContinuation,
+          lineNumsByCol.CA,
+          lineNumsByCol.F1,
+          lineNumsByCol.F5,
+          lineNumsByCol.F3,
+          lineNumsByCol.RE,
+          lineNumsByCol.CH,
         ]);
       }
     }
@@ -318,14 +363,13 @@ function buildAoaFromPdfItems(pagesItems) {
 }
 
 async function extractTextFromPdfBuffer(arrayBuffer) {
-  let pagesTokens = [];
   let pagesItems = [];
   try {
     const pdfjsLib = await import(/* @vite-ignore */ 'pdfjs-dist/legacy/build/pdf.mjs');
-    if (pdfjsLib?.GlobalWorkerOptions && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
-      pdfjsLib.GlobalWorkerOptions.workerSrc = '';
-    }
-    const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) });
+    const loadingTask = pdfjsLib.getDocument({
+      data: new Uint8Array(arrayBuffer),
+      disableWorker: true,
+    });
     const pdf = await loadingTask.promise;
     for (let p = 1; p <= pdf.numPages; p++) {
       const page = await pdf.getPage(p);
@@ -336,42 +380,24 @@ async function extractTextFromPdfBuffer(arrayBuffer) {
         width: item.width ?? 0,
         str: item.str || '',
       }));
-      pagesItems.push(items);
-
-      const rowMap = new Map();
-      for (const item of items) {
-        const yKey = Math.round(item.y / 4) * 4;
-        if (!rowMap.has(yKey)) rowMap.set(yKey, []);
-        rowMap.get(yKey).push({ x: item.x, str: item.str });
-      }
-      const sortedY = Array.from(rowMap.keys()).sort((a, b) => b - a);
-      for (const y of sortedY) {
-        const parts = rowMap
-          .get(y)
-          .sort((a, b) => a.x - b.x)
-          .map((t) => t.str.trim())
-          .filter(Boolean);
-        if (parts.length > 0) pagesTokens.push(parts);
-      }
+      if (items.length > 0) pagesItems.push(items);
     }
   } catch {
-    pagesTokens = [];
     pagesItems = [];
   }
 
-  if (pagesItems.length > 0) {
-    const xAligned = buildAoaFromPdfItems(pagesItems);
-    if (xAligned && xAligned.length > 1) {
-      return xAligned;
-    }
+  if (pagesItems.length === 0) {
+    pagesItems = await extractPdfContentStreamsText(arrayBuffer);
   }
 
-  if (!pagesTokens || pagesTokens.length === 0) {
-    pagesTokens = extractRawPdfStrings(arrayBuffer);
+  const structured = buildAoaFromPositionedItems(pagesItems);
+  if (structured && structured.length > 1) {
+    return structured;
   }
 
-  const structured = parseZoneInquiryPdfRows(pagesTokens);
-  return structured.length > 0 ? structured : pagesTokens;
+  throw new Error(
+    'No se pudieron alinear las columnas Route, CA, F1, F5, F3, RE y CH en el PDF.'
+  );
 }
 
 function numVal(v) {
@@ -381,6 +407,7 @@ function numVal(v) {
   return Number.isFinite(n) ? n : 0;
 }
 
+// Agrupa y suma por ruta repetida (estilo tabla dinámica) y por zona: CAJAS, SECOS, REFRI
 export default function PlanProduccionBuilderTab() {
   const inputRef = useRef(null);
   const [dragging, setDragging] = useState(false);
@@ -417,12 +444,38 @@ export default function PlanProduccionBuilderTab() {
         }
       } else {
         const wb = XLSX.read(buffer, { type: 'array', cellDates: true });
-        const wsOrigen = wb.Sheets['PEGAR INFO'] || wb.Sheets[wb.SheetNames[0]];
-        if (!wsOrigen) {
+        if (!wb.SheetNames || wb.SheetNames.length === 0) {
           throw new Error('No se encontró ninguna hoja válida en el archivo Excel.');
         }
 
-        aoa = XLSX.utils.sheet_to_json(wsOrigen, { header: 1, defval: '' });
+        const sheetsToScan = wb.Sheets['PEGAR INFO']
+          ? [wb.Sheets['PEGAR INFO']]
+          : wb.SheetNames.map((name) => wb.Sheets[name]).filter(Boolean);
+
+        const combinedAoa = [];
+        let sharedHeader = null;
+
+        for (const ws of sheetsToScan) {
+          const sheetAoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+          if (!sheetAoa || sheetAoa.length === 0) continue;
+          try {
+            const parsedCols = findHeaderAndCols(sheetAoa);
+            if (!sharedHeader) {
+              sharedHeader = parsedCols;
+              combinedAoa.push(...sheetAoa);
+            } else {
+              // Hojas siguientes cortadas: toma solo las filas posteriores a su encabezado
+              combinedAoa.push(...sheetAoa.slice(parsedCols.headerRowIdx + 1));
+            }
+          } catch {
+            // Si una hoja secundaria no repite encabezado pero tiene columnas en las mismas posiciones que la primera
+            if (sharedHeader) {
+              combinedAoa.push(...sheetAoa);
+            }
+          }
+        }
+
+        aoa = combinedAoa;
       }
       if (!aoa || aoa.length === 0) {
         throw new Error('La hoja no contiene datos.');
@@ -435,37 +488,38 @@ export default function PlanProduccionBuilderTab() {
       const cF3 = colIndexByName.F3;
       const cCH = colIndexByName.CH;
       const cRE = colIndexByName.RE;
-      const cFV = colIndexByName.FV;
 
       const mapRutas = new Map();
 
+      // Consolidación tipo tabla dinámica por columna Route:
+      // Suma por cada ruta repetida su cantidad en cada zona (CAJAS, SECOS, REFRI)
       for (let r = headerRowIdx + 1; r < aoa.length; r++) {
         const row = aoa[r] || [];
         const rutaRaw = String(row[colRouteIdx] ?? '').trim();
-        const rutaUpper = rutaRaw.toUpperCase();
+        const rutaUpper = rutaRaw.toUpperCase().replace(/\s+/g, '');
 
         if (
-          rutaRaw !== '' &&
+          rutaUpper !== '' &&
           rutaUpper !== 'ROUTE' &&
           rutaUpper !== 'NAN' &&
-          rutaRaw !== '0'
+          rutaUpper !== '0'
         ) {
-          const valCA = numVal(row[cCA]);
+          const valCajas = numVal(row[cCA]);
           const valSecos = numVal(row[cF1]) + numVal(row[cF5]) + numVal(row[cF3]);
           const valRefri = numVal(row[cRE]) + numVal(row[cCH]);
 
-          if (!mapRutas.has(rutaUpper)) {
+          const prevPivot = mapRutas.get(rutaUpper);
+          if (!prevPivot) {
             mapRutas.set(rutaUpper, {
               ruta: rutaUpper,
-              cajas: valCA,
+              cajas: valCajas,
               secos: valSecos,
               refri: valRefri,
             });
           } else {
-            const cur = mapRutas.get(rutaUpper);
-            cur.cajas += valCA;
-            cur.secos += valSecos;
-            cur.refri += valRefri;
+            prevPivot.cajas += valCajas;
+            prevPivot.secos += valSecos;
+            prevPivot.refri += valRefri;
           }
         }
       }
