@@ -25,9 +25,9 @@ function findHeaderAndCols(rows) {
   let headerRowIdx = -1;
   let colRouteIdx = -1;
 
-  for (let r = 0; r < Math.min(rows.length, 20); r++) {
+  for (let r = 0; r < Math.min(rows.length, 25); r++) {
     const row = rows[r] || [];
-    for (let c = 0; c < Math.min(row.length, 30); c++) {
+    for (let c = 0; c < row.length; c++) {
       if (String(row[c] ?? '').trim().toUpperCase() === 'ROUTE') {
         headerRowIdx = r;
         colRouteIdx = c;
@@ -50,17 +50,15 @@ function findHeaderAndCols(rows) {
     }
   }
 
-  if (colIndexByName.F5 === undefined && colIndexByName.P5 !== undefined) {
-    colIndexByName.F5 = colIndexByName.P5;
-  }
-  if (colIndexByName.F5 === undefined) {
-    colIndexByName.F5 = colIndexByName.F3 !== undefined ? colIndexByName.F3 : 0;
-  }
-
-  const required = ['CA', 'F1', 'F3', 'CH', 'RE', 'FV'];
+  
+  const required = ['CA', 'F1', 'F3', 'RE', 'CH'];
   const missing = required.filter((k) => colIndexByName[k] === undefined);
   if (missing.length > 0) {
     throw new Error(`Faltan columnas requeridas: ${missing.join(', ')}.`);
+  }
+
+  if (colIndexByName.F5 === undefined) {
+    colIndexByName.F5 = colIndexByName.F3;
   }
 
   return { headerRowIdx, colRouteIdx, colIndexByName };
@@ -111,7 +109,6 @@ function parseZoneInquiryPdfRows(pagesText) {
         up === 'CE' ||
         up === 'F1' ||
         up === 'P1' ||
-        up === 'P5' ||
         up === 'F5' ||
         up === 'F3' ||
         up === 'RE' ||
@@ -162,13 +159,13 @@ function parseZoneInquiryPdfRows(pagesText) {
           if (nums.length >= 8) break;
         }
 
-        // En el reporte con espacios por ruta: [C9, CA, F1, P5, F3, RE, CH, FV]
+        // En el reporte Zone Inquiry: [C9, CA, F1, F5, F3, RE, CH, FV]
         const ca = nums.length >= 2 ? nums[1] : 0;
         const f1 = nums.length >= 3 ? nums[2] : 0;
         const f5 = nums.length >= 4 ? nums[3] : 0;
         const f3 = nums.length >= 5 ? nums[4] : 0;
-        const re = nums.length >= 6 ? nums[5] : 0;
         const ch = nums.length >= 7 ? nums[6] : 0;
+        const re = nums.length >= 6 ? nums[5] : 0;
         const fv = nums.length >= 8 ? nums[7] : 0;
 
         parsedRows.push([ruta, ca, f1, f5, f3, ch, re, fv]);
@@ -187,7 +184,6 @@ function extractRawPdfStrings(arrayBuffer) {
   const rawStr = new TextDecoder('latin1').decode(bytes);
   const pagesTokens = [];
 
-  // Extrae bloques de texto entre BT y ET por página o stream
   const streamMatches = rawStr.match(/stream[\r\n]+([\s\S]*?)endstream/g) || [];
   for (const st of streamMatches) {
     const strMatches = st.match(/\(([^()\\]|\\.)*\)/g) || [];
@@ -220,8 +216,110 @@ function extractRawPdfStrings(arrayBuffer) {
   return pagesTokens;
 }
 
+function buildAoaFromPdfItems(pagesItems) {
+  const columns = ['Route', 'CA', 'F1', 'F5', 'F3', 'RE', 'CH'];
+  const parsedRows = [];
+
+  for (const pageItems of pagesItems) {
+    // Agrupa por Y aproximado (tolerancia de 4 unidades)
+    const linesMap = new Map();
+    for (const it of pageItems) {
+      const rawStr = String(it.str || '').trim();
+      if (!rawStr) continue;
+      // Si un item trae múltiples palabras separadas por espacios, sepáralas interpolando X
+      const subTokens = rawStr.split(/\s+/).filter(Boolean);
+      const stepX = subTokens.length > 1 ? (it.width || 20) / subTokens.length : 0;
+      subTokens.forEach((tok, idx) => {
+        const tokX = it.x + idx * stepX;
+        const yKey = Math.round(it.y / 4) * 4;
+        if (!linesMap.has(yKey)) linesMap.set(yKey, []);
+        linesMap.get(yKey).push({ x: tokX, str: tok });
+      });
+    }
+
+    const sortedYs = Array.from(linesMap.keys()).sort((a, b) => b - a);
+    const lines = sortedYs.map((y) =>
+      linesMap.get(y).sort((a, b) => a.x - b.x)
+    );
+
+    // Busca encabezado de columnas en la página para mapear por posición X si existe
+    let headerX = null;
+    for (const ln of lines) {
+      const colPos = {};
+      for (const t of ln) {
+        const up = t.str.toUpperCase();
+        if (up === 'ROUTE' && colPos.ROUTE === undefined) colPos.ROUTE = t.x;
+        if (up === 'CA' && colPos.CA === undefined) colPos.CA = t.x;
+        if (up === 'F1' && colPos.F1 === undefined) colPos.F1 = t.x;
+        if (up === 'F5' && colPos.F5 === undefined) colPos.F5 = t.x;
+        if (up === 'F3' && colPos.F3 === undefined) colPos.F3 = t.x;
+        if (up === 'RE' && colPos.RE === undefined) colPos.RE = t.x;
+        if (up === 'CH' && colPos.CH === undefined) colPos.CH = t.x;
+      }
+      if (colPos.ROUTE !== undefined && colPos.CA !== undefined && colPos.F1 !== undefined) {
+        headerX = colPos;
+        break;
+      }
+    }
+
+    if (headerX) {
+      const colEntries = Object.entries(headerX).filter(([, xVal]) => typeof xVal === 'number');
+      for (const ln of lines) {
+        const routeTok = ln.find(
+          (t) =>
+            ROUTE_CODE_RE.test(t.str.toUpperCase()) &&
+            !DATE_STR_RE.test(t.str.toUpperCase()) &&
+            !DISTRO_RE.test(t.str.toUpperCase())
+        );
+        if (!routeTok) continue;
+        const ruta = routeTok.str.toUpperCase();
+        const valsByCol = { CA: 0, F1: 0, F5: 0, F3: 0, RE: 0, CH: 0 };
+
+        for (const t of ln) {
+          if (t === routeTok) continue;
+          const up = t.str.toUpperCase();
+          if (DATE_STR_RE.test(up) || DISTRO_RE.test(up)) continue;
+          const numMatch = t.str.replace(/[^0-9.-]/g, '');
+          if (!numMatch || !/^[-+]?\d+(\.\d+)?$/.test(numMatch)) continue;
+          const val = parseFloat(numMatch);
+          if (!Number.isFinite(val)) continue;
+
+          // Encuentra la columna de encabezado más cercana en X
+          let bestCol = null;
+          let bestDist = Infinity;
+          for (const [cName, cX] of colEntries) {
+            if (cName === 'ROUTE') continue;
+            const dist = Math.abs(t.x - cX);
+            if (dist < bestDist) {
+              bestDist = dist;
+              bestCol = cName;
+            }
+          }
+          if (bestCol && bestDist <= 45) {
+            valsByCol[bestCol] += val;
+          }
+        }
+
+        parsedRows.push([
+          ruta,
+          valsByCol.CA,
+          valsByCol.F1,
+          valsByCol.F5,
+          valsByCol.F3,
+          valsByCol.RE,
+          valsByCol.CH,
+        ]);
+      }
+    }
+  }
+
+  if (parsedRows.length === 0) return null;
+  return [columns, ...parsedRows];
+}
+
 async function extractTextFromPdfBuffer(arrayBuffer) {
   let pagesTokens = [];
+  let pagesItems = [];
   try {
     const pdfjsLib = await import(/* @vite-ignore */ 'pdfjs-dist/legacy/build/pdf.mjs');
     if (pdfjsLib?.GlobalWorkerOptions && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
@@ -232,11 +330,19 @@ async function extractTextFromPdfBuffer(arrayBuffer) {
     for (let p = 1; p <= pdf.numPages; p++) {
       const page = await pdf.getPage(p);
       const content = await page.getTextContent();
+      const items = (content.items || []).map((item) => ({
+        x: item.transform?.[4] ?? 0,
+        y: item.transform?.[5] ?? 0,
+        width: item.width ?? 0,
+        str: item.str || '',
+      }));
+      pagesItems.push(items);
+
       const rowMap = new Map();
-      for (const item of content.items || []) {
-        const yKey = Math.round((item.transform?.[5] ?? 0) / 4) * 4;
+      for (const item of items) {
+        const yKey = Math.round(item.y / 4) * 4;
         if (!rowMap.has(yKey)) rowMap.set(yKey, []);
-        rowMap.get(yKey).push({ x: item.transform?.[4] ?? 0, str: item.str || '' });
+        rowMap.get(yKey).push({ x: item.x, str: item.str });
       }
       const sortedY = Array.from(rowMap.keys()).sort((a, b) => b - a);
       for (const y of sortedY) {
@@ -250,6 +356,14 @@ async function extractTextFromPdfBuffer(arrayBuffer) {
     }
   } catch {
     pagesTokens = [];
+    pagesItems = [];
+  }
+
+  if (pagesItems.length > 0) {
+    const xAligned = buildAoaFromPdfItems(pagesItems);
+    if (xAligned && xAligned.length > 1) {
+      return xAligned;
+    }
   }
 
   if (!pagesTokens || pagesTokens.length === 0) {
@@ -338,7 +452,7 @@ export default function PlanProduccionBuilderTab() {
         ) {
           const valCA = numVal(row[cCA]);
           const valSecos = numVal(row[cF1]) + numVal(row[cF5]) + numVal(row[cF3]);
-          const valRefri = numVal(row[cCH]) + numVal(row[cRE]) + numVal(row[cFV]);
+          const valRefri = numVal(row[cRE]) + numVal(row[cCH]);
 
           if (!mapRutas.has(rutaUpper)) {
             mapRutas.set(rutaUpper, {
@@ -382,6 +496,11 @@ export default function PlanProduccionBuilderTab() {
     setCustomOrderActive(false);
     setDragRowId(null);
     setDragOverRowId(null);
+    setSearch('');
+    setColFilters({ ruta: '', cajas: '', secos: '', refri: '' });
+  };
+
+  const clearAllFilters = () => {
     setSearch('');
     setColFilters({ ruta: '', cajas: '', secos: '', refri: '' });
   };
