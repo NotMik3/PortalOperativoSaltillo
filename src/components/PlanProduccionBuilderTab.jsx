@@ -144,18 +144,38 @@ async function extractPdfContentStreamsText(arrayBuffer) {
           curX += parseFloat(tdMatch[1]) || 0;
           curY += parseFloat(tdMatch[2]) || 0;
         }
-        const strMatches = op.match(/\(([^()\\]|\\.)*\)/g) || [];
-        if (strMatches.length > 0) {
-          const joined = strMatches
-            .map((m) => m.slice(1, -1).replace(/\\([()\\])/g, '$1'))
-            .join('');
-          if (joined.trim()) {
+        const tjArrMatch = op.match(/\[([\s\S]*?)\]\s*TJ/);
+        if (tjArrMatch) {
+          const parts = [];
+          const inner = tjArrMatch[1];
+          const segRe = /\(([^()\\]|\\.)*\)/g;
+          let sm;
+          while ((sm = segRe.exec(inner)) !== null) {
+            parts.push(sm[1].replace(/\\([()\\])/g, '$1'));
+          }
+          const joinedTj = parts.join('');
+          if (joinedTj.trim()) {
             positionedItems.push({
               x: curX,
               y: curY,
-              width: joined.length * 5,
-              str: joined,
+              width: Math.max(joinedTj.length * 5, 10),
+              str: joinedTj,
             });
+          }
+        } else {
+          const strMatches = op.match(/\(([^()\\]|\\.)*\)/g) || [];
+          if (strMatches.length > 0) {
+            const joined = strMatches
+              .map((m) => m.slice(1, -1).replace(/\\([()\\])/g, '$1'))
+              .join('');
+            if (joined.trim()) {
+              positionedItems.push({
+                x: curX,
+                y: curY,
+                width: Math.max(joined.length * 5, 10),
+                str: joined,
+              });
+            }
           }
         }
       }
@@ -178,6 +198,8 @@ function buildAoaFromPositionedItems(pagesItems) {
   let persistedRetekRange = null;
   let lastRouteForContinuation = null;
 
+  const allPreparedPages = [];
+
   for (const pageItems of pagesItems) {
     const linesMap = new Map();
     for (const it of pageItems) {
@@ -195,7 +217,7 @@ function buildAoaFromPositionedItems(pagesItems) {
         const tokWidth = tok.length * charW;
         const tokCenterX = tokStartX + tokWidth / 2;
         const tokRightX = tokStartX + tokWidth;
-        const yKey = Math.round(it.y / 3) * 3;
+        const yKey = Math.round(it.y / 4) * 4;
         if (!linesMap.has(yKey)) linesMap.set(yKey, []);
         linesMap.get(yKey).push({
           x: tokStartX,
@@ -208,8 +230,60 @@ function buildAoaFromPositionedItems(pagesItems) {
 
     const sortedYs = Array.from(linesMap.keys()).sort((a, b) => b - a);
     const lines = sortedYs.map((y) => linesMap.get(y).sort((a, b) => a.x - b.x));
+    allPreparedPages.push(lines);
+  }
 
-    // Busca encabezados en la página actual (incluyendo Route, Retek si existe y zonas CA, F1, F5, F3, RE, CH)
+  // Si ninguna página tiene encabezado explícito, infiere posiciones X de columnas desde filas con ruta y números
+  const hasExplicitHeaderAnywhere = allPreparedPages.some((lines) =>
+    lines.some((ln) => {
+      const ups = new Set(ln.map((t) => t.str.toUpperCase()));
+      const hasRt = ups.has('ROUTE') || ups.has('RUTA');
+      const zoneHits = ['CA', 'F1', 'F5', 'F3', 'RE', 'CH'].filter((z) => ups.has(z)).length;
+      return hasRt && zoneHits >= 2;
+    })
+  );
+
+  let inferredRanges = null;
+  if (!hasExplicitHeaderAnywhere) {
+    const sampleDataLines = [];
+    for (const lines of allPreparedPages) {
+      for (const ln of lines) {
+        const rt = ln.find((t) => isRouteToken(t.str));
+        const nums = ln.filter((t) => {
+          if (t === rt) return false;
+          const up = t.str.toUpperCase();
+          if (DATE_STR_RE.test(up) || DISTRO_RE.test(up)) return false;
+          return /^[-+]?\d+(?:,\d{3})*(?:\.\d+)?$/.test(t.str);
+        });
+        if (rt && nums.length >= 1) {
+          sampleDataLines.push({ rt, nums });
+        }
+      }
+    }
+    if (sampleDataLines.length > 0) {
+      const sortedNums = sampleDataLines[0].nums.slice().sort((a, b) => a.centerX - b.centerX);
+      const zoneNames = ['CA', 'F1', 'F5', 'F3', 'RE', 'CH'];
+      const ordered = [
+        { name: 'ROUTE', x: sampleDataLines[0].rt.x, centerX: sampleDataLines[0].rt.centerX, rightX: sampleDataLines[0].rt.rightX },
+        ...sortedNums.slice(0, zoneNames.length).map((n, i) => ({
+          name: zoneNames[i],
+          x: n.x,
+          centerX: n.centerX,
+          rightX: n.rightX,
+        })),
+      ].sort((a, b) => a.centerX - b.centerX);
+
+      inferredRanges = ordered.map((h, idx) => {
+        const prev = ordered[idx - 1];
+        const next = ordered[idx + 1];
+        const leftBound = prev ? (prev.centerX + h.centerX) / 2 : h.x - 50;
+        const rightBound = next ? (h.centerX + next.centerX) / 2 : h.rightX + 50;
+        return { name: h.name, leftBound, rightBound, centerX: h.centerX };
+      });
+    }
+  }
+
+  for (const lines of allPreparedPages) {
     let headerCols = null;
     let retekHeaderTok = null;
     for (const ln of lines) {
@@ -217,7 +291,7 @@ function buildAoaFromPositionedItems(pagesItems) {
       let foundRetek = null;
       for (const t of ln) {
         const up = t.str.toUpperCase();
-        if (up === 'ROUTE' && !found.ROUTE) found.ROUTE = t;
+        if ((up === 'ROUTE' || up === 'RUTA') && !found.ROUTE) found.ROUTE = t;
         if ((up === 'RETEK' || up === 'STORE' || up === 'TIENDA') && !foundRetek) {
           foundRetek = t;
         }
@@ -228,7 +302,8 @@ function buildAoaFromPositionedItems(pagesItems) {
         if (up === 'RE' && !found.RE) found.RE = t;
         if (up === 'CH' && !found.CH) found.CH = t;
       }
-      if (found.ROUTE && (found.CA || found.F1 || found.F3 || found.RE || found.CH)) {
+      const zoneCount = ['CA', 'F1', 'F5', 'F3', 'RE', 'CH'].filter((k) => Boolean(found[k])).length;
+      if (found.ROUTE && zoneCount >= 1) {
         headerCols = found;
         retekHeaderTok = foundRetek;
         break;
@@ -248,8 +323,8 @@ function buildAoaFromPositionedItems(pagesItems) {
       persistedColRanges = orderedHeaders.map((h, idx) => {
         const prev = orderedHeaders[idx - 1];
         const next = orderedHeaders[idx + 1];
-        const leftBound = prev ? (prev.centerX + h.centerX) / 2 : h.x - 40;
-        const rightBound = next ? (h.centerX + next.centerX) / 2 : h.rightX + 40;
+        const leftBound = prev ? (prev.centerX + h.centerX) / 2 : h.x - 45;
+        const rightBound = next ? (h.centerX + next.centerX) / 2 : h.rightX + 45;
         return { name: h.name, leftBound, rightBound, centerX: h.centerX };
       });
 
@@ -261,21 +336,20 @@ function buildAoaFromPositionedItems(pagesItems) {
       }
     }
 
-    const colRanges = persistedColRanges;
+    const colRanges = persistedColRanges || inferredRanges;
     if (!colRanges) continue;
 
     const routeRange = colRanges.find((r) => r.name === 'ROUTE') || null;
 
     for (const ln of lines) {
-      // Identifica la ruta de carga (columna Route), priorizando el token ubicado en la columna Route si existe
       let routeTok = null;
       if (routeRange) {
         routeTok =
           ln.find(
             (t) =>
               isRouteToken(t.str) &&
-              t.centerX >= routeRange.leftBound - 15 &&
-              t.centerX <= routeRange.rightBound + 15
+              t.centerX >= routeRange.leftBound - 25 &&
+              t.centerX <= routeRange.rightBound + 25
           ) || null;
       }
       if (!routeTok) {
@@ -295,13 +369,13 @@ function buildAoaFromPositionedItems(pagesItems) {
 
       const lineNumsByCol = { CA: 0, F1: 0, F5: 0, F3: 0, RE: 0, CH: 0 };
       let foundAnyNumOnLine = false;
+      const numericTokens = [];
 
       for (const t of ln) {
         if (routeTok && t === routeTok) continue;
         const up = t.str.toUpperCase();
         if (DATE_STR_RE.test(up) || DISTRO_RE.test(up)) continue;
 
-        // Si el token cae dentro de la columna RETEK (tienda), no se suma como cantidad de zona
         if (
           persistedRetekRange &&
           t.centerX >= persistedRetekRange.leftBound &&
@@ -315,6 +389,9 @@ function buildAoaFromPositionedItems(pagesItems) {
         const val = parseFloat(cleanedNum);
         if (!Number.isFinite(val)) continue;
 
+        numericTokens.push({ ...t, val });
+        foundAnyNumOnLine = true;
+
         const matchedRange =
           colRanges.find(
             (r) =>
@@ -325,8 +402,16 @@ function buildAoaFromPositionedItems(pagesItems) {
 
         if (matchedRange && lineNumsByCol[matchedRange.name] !== undefined) {
           lineNumsByCol[matchedRange.name] += val;
-          foundAnyNumOnLine = true;
         }
+      }
+
+      // Si las columnas detectadas no cubrieron ningún número de la línea, reparte los números en orden de zonas
+      const sumMappedZones = Object.values(lineNumsByCol).reduce((a, b) => a + b, 0);
+      if (foundAnyNumOnLine && sumMappedZones === 0 && numericTokens.length > 0) {
+        const zoneOrder = ['CA', 'F1', 'F5', 'F3', 'RE', 'CH'];
+        numericTokens.slice(0, zoneOrder.length).forEach((nt, i) => {
+          lineNumsByCol[zoneOrder[i]] += nt.val;
+        });
       }
 
       if (routeTok) {
@@ -344,7 +429,6 @@ function buildAoaFromPositionedItems(pagesItems) {
           ]);
         }
       } else if (foundAnyNumOnLine && lastRouteForContinuation) {
-        // Fila de tienda (RETEK) bajo la misma ruta o continuación cortada entre páginas: suma sus zonas a la ruta activa
         parsedRows.push([
           lastRouteForContinuation,
           lineNumsByCol.CA,
@@ -366,9 +450,14 @@ async function extractTextFromPdfBuffer(arrayBuffer) {
   let pagesItems = [];
   try {
     const pdfjsLib = await import(/* @vite-ignore */ 'pdfjs-dist/legacy/build/pdf.mjs');
+    if (pdfjsLib.GlobalWorkerOptions && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = '';
+    }
     const loadingTask = pdfjsLib.getDocument({
       data: new Uint8Array(arrayBuffer),
       disableWorker: true,
+      useWorkerFetch: false,
+      isEvalSupported: false,
     });
     const pdf = await loadingTask.promise;
     for (let p = 1; p <= pdf.numPages; p++) {
