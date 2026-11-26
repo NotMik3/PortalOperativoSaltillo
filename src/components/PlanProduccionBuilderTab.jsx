@@ -50,7 +50,14 @@ function findHeaderAndCols(rows) {
     }
   }
 
-  const required = ['CA', 'F1', 'F5', 'F3', 'CH', 'RE', 'FV'];
+  if (colIndexByName.F5 === undefined && colIndexByName.P5 !== undefined) {
+    colIndexByName.F5 = colIndexByName.P5;
+  }
+  if (colIndexByName.F5 === undefined) {
+    colIndexByName.F5 = colIndexByName.F3 !== undefined ? colIndexByName.F3 : 0;
+  }
+
+  const required = ['CA', 'F1', 'F3', 'CH', 'RE', 'FV'];
   const missing = required.filter((k) => colIndexByName[k] === undefined);
   if (missing.length > 0) {
     throw new Error(`Faltan columnas requeridas: ${missing.join(', ')}.`);
@@ -60,83 +67,67 @@ function findHeaderAndCols(rows) {
 }
 
 function parseZoneInquiryPdfRows(pagesText) {
-  const columns = [
-    'T/D',
-    'Route',
-    'Creation Date',
-    'Dest',
-    'Distros',
-    'C9',
-    'CA',
-    'ec',
-    'F1',
-    'P5',
-    'F3',
-    'RE',
-    'CH',
-    'FV',
-    'CN',
-    'EV',
-    'PO',
-  ];
-
-  const colRouteIdx = 1;
-  const colIndexByName = {
-    CA: 6,
-    F1: 8,
-    P5: 9,
-    F3: 10,
-    RE: 11,
-    CH: 12,
-    FV: 13,
-  };
-
+  const columns = ['Route', 'CA', 'F1', 'F5', 'F3', 'CH', 'RE', 'FV'];
   const parsedRows = [];
 
   for (const tokens of pagesText) {
-    const clean = (tokens || [])
-      .map((t) => String(t ?? '').trim())
-      .filter((t) => {
-        if (!t || t === '|' || t === ',') return false;
-        const up = t.toUpperCase();
-        if (
-          up === 'ZONE INQUIRY' ||
-          up === 'FECHA CONSULTA' ||
-          /^\d{2}-[A-Z]{3}-\d{2}$/.test(up) ||
-          /^\d{2}:\d{2}:\d{2}$/.test(up) ||
-          up === 'FROM TSP' ||
-          up === 'FROM TSF' ||
-          up === 'LINEA DE SURTIDO' ||
-          up === 'TOTAL:' ||
-          up === '/D' ||
-          up === 'T/D' ||
-          up === 'ROUTE' ||
-          up === 'CREATION DATE' ||
-          up === 'DEST' ||
-          up === 'DISTROS' ||
-          up === 'C9' ||
-          up === 'CA' ||
-          up === 'EC' ||
-          up === 'CC' ||
-          up === 'CE' ||
-          up === 'F1' ||
-          up === 'P1' ||
-          up === 'P5' ||
-          up === 'F3' ||
-          up === 'RE' ||
-          up === 'CH' ||
-          up === 'FV' ||
-          up === 'PV' ||
-          up === 'CN' ||
-          up === 'EV' ||
-          up === 'PO' ||
-          up === 'P' ||
-          up === 'T'
-        ) {
-          return false;
-        }
-        return true;
-      });
+    const flatTokens = [];
+    for (const rawTok of tokens || []) {
+      const pieces = String(rawTok ?? '')
+        .split(/[\s|,]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      flatTokens.push(...pieces);
+    }
+
+    const clean = flatTokens.filter((t) => {
+      const up = t.toUpperCase();
+      if (
+        up === 'ZONE' ||
+        up === 'INQUIRY' ||
+        up === 'FECHA' ||
+        up === 'CONSULTA' ||
+        /^\d{2}-[A-Z]{3}-\d{2}$/.test(up) ||
+        /^\d{2}:\d{2}:\d{2}$/.test(up) ||
+        up === 'FROM' ||
+        up === 'TSP' ||
+        up === 'TSF' ||
+        up === 'LINEA' ||
+        up === 'DE' ||
+        up === 'SURTIDO' ||
+        up === 'TOTAL:' ||
+        up === 'TOTAL' ||
+        up === '/D' ||
+        up === 'T/D' ||
+        up === 'ROUTE' ||
+        up === 'CREATION' ||
+        up === 'DATE' ||
+        up === 'DEST' ||
+        up === 'DISTROS' ||
+        up === 'C9' ||
+        up === 'CA' ||
+        up === 'EC' ||
+        up === 'CC' ||
+        up === 'CE' ||
+        up === 'F1' ||
+        up === 'P1' ||
+        up === 'P5' ||
+        up === 'F5' ||
+        up === 'F3' ||
+        up === 'RE' ||
+        up === 'CH' ||
+        up === 'FV' ||
+        up === 'PV' ||
+        up === 'CN' ||
+        up === 'EV' ||
+        up === 'PO' ||
+        up === 'P' ||
+        up === 'T'
+      ) {
+        return false;
+      }
+      return true;
+    });
 
     let idx = 0;
     while (idx < clean.length) {
@@ -152,7 +143,14 @@ function parseZoneInquiryPdfRows(pagesText) {
           if (ROUTE_CODE_RE.test(curUp) && !DATE_STR_RE.test(curUp) && !DISTRO_RE.test(curUp)) {
             break;
           }
-          if (DATE_STR_RE.test(curUp) || DISTRO_RE.test(curUp) || curUp.includes('NOV-26')) {
+          if (
+            DATE_STR_RE.test(curUp) ||
+            DISTRO_RE.test(curUp) ||
+            curUp.includes('NOV-26') ||
+            curUp.includes('3735') ||
+            curUp.includes('3736') ||
+            curUp === '004'
+          ) {
             idx += 1;
             continue;
           }
@@ -161,27 +159,19 @@ function parseZoneInquiryPdfRows(pagesText) {
             nums.push(n);
           }
           idx += 1;
-          if (nums.length >= 9) break;
+          if (nums.length >= 8) break;
         }
 
+        // En el reporte con espacios por ruta: [C9, CA, F1, P5, F3, RE, CH, FV]
         const ca = nums.length >= 2 ? nums[1] : 0;
         const f1 = nums.length >= 3 ? nums[2] : 0;
-        const f5 = nums.length >= 5 ? nums[4] : 0;
+        const f5 = nums.length >= 4 ? nums[3] : 0;
         const f3 = nums.length >= 5 ? nums[4] : 0;
         const re = nums.length >= 6 ? nums[5] : 0;
         const ch = nums.length >= 7 ? nums[6] : 0;
         const fv = nums.length >= 8 ? nums[7] : 0;
 
-        const rowArr = new Array(columns.length).fill('');
-        rowArr[colRouteIdx] = ruta;
-        rowArr[colIndexByName.CA] = ca;
-        rowArr[colIndexByName.F1] = f1;
-        rowArr[colIndexByName.F5] = f5;
-        rowArr[colIndexByName.F3] = f3;
-        rowArr[colIndexByName.RE] = re;
-        rowArr[colIndexByName.CH] = ch;
-        rowArr[colIndexByName.FV] = fv;
-        parsedRows.push(rowArr);
+        parsedRows.push([ruta, ca, f1, f5, f3, ch, re, fv]);
       } else {
         idx += 1;
       }
