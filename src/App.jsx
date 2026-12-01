@@ -1278,22 +1278,24 @@ export default function App() {
       if (item?.turno) {
         return String(item.turno).toLowerCase() === String(activeShift?.id || '').toLowerCase();
       }
-      // Si el registro de tienda no tiene hora específica, se muestra en todos los turnos y en General
       return true;
     };
 
-    const closedFiltered = (storesData.closedStores || []).filter(matchStoreShift);
+    const closedFiltered = storesData.closedStores || [];
     const openingsFiltered = (storesData.openingsStores || []).filter(
-      (o) =>
-        String(o.estatus || '').trim().toUpperCase() === 'PENDIENTE' &&
-        matchStoreShift(o)
+      (o) => String(o.estatus || '').trim().toUpperCase() === 'PENDIENTE'
     );
+    const deliveredOpeningsList = (storesData.openingsStores || []).filter((o) =>
+      String(o.estatus || '').trim().toUpperCase().includes('ENTREGAD')
+    );
+    const recentDeliveredOpenings = [...deliveredOpeningsList].reverse().slice(0, 3);
     const beerFiltered = (beerStores || []).filter(matchStoreShift);
     const topFneFiltered = (topFneStores || []).filter(matchStoreShift);
 
     return {
       closedFiltered,
       openingsFiltered,
+      recentDeliveredOpenings,
       beerFiltered,
       topFneFiltered,
     };
@@ -2380,7 +2382,10 @@ export default function App() {
                           dashboardStoresByShift.closedFiltered.map((st) => (
                             <div key={st.id} className="py-2 flex items-center justify-between gap-2">
                               <div className="flex items-center gap-2 truncate">
-                                <span className="w-2.5 h-2.5 rounded-full bg-red-600 shrink-0" />
+                                <span
+                                  title="No se pueden surtir"
+                                  className="w-2.5 h-2.5 rounded-full bg-red-600 animate-pulse shrink-0"
+                                />
                                 <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
                                   {st.retek || '—'}
                                 </span>
@@ -2388,9 +2393,6 @@ export default function App() {
                                   {st.tienda || '—'}
                                 </span>
                               </div>
-                              <span className="text-[10px] text-slate-400 shrink-0">
-                                {st.fechaAviso || ''}
-                              </span>
                             </div>
                           ))
                         )}
@@ -2418,61 +2420,94 @@ export default function App() {
                         {pendingOpenings.length === 0 ? (
                           <div className="py-3 text-slate-400">Sin aperturas pendientes.</div>
                         ) : (
-                          (() => {
-                            const withDays = pendingOpenings.filter(
-                              (o) => typeof o.diasRestantesEntrega === 'number'
-                            );
-                            const sortedByProximity = [...withDays].sort(
-                              (a, b) => a.diasRestantesEntrega - b.diasRestantesEntrega
-                            );
-                            const closestId = sortedByProximity[0]?.id || null;
+                          pendingOpenings.map((op) => {
+                            const hasDays = typeof op.diasRestantesEntrega === 'number';
+                            const isDayZero = hasDays && op.diasRestantesEntrega === 0;
+                            const isUpcomingOrange =
+                              hasDays && op.diasRestantesEntrega > 0 && op.diasRestantesEntrega <= 3;
+                            const isAlertRow = isDayZero || isUpcomingOrange;
 
-                            return pendingOpenings.map((op) => {
-                              const isClosest = op.id === closestId;
-                              return (
-                                <div
-                                  key={op.id}
-                                  className={`flex items-center justify-between gap-2 ${
-                                    isClosest
-                                      ? 'py-2.5 px-2 my-1 rounded-lg bg-amber-50/90 dark:bg-amber-950/40 border border-oxxoYellow shadow-sm'
-                                      : 'py-2'
-                                  }`}
-                                >
-                                  <div className={isClosest ? 'truncate font-extrabold' : 'truncate'}>
-                                    <span
-                                      className={`font-mono font-bold text-slate-800 dark:text-slate-100 mr-1.5 ${
-                                        isClosest ? 'text-sm text-oxxoRed' : ''
-                                      }`}
-                                    >
-                                      {op.retek || '—'}
-                                    </span>
-                                    <span
-                                      className={
-                                        isClosest
-                                          ? 'text-sm font-black text-slate-900 dark:text-white'
-                                          : 'text-slate-600 dark:text-slate-300'
-                                      }
-                                    >
-                                      {op.tienda || '—'}
-                                    </span>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => setSidebarTab('tiendas')}
-                                    className={`rounded bg-yellow-400 text-slate-900 font-mono font-extrabold shrink-0 ${
-                                      isClosest ? 'px-2.5 py-1 text-xs' : 'px-2 py-0.5 text-[10px]'
+                            return (
+                              <div
+                                key={op.id}
+                                className={`flex items-center justify-between gap-2 transition ${
+                                  isDayZero
+                                    ? 'py-2.5 px-2.5 my-1 rounded-lg bg-red-100/90 dark:bg-red-950/60 border border-red-500 shadow-sm animate-pulse'
+                                    : isUpcomingOrange
+                                    ? 'py-2.5 px-2.5 my-1 rounded-lg bg-orange-100/90 dark:bg-orange-950/50 border border-orange-500 shadow-sm animate-pulse'
+                                    : 'py-2'
+                                }`}
+                              >
+                                <div className={isAlertRow ? 'truncate font-extrabold' : 'truncate'}>
+                                  <span
+                                    className={`font-mono font-bold mr-1.5 ${
+                                      isDayZero
+                                        ? 'text-sm text-red-700 dark:text-red-300'
+                                        : isUpcomingOrange
+                                        ? 'text-sm text-orange-700 dark:text-orange-300'
+                                        : 'text-slate-800 dark:text-slate-100'
                                     }`}
                                   >
-                                    <span className="animate-pulse">
-                                      {typeof op.diasRestantesEntrega === 'number'
-                                        ? `${op.diasRestantesEntrega}d`
-                                        : 'Abrir'}
-                                    </span>
-                                  </button>
+                                    {op.retek || '—'}
+                                  </span>
+                                  <span
+                                    className={
+                                      isAlertRow
+                                        ? 'text-sm font-black text-slate-900 dark:text-white'
+                                        : 'text-slate-600 dark:text-slate-300'
+                                    }
+                                  >
+                                    {op.tienda || '—'}
+                                  </span>
                                 </div>
-                              );
-                            });
-                          })()
+                                <button
+                                  type="button"
+                                  onClick={() => setSidebarTab('tiendas')}
+                                  className={`rounded font-mono font-extrabold shrink-0 ${
+                                    isDayZero
+                                      ? 'bg-red-600 text-white px-2.5 py-1 text-xs animate-pulse'
+                                      : isUpcomingOrange
+                                      ? 'bg-orange-500 text-white px-2.5 py-1 text-xs animate-pulse'
+                                      : 'bg-yellow-400 text-slate-900 px-2 py-0.5 text-[10px]'
+                                  }`}
+                                >
+                                  <span>
+                                    {hasDays
+                                      ? op.diasRestantesEntrega === 0
+                                        ? 'Día 0'
+                                        : `${op.diasRestantesEntrega}d`
+                                      : 'Abrir'}
+                                  </span>
+                                </button>
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+
+                      <div className="pt-2.5 mt-2 border-t border-slate-200/80 dark:border-slate-800 space-y-1.5 text-xs">
+                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          Historial
+                        </div>
+                        {(dashboardStoresByShift.recentDeliveredOpenings || []).length === 0 ? (
+                          <div className="text-[11px] text-slate-400">Sin aperturas entregadas recientes.</div>
+                        ) : (
+                          (dashboardStoresByShift.recentDeliveredOpenings || []).map((del) => (
+                            <div
+                              key={`hist-op-${del.id}`}
+                              className="flex items-center justify-between gap-2 py-1 text-[11px] text-slate-600 dark:text-slate-300"
+                            >
+                              <div className="truncate">
+                                <span className="font-mono font-bold text-slate-800 dark:text-slate-100 mr-1.5">
+                                  {del.retek || '—'}
+                                </span>
+                                <span className="truncate">{del.tienda || '—'}</span>
+                              </div>
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 text-[10px] font-bold shrink-0">
+                                Entregada
+                              </span>
+                            </div>
+                          ))
                         )}
                       </div>
                     </div>
