@@ -214,7 +214,7 @@ export default function CumplimientoWowTab({ activeShift = null }) {
                 onClick={() => setAreaFilter(ar)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
                   areaFilter === ar
-                    ? 'bg-oxxoYellow text-slate-900 shadow-sm'
+                    ? 'bg-oxxoRed text-white shadow-md ring-2 ring-oxxoRed/40'
                     : 'bg-white/15 hover:bg-white/25 text-white'
                 }`}
               >

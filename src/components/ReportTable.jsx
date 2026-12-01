@@ -426,7 +426,7 @@ export default function ReportTable({
               onClick={() => onSelectArea && onSelectArea('piezas')}
               className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition ${
                 activeArea === 'piezas'
-                  ? 'bg-oxxoYellow text-slate-900 shadow-sm'
+                  ? 'bg-oxxoRed text-white shadow-md ring-2 ring-oxxoRed/40'
                   : 'bg-white/15 hover:bg-white/25 text-white'
               }`}
             >
@@ -439,7 +439,7 @@ export default function ReportTable({
               onClick={() => onSelectArea && onSelectArea('refri')}
               className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition ${
                 activeArea === 'refri'
-                  ? 'bg-oxxoYellow text-slate-900 shadow-sm'
+                  ? 'bg-oxxoRed text-white shadow-md ring-2 ring-oxxoRed/40'
                   : 'bg-white/15 hover:bg-white/25 text-white'
               }`}
             >
@@ -452,7 +452,7 @@ export default function ReportTable({
               onClick={() => onSelectArea && onSelectArea('cajas')}
               className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition ${
                 activeArea === 'cajas'
-                  ? 'bg-oxxoYellow text-slate-900 shadow-sm'
+                  ? 'bg-oxxoRed text-white shadow-md ring-2 ring-oxxoRed/40'
                   : 'bg-white/15 hover:bg-white/25 text-white'
               }`}
             >
@@ -467,7 +467,7 @@ export default function ReportTable({
               onClick={() => setShowColumnFilters((prev) => !prev)}
               className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-lg border transition ${
                 showColumnFilters
-                  ? 'bg-oxxoYellow text-slate-900 border-oxxoYellow'
+                  ? 'bg-oxxoRed text-white shadow-md ring-2 ring-oxxoRed/40'
                   : 'bg-white/15 hover:bg-white/25 text-white border-white/40'
               }`}
             >

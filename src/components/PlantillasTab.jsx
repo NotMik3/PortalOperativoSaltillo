@@ -496,7 +496,7 @@ export default function PlantillasTab({
                 onClick={() => onSelectTurno && onSelectTurno(tr)}
                 className={`px-3.5 py-2 rounded-lg text-xs font-extrabold uppercase tracking-wide transition ${
                   isTrAct
-                    ? 'bg-oxxoYellow text-slate-900 shadow-sm'
+                    ? 'bg-oxxoRed text-white shadow-md ring-2 ring-oxxoRed/40'
                     : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
                 }`}
               >
@@ -521,8 +521,8 @@ export default function PlantillasTab({
                 }}
                 className={`px-4 py-2 rounded-lg text-xs font-extrabold uppercase tracking-wide transition ${
                   isAct
-                    ? 'bg-oxxoRed text-white shadow-sm'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:border-oxxoRed'
+                    ? 'bg-oxxoRed text-white shadow-md ring-2 ring-oxxoRed/40'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
                 }`}
               >
                 {ar}

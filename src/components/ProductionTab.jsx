@@ -404,7 +404,7 @@ export default function ProductionTab({
                     onClick={() => setShiftFilter(opt)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
                       shiftFilter === opt || (opt === 'General' && shiftFilter === 'TODOS')
-                        ? 'bg-oxxoYellow text-slate-900 shadow-sm'
+                        ? 'bg-oxxoRed text-white shadow-md ring-2 ring-oxxoRed/40'
                         : 'bg-white/15 hover:bg-white/25 text-white'
                     }`}
                   >

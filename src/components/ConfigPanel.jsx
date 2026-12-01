@@ -113,18 +113,18 @@ export const DEFAULT_AVANCE_RULES = [
 ];
 
 const GENERAL_CONFIG_TABS = [
-  { id: 'cedis', label: 'CEDIS', icon: Building2, activeClass: 'bg-oxxoRed text-white' },
-  { id: 'apariencia', label: 'Personalización', icon: Palette, activeClass: 'bg-oxxoDark text-white' },
-  { id: 'turnos', label: 'Rol de turnos', icon: Clock, activeClass: 'bg-emerald-700 text-white' },
+  { id: 'cedis', label: 'CEDIS', icon: Building2 },
+  { id: 'apariencia', label: 'Personalización', icon: Palette },
+  { id: 'turnos', label: 'Rol de turnos', icon: Clock },
 ];
 
 const MODULE_CONFIG_TABS = [
-  { id: 'avance', label: 'Avance de producción', group: 'Mesa de control', icon: Layers, activeClass: 'bg-oxxoRed text-white' },
-  { id: 'tiendas', label: 'Aperturas / tiendas cerradas', group: 'Mesa de control', icon: Store, activeClass: 'bg-oxxoYellow text-slate-900' },
-  { id: 'faltante', label: 'Faltante operativo', group: 'Analistas', icon: Layers, activeClass: 'bg-oxxoRed text-white' },
-  { id: 'asistencia', label: 'Asistencia', group: 'Analistas', icon: Clock, activeClass: 'bg-oxxoRed text-white' },
-  { id: 'calendario', label: 'Calendario', group: 'Analistas', icon: Clock, activeClass: 'bg-oxxoRed text-white' },
-  { id: 'wow', label: 'Cumplimiento WOW', group: 'Coordinación', icon: Layers, activeClass: 'bg-emerald-700 text-white' },
+  { id: 'avance', label: 'Avance de producción', group: 'Mesa de control', icon: Layers },
+  { id: 'tiendas', label: 'Aperturas / tiendas cerradas', group: 'Mesa de control', icon: Store },
+  { id: 'faltante', label: 'Faltante operativo', group: 'Analistas', icon: Layers },
+  { id: 'asistencia', label: 'Asistencia', group: 'Analistas', icon: Clock },
+  { id: 'calendario', label: 'Calendario', group: 'Analistas', icon: Clock },
+  { id: 'wow', label: 'Cumplimiento WOW', group: 'Coordinación', icon: Layers },
 ];
 
 const ALL_CONFIG_TABS = [...GENERAL_CONFIG_TABS, ...MODULE_CONFIG_TABS];
@@ -353,61 +353,56 @@ export default function ConfigPanel({
         </div>
       </div>
 
-      {/* Separación clara entre Configuración General del Portal y Configuración por Módulo */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 p-3 space-y-2">
-          <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-            Configuración general del portal
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {GENERAL_CONFIG_TABS.map((tab) => {
-              const IconComponent = tab.icon;
-              const isActive = activeConfigTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveConfigTab(tab.id)}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition ${
-                    isActive
-                      ? `${tab.activeClass} shadow-sm`
-                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:border-oxxoRed'
-                  }`}
-                >
-                  <IconComponent className="w-3.5 h-3.5" />
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
+      {/* Configuración general del portal vs Configuración de módulos */}
+      <div className="flex flex-col gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-bold text-slate-500 dark:text-slate-400 mr-1">
+            Portal:
+          </span>
+          {GENERAL_CONFIG_TABS.map((tab) => {
+            const IconComponent = tab.icon;
+            const isActive = activeConfigTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveConfigTab(tab.id)}
+                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition ${
+                  isActive
+                    ? 'bg-oxxoRed text-white shadow-md ring-2 ring-oxxoRed/40'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                <IconComponent className="w-3.5 h-3.5" />
+                {tab.label}
+              </button>
+            );
+          })}
         </div>
 
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 p-3 space-y-2">
-          <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-            Configuración por módulo
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {MODULE_CONFIG_TABS.map((tab) => {
-              const IconComponent = tab.icon;
-              const isActive = activeConfigTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveConfigTab(tab.id)}
-                  className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold transition ${
-                    isActive
-                      ? `${tab.activeClass} shadow-sm`
-                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:border-oxxoRed'
-                  }`}
-                >
-                  <IconComponent className="w-3.5 h-3.5" />
-                  <span>{tab.label}</span>
-                  <span className="text-[10px] opacity-75">({tab.group})</span>
-                </button>
-              );
-            })}
-          </div>
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+          <span className="text-xs font-bold text-slate-500 dark:text-slate-400 mr-1">
+            Módulos:
+          </span>
+          {MODULE_CONFIG_TABS.map((tab) => {
+            const IconComponent = tab.icon;
+            const isActive = activeConfigTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveConfigTab(tab.id)}
+                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition ${
+                  isActive
+                    ? 'bg-oxxoRed text-white shadow-md ring-2 ring-oxxoRed/40'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                <IconComponent className="w-3.5 h-3.5" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 

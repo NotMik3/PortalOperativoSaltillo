@@ -289,7 +289,7 @@ export default function StoresTab({
                   onClick={() => setSubTab('cerradas')}
                   className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition ${
                     subTab === 'cerradas'
-                      ? 'bg-oxxoYellow text-slate-900 shadow-sm'
+                      ? 'bg-oxxoRed text-white shadow-md ring-2 ring-oxxoRed/40'
                       : 'bg-white/15 hover:bg-white/25 text-white'
                   }`}
                 >
@@ -302,7 +302,7 @@ export default function StoresTab({
                   onClick={() => setSubTab('aperturas')}
                   className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition ${
                     subTab === 'aperturas'
-                      ? 'bg-oxxoYellow text-slate-900 shadow-sm'
+                      ? 'bg-oxxoRed text-white shadow-md ring-2 ring-oxxoRed/40'
                       : 'bg-white/15 hover:bg-white/25 text-white'
                   }`}
                 >
@@ -315,7 +315,7 @@ export default function StoresTab({
                   onClick={() => setSubTab('cerveza')}
                   className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition ${
                     subTab === 'cerveza'
-                      ? 'bg-oxxoYellow text-slate-900 shadow-sm'
+                      ? 'bg-oxxoRed text-white shadow-md ring-2 ring-oxxoRed/40'
                       : 'bg-white/15 hover:bg-white/25 text-white'
                   }`}
                 >
@@ -328,7 +328,7 @@ export default function StoresTab({
                   onClick={() => setSubTab('top_fne')}
                   className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition ${
                     subTab === 'top_fne'
-                      ? 'bg-oxxoYellow text-slate-900 shadow-sm'
+                      ? 'bg-oxxoRed text-white shadow-md ring-2 ring-oxxoRed/40'
                       : 'bg-white/15 hover:bg-white/25 text-white'
                   }`}
                 >
@@ -343,7 +343,7 @@ export default function StoresTab({
                   onClick={() => setShowColumnFilters((prev) => !prev)}
                   className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-lg border transition ${
                     showColumnFilters
-                      ? 'bg-oxxoYellow text-slate-900 border-oxxoYellow'
+                      ? 'bg-oxxoRed text-white shadow-md ring-2 ring-oxxoRed/40'
                       : 'bg-white/15 hover:bg-white/25 text-white border-white/40'
                   }`}
                 >
