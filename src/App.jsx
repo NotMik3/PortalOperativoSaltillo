@@ -1020,17 +1020,48 @@ export default function App() {
       const t2Val = Number(productionData?.shiftTotals?.['2do Turno']?.[ar.key]) || 0;
       const t3Val = Number(productionData?.shiftTotals?.['3er Turno']?.[ar.key]) || 0;
 
+      const shiftBreakdown = [
+        {
+          id: '1er Turno',
+          short: '1er T.',
+          colorHex: '#FFFF00',
+          val: t1Val,
+          meta: Number(pByShift['1er Turno']?.[ar.key]) || 0,
+          pct:
+            (Number(pByShift['1er Turno']?.[ar.key]) || 0) > 0
+              ? ((t1Val / (Number(pByShift['1er Turno']?.[ar.key]) || 1)) * 100).toFixed(1)
+              : '0.0',
+        },
+        {
+          id: '2do Turno',
+          short: '2do T.',
+          colorHex: '#00FF00',
+          val: t2Val,
+          meta: Number(pByShift['2do Turno']?.[ar.key]) || 0,
+          pct:
+            (Number(pByShift['2do Turno']?.[ar.key]) || 0) > 0
+              ? ((t2Val / (Number(pByShift['2do Turno']?.[ar.key]) || 1)) * 100).toFixed(1)
+              : '0.0',
+        },
+        {
+          id: '3er Turno',
+          short: '3er T.',
+          colorHex: '#00B0F0',
+          val: t3Val,
+          meta: Number(pByShift['3er Turno']?.[ar.key]) || 0,
+          pct:
+            (Number(pByShift['3er Turno']?.[ar.key]) || 0) > 0
+              ? ((t3Val / (Number(pByShift['3er Turno']?.[ar.key]) || 1)) * 100).toFixed(1)
+              : '0.0',
+        },
+      ];
+
       const surtido = productionData
         ? isAllTurns
           ? t1Val + t2Val + t3Val
           : Number(productionData.shiftTotals?.[shiftKey]?.[ar.key]) || 0
         : 0;
 
-      // Acumulado para calcular el restante según turno:
-      // 1er turno: solo lo del 1er turno
-      // 2do turno: total 1er turno + lo que se lleva al momento en 2do turno
-      // 3er turno: turnos anteriores (1er + 2do) + lo que se lleva al momento en 3er turno
-      // General: acumulado de los 3 turnos
       const surtidoParaRestante = !productionData
         ? 0
         : isAllTurns
@@ -1049,11 +1080,19 @@ export default function App() {
           (Number(pByShift['2do Turno']?.[ar.key]) || 0) +
           (Number(pByShift['3er Turno']?.[ar.key]) || 0)
         : Number(pByShift[shiftKey]?.[ar.key]) || 0;
-      const baseObjetivo = demanda > 0 ? demanda : metaASurtir;
+
+      const baseObjetivo = isAllTurns
+        ? demanda > 0
+          ? demanda
+          : metaASurtir
+        : metaASurtir > 0
+        ? metaASurtir
+        : demanda;
+
       const restante = Math.max(0, baseObjetivo - surtidoParaRestante);
       const avanceAlMomento = Math.max(0, baseObjetivo - restante);
       const surtidoPct =
-        baseObjetivo > 0 ? Math.min(100, (avanceAlMomento / baseObjetivo) * 100).toFixed(1) : '0.0';
+        baseObjetivo > 0 ? Math.min(100, (surtido / baseObjetivo) * 100).toFixed(1) : '0.0';
       const restantePct =
         baseObjetivo > 0 ? Math.max(0, (restante / baseObjetivo) * 100).toFixed(1) : '0.0';
       const areaLastThree = productionData?.lastThreePainted?.[ar.key] || [];
@@ -1073,6 +1112,7 @@ export default function App() {
         restantePct,
         currentRoute,
         recentRoutes,
+        shiftBreakdown,
       };
     });
   }, [productionData, activeShift, manualGoalsByShift]);
@@ -1949,22 +1989,64 @@ export default function App() {
           {sidebarTab === 'dashboard' && (
             <section className="space-y-6">
 
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 grid-flow-dense gap-4 items-stretch">
-                {/* Columna 1 (3 cols): Demanda por área + Surtidores por área adaptados al alto completo */}
-                <div className="xl:col-span-3 flex flex-col gap-4">
-                  <div className="flex-1 flex flex-col justify-between space-y-2.5 bg-white/75 dark:bg-slate-900/65 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 shadow-sm">
-                    <div className="grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-1 gap-2.5 flex-1 content-between">
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-6 items-stretch">
+                {/* Columna 1 (3 cols): Demanda + Surtidores por área extendido hasta alinear con Faltante operativo */}
+                <div className="xl:col-span-3 py-1.5 flex flex-col justify-between space-y-5">
+                  <div className="space-y-3 pb-4 border-b border-slate-200/80 dark:border-slate-800/80">
+  <div className="grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-1 gap-3 pt-0.5">
+                      {Boolean(activeShift?.isGeneral) && (
+                        <div className="rounded-xl border border-oxxoRed/40 dark:border-oxxoYellow/40 bg-white/90 dark:bg-slate-900/90 px-3 py-2.5 shadow-sm space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-black uppercase tracking-wider text-oxxoRed dark:text-oxxoYellow">
+                              Acumulado al momento
+                            </span>
+                            <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                              vs Demanda total
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-3 gap-1.5 text-center">
+                            {dashboardAreaBreakdown.map((item) => {
+                              const demVal = Number(item.demanda) || 0;
+                              const surtVal = Number(item.surtido) || 0;
+                              const pctDem =
+                                demVal > 0 ? ((surtVal / demVal) * 100).toFixed(1) : '0.0';
+                              return (
+                                <div
+                                  key={`acc-top-${item.key}`}
+                                  className="rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 px-1.5 py-1.5"
+                                >
+                                  <div className="text-[10px] font-extrabold uppercase text-slate-600 dark:text-slate-300">
+                                    {item.label}
+                                  </div>
+                                  <div className="text-sm font-black text-emerald-600 dark:text-emerald-400 leading-tight">
+                                    {surtVal.toLocaleString('es-MX')}
+                                  </div>
+                                  <div className="text-[10px] font-mono font-extrabold text-oxxoRed dark:text-oxxoYellow">
+                                    {pctDem}%
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
                       {dashboardAreaBreakdown.map((ar) => {
-                        const objetivoRef = Number(ar.demanda) > 0 ? Number(ar.demanda) : Number(ar.metaASurtir);
-                        const restanteVal = Math.max(0, Number(ar.restante) || 0);
-                        const surtidoMomentoVal =
-                          objetivoRef > 0
-                            ? Math.max(0, Math.min(objetivoRef, objetivoRef - restanteVal))
-                            : Math.max(0, Number(ar.surtido) || 0);
+                        const isGeneralMode = Boolean(activeShift?.isGeneral);
+                        const objetivoRef = isGeneralMode
+                          ? Number(ar.demanda) > 0
+                            ? Number(ar.demanda)
+                            : Number(ar.metaASurtir)
+                          : Number(ar.metaASurtir) > 0
+                          ? Number(ar.metaASurtir)
+                          : Number(ar.demanda);
+                        const surtidoMomentoVal = Math.max(0, Number(ar.surtido) || 0);
                         const pctNum =
                           objetivoRef > 0
                             ? Math.min(100, Math.max(0, (surtidoMomentoVal / objetivoRef) * 100))
                             : 0;
+                        const pctExactStr =
+                          objetivoRef > 0 ? ((surtidoMomentoVal / objetivoRef) * 100).toFixed(1) : '0.0';
                         const barColorClass = 'theme-gradient-bar';
                         const surtTextColorClass =
                           pctNum < 25
@@ -1985,69 +2067,58 @@ export default function App() {
                         return (
                           <div
                             key={ar.key}
-                            className="py-2 px-2 rounded-lg bg-white/70 dark:bg-slate-950/45 border border-slate-200/60 dark:border-slate-800/70 flex flex-col justify-between space-y-1.5"
+                            className="py-2.5 px-1.5 border-b border-slate-200/70 dark:border-slate-800/70 flex flex-col space-y-2"
                           >
                             <div className="flex items-center justify-between gap-2">
                               <div
                                 onClick={() => setSidebarTab('produccion')}
-                                className="cursor-pointer flex items-center gap-1.5 min-w-0"
+                                className="cursor-pointer flex items-center gap-1.5 truncate"
                               >
                                 <AreaIcon className="w-3.5 h-3.5 text-oxxoRed shrink-0" />
-                                <span className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-100 truncate">
+                                <span className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-100">
                                   {ar.label}
                                 </span>
-                                <span className="text-xs font-black text-oxxoRed shrink-0">
+                                <span className="text-xs font-black text-oxxoRed">
                                   {(Number(ar.demanda) || 0).toLocaleString('es-MX')}
                                 </span>
                               </div>
 
-                              <div className="flex items-center gap-1 shrink-0">
-                                <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">
-                                  Meta:
-                                </span>
-                                <input
-                                  type="number"
-                                  min="0"
-                                  step="1"
-                                  value={ar.metaASurtir}
-                                  onClick={(e) => e.stopPropagation()}
-                                  onChange={(e) => {
-                                    const newVal = Math.max(0, Number(e.target.value) || 0);
-                                    const targetTr = activeShift?.isGeneral
-                                      ? '1er Turno'
-                                      : activeShift?.id || '1er Turno';
-                                    setManualGoalsByShift((prev) => {
-                                      const base = prev || {
-                                        '1er Turno': { cajas: 0, piezas: 0, refri: 0 },
-                                        '2do Turno': { cajas: 0, piezas: 0, refri: 0 },
-                                        '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
-                                      };
-                                      if (activeShift?.isGeneral) {
-                                        const otherSum =
-                                          (Number(base['2do Turno']?.[ar.key]) || 0) +
-                                          (Number(base['3er Turno']?.[ar.key]) || 0);
-                                        const adjFirst = Math.max(0, newVal - otherSum);
-                                        return {
-                                          ...base,
-                                          '1er Turno': {
-                                            ...(base['1er Turno'] || { cajas: 0, piezas: 0, refri: 0 }),
-                                            [ar.key]: adjFirst,
-                                          },
-                                        };
-                                      }
-                                      return {
-                                        ...base,
-                                        [targetTr]: {
-                                          ...(base[targetTr] || { cajas: 0, piezas: 0, refri: 0 }),
-                                          [ar.key]: newVal,
-                                        },
-                                      };
-                                    });
-                                  }}
-                                  className="w-16 px-1.5 py-0.5 text-[11px] font-mono font-extrabold text-right rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:border-oxxoRed"
-                                />
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {!isGeneralMode && (
+                                  <>
+                                    <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">
+                                      Meta:
+                                    </span>
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      step="1"
+                                      value={ar.metaASurtir}
+                                      onClick={(e) => e.stopPropagation()}
+                                      onChange={(e) => {
+                                        const newVal = Math.max(0, Number(e.target.value) || 0);
+                                        const targetTr = activeShift?.id || '1er Turno';
+                                        setManualGoalsByShift((prev) => {
+                                          const base = prev || {
+                                            '1er Turno': { cajas: 0, piezas: 0, refri: 0 },
+                                            '2do Turno': { cajas: 0, piezas: 0, refri: 0 },
+                                            '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
+                                          };
+                                          return {
+                                            ...base,
+                                            [targetTr]: {
+                                              ...(base[targetTr] || { cajas: 0, piezas: 0, refri: 0 }),
+                                              [ar.key]: newVal,
+                                            },
+                                          };
+                                        });
+                                      }}
+                                      className="w-20 px-1.5 py-0.5 text-[11px] font-mono font-extrabold text-right rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:border-oxxoRed"
+                                    />
+                                  </>
+                                )}
                                 <span className="text-sm font-black text-slate-800 dark:text-slate-100">
-                                  {pctNum.toFixed(0)}%
+                                  {pctExactStr}%
                                 </span>
                               </div>
                             </div>
@@ -2059,18 +2130,45 @@ export default function App() {
                               />
                             </div>
 
+                            {/* Suma de lo pintado por área + porcentaje de avance respecto a meta o demanda total */}
                             <div
                               onClick={() => setSidebarTab('produccion')}
-                              className="cursor-pointer flex items-baseline justify-between gap-2"
+                              className="cursor-pointer flex items-baseline justify-between gap-2 pt-0.5"
                             >
                               <span
                                 className={`text-lg md:text-xl font-black tracking-tight animate-pulse leading-tight ${surtTextColorClass}`}
                               >
-                                {ar.surtido.toLocaleString('es-MX')}
+                                {ar.surtido.toLocaleString('es-MX')} ({pctExactStr}%)
                               </span>
                               <span className="text-[11px] font-extrabold text-red-600 dark:text-red-400 animate-pulse shrink-0">
                                 Restante: {(Number(ar.restante) || 0).toLocaleString('es-MX')}
                               </span>
+                            </div>
+
+                            {/* Producción por turno según colores pintados en Excel (#FFFF00, #00FF00, #00B0F0) y % vs meta */}
+                            <div className="grid grid-cols-3 gap-1 pt-0.5 text-[10px]">
+                              {(ar.shiftBreakdown || []).map((sb) => (
+                                <div
+                                  key={`${ar.key}-${sb.id}`}
+                                  className="rounded border border-slate-200/80 dark:border-slate-800 bg-white/80 dark:bg-slate-950/60 px-1.5 py-1 flex flex-col"
+                                >
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span className="inline-flex items-center gap-1 font-bold text-slate-600 dark:text-slate-300 truncate">
+                                      <span
+                                        className="w-2 h-2 rounded-full border border-slate-400/60 shrink-0"
+                                        style={{ backgroundColor: sb.colorHex }}
+                                      />
+                                      <span className="truncate">{sb.short}</span>
+                                    </span>
+                                    <span className="font-mono font-extrabold text-emerald-600 dark:text-emerald-400">
+                                      {sb.pct}%
+                                    </span>
+                                  </div>
+                                  <div className="font-mono font-black text-slate-900 dark:text-white mt-0.5">
+                                    {Number(sb.val || 0).toLocaleString('es-MX')}
+                                  </div>
+                                </div>
+                              ))}
                             </div>
 
                             {showMoreDemandaDash && (
@@ -2096,7 +2194,7 @@ export default function App() {
                       })}
                     </div>
 
-                    <div className="flex items-center justify-between pt-1 border-t border-slate-200/60 dark:border-slate-800/60">
+                    <div className="flex items-center justify-between pt-0.5">
                       <button
                         type="button"
                         onClick={() => setShowMoreDemandaDash((prev) => !prev)}
@@ -2104,46 +2202,46 @@ export default function App() {
                       >
                         {showMoreDemandaDash ? 'Mostrar menos' : 'Mostrar más'}
                       </button>
-                      <p className="text-[10px] text-slate-400 truncate">
+                      <p className="text-[10px] text-slate-400">
                         {formatLastUpdated(productionUpdatedAt)}
                       </p>
                     </div>
                   </div>
 
-                  {/* Surtidores por área */}
-                  <div className="flex-1 flex flex-col justify-between space-y-2.5 bg-white/75 dark:bg-slate-900/65 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 shadow-sm">
-                    <div className="space-y-2.5 flex-1 flex flex-col justify-between">
+                  {/* Surtidores por área extendido para ocupar hasta alinear con Faltante operativo */}
+                  <div className="flex-1 flex flex-col justify-between space-y-3 bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5">
+                    <div className="space-y-3">
                       <div
                         onClick={() => setSidebarTab('plantillas')}
-                        className="cursor-pointer pb-1.5 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between gap-2"
+                        className="cursor-pointer pb-1.5 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between"
                       >
-                        <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 truncate">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
                           <Users className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                           Surtidores por área
                         </span>
-                        <span className="text-[10px] font-bold text-emerald-600 shrink-0">
+                        <span className="text-[10px] font-bold text-emerald-600">
                           {dashboardPlantillaStats.crewLabel}
                         </span>
                       </div>
 
-                      <div className="space-y-2 text-xs flex-1 flex flex-col justify-between">
+                      <div className="space-y-2.5 text-xs">
                         {dashboardPlantillaStats.porAreaResumen.map((arInfo) => (
                           <div
                             key={`surt-area-${arInfo.area}`}
-                            className="py-1.5 px-2 rounded-lg bg-white/70 dark:bg-slate-950/45 border border-slate-200/60 dark:border-slate-800/70 flex items-center justify-between gap-2"
+                            className="py-2 px-1 border-b border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between gap-2"
                           >
-                            <div className="min-w-0">
-                              <div className="font-extrabold text-slate-800 dark:text-slate-100 truncate">
+                            <div>
+                              <div className="font-extrabold text-slate-800 dark:text-slate-100">
                                 {arInfo.area}
                               </div>
-                              <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 truncate">
+                              <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
                                 {arInfo.pctAsistencia}% asist. ·{' '}
                                 <span className={arInfo.completo ? 'text-emerald-600' : 'text-red-600'}>
                                   {arInfo.completo ? 'Completo' : 'Incompleto'}
                                 </span>
                               </div>
                             </div>
-                            <div className="text-2xl md:text-3xl font-black text-emerald-600 shrink-0">
+                            <div className="text-3xl font-black text-emerald-600">
                               {arInfo.surtidoresCount}
                             </div>
                           </div>
@@ -2151,7 +2249,7 @@ export default function App() {
                       </div>
 
                       {showMorePlantillaDash && (
-                        <div className="pt-2 space-y-2 border-t border-slate-200/80 dark:border-slate-800/80 text-xs">
+                        <div className="pt-2 space-y-3 border-t border-slate-200/80 dark:border-slate-800/80 text-xs">
                           {dashboardPlantillaStats.porAreaResumen.map((arInfo) => (
                             <div key={`more-area-${arInfo.area}`} className="space-y-1">
                               <div className="text-[10px] font-extrabold uppercase text-slate-600 dark:text-slate-300">
@@ -2186,7 +2284,7 @@ export default function App() {
                       )}
                     </div>
 
-                    <div className="pt-1.5 border-t border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between">
+                    <div className="pt-2 border-t border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between">
                       <button
                         type="button"
                         onClick={() => setShowMorePlantillaDash((prev) => !prev)}
@@ -2199,64 +2297,63 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Columna 2 (3 cols): Faltante operativo estirado al alto total */}
-                <div className="xl:col-span-3 flex flex-col">
+                {/* Columna 2 (3 cols): Faltante operativo simétrico */}
+                <div className="xl:col-span-3 py-1.5 flex flex-col">
                   <div
                     onClick={() => setSidebarTab('faltante')}
-                    className="cursor-pointer flex-1 flex flex-col justify-between space-y-3 bg-white/75 dark:bg-slate-900/65 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-4 shadow-sm"
+                    className="cursor-pointer flex-1 flex flex-col justify-between space-y-4 bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-4"
                   >
-                    <div className="space-y-3 flex-1 flex flex-col justify-between">
-                      <div className="space-y-2.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                            <AlertTriangle className="w-3.5 h-3.5 text-oxxoRed shrink-0" />
-                            Faltante operativo
-                          </span>
-                          <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-oxxoDark text-white">
-                            {dashboardFaltanteInfo.scopeLabel}
-                          </span>
-                        </div>
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          <AlertTriangle className="w-3.5 h-3.5 text-oxxoRed shrink-0" />
+                          Faltante operativo
+                        </span>
+                        <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-oxxoDark text-white">
+                          {dashboardFaltanteInfo.scopeLabel}
+                        </span>
+                      </div>
 
-                        <div className="text-4xl md:text-5xl font-black tracking-tight text-slate-900 dark:text-white">
-                          <span
-                            className={
-                              dashboardFaltanteInfo.selectedShiftLines > 50
-                                ? 'text-red-600 animate-pulse'
-                                : ''
-                            }
+                      <div className="mt-1 text-4xl md:text-5xl font-black tracking-tight text-slate-900 dark:text-white">
+                        <span
+                          className={
+                            dashboardFaltanteInfo.selectedShiftLines > 50
+                              ? 'text-red-600 animate-pulse'
+                              : ''
+                          }
+                        >
+                          {dashboardFaltanteInfo.selectedShiftLines.toLocaleString('es-MX')}
+                        </span>
+                      </div>
+
+                      <div className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                        Acumulado 3 turnos:{' '}
+                        <span className="text-oxxoRed">
+                          {dashboardFaltanteInfo.accumulated3Shifts.toLocaleString('es-MX')}
+                        </span>
+                      </div>
+
+                      {/* Desglose por área (Cajas, Piezas, Refri) del turno activo o General */}
+                      <div className="grid grid-cols-3 gap-1.5 pt-1.5 text-center">
+                        {[
+                          { key: 'cajas', label: 'Cajas' },
+                          { key: 'piezas', label: 'Piezas' },
+                          { key: 'refri', label: 'Refri' },
+                        ].map((arBox) => (
+                          <div
+                            key={`dash-lne-ar-${arBox.key}`}
+                            className="rounded-lg px-2 py-1 border border-slate-200/70 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40"
                           >
-                            {dashboardFaltanteInfo.selectedShiftLines.toLocaleString('es-MX')}
-                          </span>
-                        </div>
-
-                        <div className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                          Acumulado 3 turnos:{' '}
-                          <span className="text-oxxoRed">
-                            {dashboardFaltanteInfo.accumulated3Shifts.toLocaleString('es-MX')}
-                          </span>
-                        </div>
-
-                        <div className="grid grid-cols-3 gap-1.5 pt-1 text-center">
-                          {[
-                            { key: 'cajas', label: 'Cajas' },
-                            { key: 'piezas', label: 'Piezas' },
-                            { key: 'refri', label: 'Refri' },
-                          ].map((arBox) => (
-                            <div
-                              key={`dash-lne-ar-${arBox.key}`}
-                              className="rounded-lg px-2 py-1 border border-slate-200/70 dark:border-slate-800 bg-white/75 dark:bg-slate-950/45"
-                            >
-                              <div className="text-[9px] font-bold uppercase text-slate-400">
-                                {arBox.label}
-                              </div>
-                              <div className="text-xs font-extrabold text-oxxoRed">
-                                {(
-                                  dashboardFaltanteInfo.areaBreakdown?.[arBox.key] || 0
-                                ).toLocaleString('es-MX')}
-                              </div>
+                            <div className="text-[9px] font-bold uppercase text-slate-400">
+                              {arBox.label}
                             </div>
-                          ))}
-                        </div>
+                            <div className="text-xs font-extrabold text-oxxoRed">
+                              {(
+                                dashboardFaltanteInfo.areaBreakdown?.[arBox.key] || 0
+                              ).toLocaleString('es-MX')}
+                            </div>
+                          </div>
+                        ))}
                       </div>
 
                       <div className="space-y-1.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-800/70 text-xs">
@@ -2283,22 +2380,22 @@ export default function App() {
                         ) : (
                           <>
                             {dashboardTopFaltante.topUsers.map((u, idx) => (
-                              <div key={`top-u-${idx}`} className="flex items-center justify-between gap-2">
+                              <div key={`top-u-${idx}`} className="flex items-center justify-between">
                                 <span className="truncate font-semibold text-slate-700 dark:text-slate-200">
                                   {idx + 1}. {u.label}
                                 </span>
-                                <span className="font-bold text-slate-900 dark:text-white shrink-0">
+                                <span className="font-bold text-slate-900 dark:text-white">
                                   {u.total.toLocaleString('es-MX')}
                                 </span>
                               </div>
                             ))}
                             {showMoreUsersDash &&
                               (dashboardTopFaltante.remainingUsers || []).map((u, idx) => (
-                                <div key={`rem-u-${idx}`} className="flex items-center justify-between gap-2 text-slate-600 dark:text-slate-300">
+                                <div key={`rem-u-${idx}`} className="flex items-center justify-between text-slate-600 dark:text-slate-300">
                                   <span className="truncate">
                                     {idx + 6}. {u.label}
                                   </span>
-                                  <span className="font-semibold shrink-0">
+                                  <span className="font-semibold">
                                     {u.total.toLocaleString('es-MX')}
                                   </span>
                                 </div>
@@ -2361,7 +2458,7 @@ export default function App() {
                                 </span>
                               </div>
                             ))}
-                            <div className="flex items-center justify-between pt-1 mt-1 border-t border-amber-200/60 dark:border-amber-800/40 font-extrabold text-amber-700 dark:text-amber-300">
+                            <div className="flex items-center justify-between pt-1.5 mt-1 border-t border-amber-200/60 dark:border-amber-800/40 font-extrabold text-amber-700 dark:text-amber-300">
                               <span>Total UDA5</span>
                               <span>
                                 {(dashboardTopFaltante.totalUda || 0).toLocaleString('es-MX')}
@@ -2406,143 +2503,141 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Columna 3 (6 cols): Distribución compacta y adaptativa sin espacios vacíos */}
-                <div className="xl:col-span-6 flex flex-col justify-between gap-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 flex-1">
+                {/* Columna 3 (6 cols): Tiendas cerradas + Aperturas pendientes arriba, y debajo Tiendas SAL sin cerveza + Tiendas TOP FNE */}
+                <div className="xl:col-span-6 py-1.5 flex flex-col justify-between space-y-5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     {/* Tiendas cerradas */}
-                    <div className="bg-white/75 dark:bg-slate-900/65 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 flex flex-col justify-between space-y-2 shadow-sm">
-                      <div>
-                        <div
-                          onClick={() => setSidebarTab('tiendas')}
-                          className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
-                        >
-                          <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                            <Store className="w-3.5 h-3.5 text-oxxoRed shrink-0" />
-                            Tiendas cerradas
-                          </span>
-                          <div className="text-3xl font-extrabold text-oxxoRed mt-0.5">
-                            {dashboardStoresByShift.closedFiltered.length}
-                          </div>
-                          <p className="text-[10px] text-slate-400">
-                            {formatLastUpdated(storesUpdatedAt)}
-                          </p>
+                    <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 space-y-2">
+                      <div
+                        onClick={() => setSidebarTab('tiendas')}
+                        className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
+                      >
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          <Store className="w-3.5 h-3.5 text-oxxoRed shrink-0" />
+                          Tiendas cerradas
+                        </span>
+                        <div className="text-3xl font-extrabold text-oxxoRed mt-0.5">
+                          {dashboardStoresByShift.closedFiltered.length}
                         </div>
-                        <div className="overflow-y-auto max-h-56 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs mt-1">
-                          {dashboardStoresByShift.closedFiltered.length === 0 ? (
-                            <div className="py-3 text-slate-400">Sin tiendas cerradas.</div>
-                          ) : (
-                            dashboardStoresByShift.closedFiltered.map((st) => (
-                              <div key={st.id} className="py-2 flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <span
-                                    title="No se pueden surtir"
-                                    className="w-2.5 h-2.5 rounded-full bg-red-600 animate-pulse shrink-0"
-                                  />
-                                  <span className="font-mono font-bold text-slate-800 dark:text-slate-100 shrink-0">
-                                    {st.retek || '—'}
-                                  </span>
-                                  <span className="text-slate-600 dark:text-slate-300 truncate">
-                                    {st.tienda || '—'}
-                                  </span>
-                                </div>
+                        <p className="text-[10px] text-slate-400">
+                          {formatLastUpdated(storesUpdatedAt)}
+                        </p>
+                      </div>
+                      <div className="overflow-y-auto max-h-52 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
+                        {dashboardStoresByShift.closedFiltered.length === 0 ? (
+                          <div className="py-3 text-slate-400">Sin tiendas cerradas.</div>
+                        ) : (
+                          dashboardStoresByShift.closedFiltered.map((st) => (
+                            <div key={st.id} className="py-2 flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 truncate">
+                                <span
+                                  title="No se pueden surtir"
+                                  className="w-2.5 h-2.5 rounded-full bg-red-600 animate-pulse shrink-0"
+                                />
+                                <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
+                                  {st.retek || '—'}
+                                </span>
+                                <span className="text-slate-600 dark:text-slate-300 truncate">
+                                  {st.tienda || '—'}
+                                </span>
                               </div>
-                            ))
-                          )}
-                        </div>
+                            </div>
+                          ))
+                        )}
                       </div>
                     </div>
 
                     {/* Aperturas pendientes */}
-                    <div className="bg-white/75 dark:bg-slate-900/65 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 flex flex-col justify-between space-y-2 shadow-sm">
-                      <div>
-                        <div
-                          onClick={() => setSidebarTab('tiendas')}
-                          className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
-                        >
-                          <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                            <DoorOpen className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                            Aperturas pendientes
-                          </span>
-                          <div className="text-3xl font-extrabold text-emerald-600 mt-0.5">
-                            {pendingOpenings.length}
-                          </div>
-                          <p className="text-[10px] text-slate-400">
-                            {formatLastUpdated(storesUpdatedAt)}
-                          </p>
+                    <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 space-y-2">
+                      <div
+                        onClick={() => setSidebarTab('tiendas')}
+                        className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
+                      >
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          <DoorOpen className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          Aperturas pendientes
+                        </span>
+                        <div className="text-3xl font-extrabold text-emerald-600 mt-0.5">
+                          {pendingOpenings.length}
                         </div>
-                        <div className="overflow-y-auto max-h-56 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs mt-1">
-                          {pendingOpenings.length === 0 ? (
-                            <div className="py-3 text-slate-400">Sin aperturas pendientes.</div>
-                          ) : (
-                            pendingOpenings.map((op) => {
-                              const hasDays = typeof op.diasRestantesEntrega === 'number';
-                              const isDayZero = hasDays && op.diasRestantesEntrega === 0;
-                              const isUpcomingOrange =
-                                hasDays && op.diasRestantesEntrega > 0 && op.diasRestantesEntrega <= 3;
-                              const isAlertRow = isDayZero || isUpcomingOrange;
+                        <p className="text-[10px] text-slate-400">
+                          {formatLastUpdated(storesUpdatedAt)}
+                        </p>
+                      </div>
+                      <div className="overflow-y-auto max-h-52 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
+                        {pendingOpenings.length === 0 ? (
+                          <div className="py-3 text-slate-400">Sin aperturas pendientes.</div>
+                        ) : (
+                          pendingOpenings.map((op) => {
+                            const hasDays = typeof op.diasRestantesEntrega === 'number';
+                            const isDayZero = hasDays && op.diasRestantesEntrega === 0;
+                            const isUpcomingOrange =
+                              hasDays && op.diasRestantesEntrega > 0 && op.diasRestantesEntrega <= 3;
+                            const isAlertRow = isDayZero || isUpcomingOrange;
 
-                              return (
-                                <div
-                                  key={op.id}
-                                  className={`flex items-center justify-between gap-2 transition ${
-                                    isDayZero
-                                      ? 'py-2 px-2.5 my-1 rounded-lg bg-red-100/90 dark:bg-red-950/60 border border-red-500 shadow-sm animate-pulse'
-                                      : isUpcomingOrange
-                                      ? 'py-2 px-2.5 my-1 rounded-lg bg-orange-100/90 dark:bg-orange-950/50 border border-orange-500 shadow-sm animate-pulse'
-                                      : 'py-2'
-                                  }`}
-                                >
-                                  <div className={isAlertRow ? 'min-w-0 truncate font-extrabold' : 'min-w-0 truncate'}>
-                                    <span
-                                      className={`font-mono font-bold mr-1.5 ${
-                                        isDayZero
-                                          ? 'text-sm text-red-700 dark:text-red-300'
-                                          : isUpcomingOrange
-                                          ? 'text-sm text-orange-700 dark:text-orange-300'
-                                          : 'text-slate-800 dark:text-slate-100'
-                                      }`}
-                                    >
-                                      {op.retek || '—'}
-                                    </span>
-                                    <span
-                                      className={
-                                        isAlertRow
-                                          ? 'text-sm font-black text-slate-900 dark:text-white'
-                                          : 'text-slate-600 dark:text-slate-300'
-                                      }
-                                    >
-                                      {op.tienda || '—'}
-                                    </span>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => setSidebarTab('tiendas')}
-                                    className={`rounded font-mono font-extrabold shrink-0 ${
+                            return (
+                              <div
+                                key={op.id}
+                                className={`flex items-center justify-between gap-2 transition ${
+                                  isDayZero
+                                    ? 'py-2.5 px-2.5 my-1 rounded-lg bg-red-100/90 dark:bg-red-950/60 border border-red-500 shadow-sm animate-pulse'
+                                    : isUpcomingOrange
+                                    ? 'py-2.5 px-2.5 my-1 rounded-lg bg-orange-100/90 dark:bg-orange-950/50 border border-orange-500 shadow-sm animate-pulse'
+                                    : 'py-2'
+                                }`}
+                              >
+                                <div className={isAlertRow ? 'truncate font-extrabold' : 'truncate'}>
+                                  <span
+                                    className={`font-mono font-bold mr-1.5 ${
                                       isDayZero
-                                        ? 'bg-red-600 text-white px-2.5 py-1 text-xs animate-pulse'
+                                        ? 'text-sm text-red-700 dark:text-red-300'
                                         : isUpcomingOrange
-                                        ? 'bg-orange-500 text-white px-2.5 py-1 text-xs animate-pulse'
-                                        : 'bg-yellow-400 text-slate-900 px-2 py-0.5 text-[10px]'
+                                        ? 'text-sm text-orange-700 dark:text-orange-300'
+                                        : 'text-slate-800 dark:text-slate-100'
                                     }`}
                                   >
-                                    <span>
-                                      {hasDays
-                                        ? op.diasRestantesEntrega === 0
-                                          ? 'Día 0'
-                                          : `${op.diasRestantesEntrega}d`
-                                        : 'Abrir'}
-                                    </span>
-                                  </button>
+                                    {op.retek || '—'}
+                                  </span>
+                                  <span
+                                    className={
+                                      isAlertRow
+                                        ? 'text-sm font-black text-slate-900 dark:text-white'
+                                        : 'text-slate-600 dark:text-slate-300'
+                                    }
+                                  >
+                                    {op.tienda || '—'}
+                                  </span>
                                 </div>
-                              );
-                            })
-                          )}
-                        </div>
+                                <button
+                                  type="button"
+                                  onClick={() => setSidebarTab('tiendas')}
+                                  className={`rounded font-mono font-extrabold shrink-0 ${
+                                    isDayZero
+                                      ? 'bg-red-600 text-white px-2.5 py-1 text-xs animate-pulse'
+                                      : isUpcomingOrange
+                                      ? 'bg-orange-500 text-white px-2.5 py-1 text-xs animate-pulse'
+                                      : 'bg-yellow-400 text-slate-900 px-2 py-0.5 text-[10px]'
+                                  }`}
+                                >
+                                  <span>
+                                    {hasDays
+                                      ? op.diasRestantesEntrega === 0
+                                        ? 'Día 0'
+                                        : `${op.diasRestantesEntrega}d`
+                                      : 'Abrir'}
+                                  </span>
+                                </button>
+                              </div>
+                            );
+                          })
+                        )}
                       </div>
+
+
                     </div>
                   </div>
 
-                  {/* Indicadores Cumplimiento WOW y Gestion Operativa integrados sin huecos */}
+                  {/* Indicadores Cumplimiento WOW y Gestion Operativa integrados sin espacios */}
                   {(() => {
                     let wowTeamPct = '0.0';
                     let wowCheckedCount = 0;
@@ -2636,105 +2731,101 @@ export default function App() {
                     );
                   })()}
 
-                  {/* Debajo: Tiendas SAL sin cerveza y Tiendas TOP FNE adaptadas al alto restante */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 flex-1">
+                  {/* Debajo de Tiendas cerradas y Aperturas: Tiendas SAL sin cerveza y Tiendas TOP FNE simétricos */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     {/* Tiendas SAL sin cerveza */}
-                    <div className="bg-white/75 dark:bg-slate-900/65 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 flex flex-col justify-between space-y-2 shadow-sm">
-                      <div>
-                        <div
-                          onClick={() => setSidebarTab('tiendas')}
-                          className="cursor-pointer pb-2 border-b border-slate-200/60 dark:border-slate-800/60"
-                        >
-                          <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                            <Beer className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                            Tiendas SAL sin cerveza
-                          </span>
-                          <div className="text-3xl font-extrabold text-amber-500 mt-0.5">
-                            {dashboardStoresByShift.beerFiltered.length}
-                          </div>
+                    <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 space-y-2">
+                      <div
+                        onClick={() => setSidebarTab('tiendas')}
+                        className="cursor-pointer pb-2 border-b border-slate-200/60 dark:border-slate-800/60"
+                      >
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          <Beer className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                          Tiendas SAL sin cerveza
+                        </span>
+                        <div className="text-3xl font-extrabold text-amber-500 mt-0.5">
+                          {dashboardStoresByShift.beerFiltered.length}
                         </div>
-                        <div className="overflow-y-auto max-h-52 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs mt-1">
-                          {dashboardStoresByShift.beerFiltered.length === 0 ? (
-                            <div className="py-2 text-slate-400">Sin tiendas SAL sin cerveza.</div>
-                          ) : (
-                            dashboardStoresByShift.beerFiltered.map((b) => {
-                              const stUpper = String(b.estatus || '').trim().toUpperCase();
-                              const isAudited = stUpper === 'AUDITADA';
-                              const isPending = stUpper === 'PENDIENTE';
-                              return (
-                                <div key={b.id} className="py-1.5 flex items-center justify-between gap-2">
-                                  <div className="flex items-center gap-1.5 min-w-0 truncate">
-                                    {isAudited && (
-                                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                                    )}
-                                    {isPending && (
-                                      <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
-                                    )}
-                                    <span className="font-mono font-bold text-slate-800 dark:text-slate-100 shrink-0">
-                                      {b.retek || '—'}
-                                    </span>
-                                    <span className="text-slate-600 dark:text-slate-300 truncate">
-                                      {b.tienda || '—'}
-                                    </span>
-                                  </div>
-                                  <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300 shrink-0">
-                                    {b.estatus || b.comentario || ''}
+                      </div>
+                      <div className="overflow-y-auto max-h-48 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
+                        {dashboardStoresByShift.beerFiltered.length === 0 ? (
+                          <div className="py-2 text-slate-400">Sin tiendas SAL sin cerveza.</div>
+                        ) : (
+                          dashboardStoresByShift.beerFiltered.map((b) => {
+                            const stUpper = String(b.estatus || '').trim().toUpperCase();
+                            const isAudited = stUpper === 'AUDITADA';
+                            const isPending = stUpper === 'PENDIENTE';
+                            return (
+                              <div key={b.id} className="py-1.5 flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5 truncate">
+                                  {isAudited && (
+                                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                                  )}
+                                  {isPending && (
+                                    <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
+                                  )}
+                                  <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
+                                    {b.retek || '—'}
+                                  </span>
+                                  <span className="text-slate-600 dark:text-slate-300 truncate">
+                                    {b.tienda || '—'}
                                   </span>
                                 </div>
-                              );
-                            })
-                          )}
-                        </div>
+                                <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300 shrink-0">
+                                  {b.estatus || b.comentario || ''}
+                                </span>
+                              </div>
+                            );
+                          })
+                        )}
                       </div>
                     </div>
 
                     {/* Tiendas TOP FNE */}
-                    <div className="bg-white/75 dark:bg-slate-900/65 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 flex flex-col justify-between space-y-2 shadow-sm">
-                      <div>
-                        <div
-                          onClick={() => setSidebarTab('tiendas')}
-                          className="cursor-pointer pb-2 border-b border-slate-200/60 dark:border-slate-800/60"
-                        >
-                          <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                            <Award className="w-3.5 h-3.5 text-oxxoRed shrink-0" />
-                            Tiendas TOP FNE
-                          </span>
-                          <div className="text-3xl font-extrabold text-oxxoRed mt-0.5">
-                            {dashboardStoresByShift.topFneFiltered.length}
-                          </div>
+                    <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 space-y-2">
+                      <div
+                        onClick={() => setSidebarTab('tiendas')}
+                        className="cursor-pointer pb-2 border-b border-slate-200/60 dark:border-slate-800/60"
+                      >
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          <Award className="w-3.5 h-3.5 text-oxxoRed shrink-0" />
+                          Tiendas TOP FNE
+                        </span>
+                        <div className="text-3xl font-extrabold text-oxxoRed mt-0.5">
+                          {dashboardStoresByShift.topFneFiltered.length}
                         </div>
-                        <div className="overflow-y-auto max-h-52 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs mt-1">
-                          {dashboardStoresByShift.topFneFiltered.length === 0 ? (
-                            <div className="py-2 text-slate-400">Sin tiendas TOP FNE.</div>
-                          ) : (
-                            dashboardStoresByShift.topFneFiltered.map((fne) => {
-                              const stUpper = String(fne.estatus || '').trim().toUpperCase();
-                              const isAudited = stUpper === 'AUDITADA';
-                              const isPending = stUpper === 'PENDIENTE';
-                              return (
-                                <div key={fne.id} className="py-1.5 flex items-center justify-between gap-2">
-                                  <div className="flex items-center gap-1.5 min-w-0 truncate">
-                                    {isAudited && (
-                                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                                    )}
-                                    {isPending && (
-                                      <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
-                                    )}
-                                    <span className="font-mono font-bold text-slate-800 dark:text-slate-100 shrink-0">
-                                      {fne.retek || '—'}
-                                    </span>
-                                    <span className="text-slate-600 dark:text-slate-300 truncate">
-                                      {fne.tienda || '—'}
-                                    </span>
-                                  </div>
-                                  <span className="text-[10px] font-bold text-slate-600 dark:text-slate-300 shrink-0">
-                                    {fne.estatus || fne.comentario || ''}
+                      </div>
+                      <div className="overflow-y-auto max-h-48 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
+                        {dashboardStoresByShift.topFneFiltered.length === 0 ? (
+                          <div className="py-2 text-slate-400">Sin tiendas TOP FNE.</div>
+                        ) : (
+                          dashboardStoresByShift.topFneFiltered.map((fne) => {
+                            const stUpper = String(fne.estatus || '').trim().toUpperCase();
+                            const isAudited = stUpper === 'AUDITADA';
+                            const isPending = stUpper === 'PENDIENTE';
+                            return (
+                              <div key={fne.id} className="py-1.5 flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5 truncate">
+                                  {isAudited && (
+                                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                                  )}
+                                  {isPending && (
+                                    <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
+                                  )}
+                                  <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
+                                    {fne.retek || '—'}
+                                  </span>
+                                  <span className="text-slate-600 dark:text-slate-300 truncate">
+                                    {fne.tienda || '—'}
                                   </span>
                                 </div>
-                              );
-                            })
-                          )}
-                        </div>
+                                <span className="text-[10px] font-bold text-slate-600 dark:text-slate-300 shrink-0">
+                                  {fne.estatus || fne.comentario || ''}
+                                </span>
+                              </div>
+                            );
+                          })
+                        )}
                       </div>
                     </div>
                   </div>
