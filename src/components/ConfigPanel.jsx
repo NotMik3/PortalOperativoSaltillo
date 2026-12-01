@@ -112,14 +112,22 @@ export const DEFAULT_AVANCE_RULES = [
   { id: 'a3', area: 'TODAS', maxRemainingPct: 100, color: 'red', blink: true },
 ];
 
-const CONFIG_TABS_ALPHABETICAL = [
-  { id: 'avance', label: 'Avance de produccion', icon: Layers, activeClass: 'bg-oxxoRed text-white' },
-  { id: 'cedis', label: 'Cedis', icon: Building2, activeClass: 'bg-oxxoRed text-white' },
-  { id: 'faltante', label: 'Faltante operativo', icon: Layers, activeClass: 'bg-oxxoRed text-white' },
-  { id: 'apariencia', label: 'Personalizacion', icon: Palette, activeClass: 'bg-oxxoDark text-white' },
+const GENERAL_CONFIG_TABS = [
+  { id: 'cedis', label: 'CEDIS', icon: Building2, activeClass: 'bg-oxxoRed text-white' },
+  { id: 'apariencia', label: 'Personalización', icon: Palette, activeClass: 'bg-oxxoDark text-white' },
   { id: 'turnos', label: 'Rol de turnos', icon: Clock, activeClass: 'bg-emerald-700 text-white' },
-  { id: 'tiendas', label: 'Seguimiento a tiendas', icon: Store, activeClass: 'bg-oxxoYellow text-slate-900' },
 ];
+
+const MODULE_CONFIG_TABS = [
+  { id: 'avance', label: 'Avance de producción', group: 'Mesa de control', icon: Layers, activeClass: 'bg-oxxoRed text-white' },
+  { id: 'tiendas', label: 'Aperturas / tiendas cerradas', group: 'Mesa de control', icon: Store, activeClass: 'bg-oxxoYellow text-slate-900' },
+  { id: 'faltante', label: 'Faltante operativo', group: 'Analistas', icon: Layers, activeClass: 'bg-oxxoRed text-white' },
+  { id: 'asistencia', label: 'Asistencia', group: 'Analistas', icon: Clock, activeClass: 'bg-oxxoRed text-white' },
+  { id: 'calendario', label: 'Calendario', group: 'Analistas', icon: Clock, activeClass: 'bg-oxxoRed text-white' },
+  { id: 'wow', label: 'Cumplimiento WOW', group: 'Coordinación', icon: Layers, activeClass: 'bg-emerald-700 text-white' },
+];
+
+const ALL_CONFIG_TABS = [...GENERAL_CONFIG_TABS, ...MODULE_CONFIG_TABS];
 
 export default function ConfigPanel({
   config,
@@ -141,7 +149,7 @@ export default function ConfigPanel({
   onChangePalette,
   initialSection = 'cedis',
 }) {
-  const validInitial = CONFIG_TABS_ALPHABETICAL.some((t) => t.id === initialSection)
+  const validInitial = ALL_CONFIG_TABS.some((t) => t.id === initialSection)
     ? initialSection
     : 'cedis';
 
@@ -173,7 +181,7 @@ export default function ConfigPanel({
   const [editingCedisValue, setEditingCedisValue] = useState('');
 
   useEffect(() => {
-    if (CONFIG_TABS_ALPHABETICAL.some((t) => t.id === initialSection)) {
+    if (ALL_CONFIG_TABS.some((t) => t.id === initialSection)) {
       setActiveConfigTab(initialSection);
     }
   }, [initialSection]);
@@ -345,27 +353,62 @@ export default function ConfigPanel({
         </div>
       </div>
 
-      {/* Pestañas en orden alfabético */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
-        {CONFIG_TABS_ALPHABETICAL.map((tab) => {
-          const IconComponent = tab.icon;
-          const isActive = activeConfigTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveConfigTab(tab.id)}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition ${
-                isActive
-                  ? `${tab.activeClass} shadow-sm`
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-              }`}
-            >
-              <IconComponent className="w-3.5 h-3.5" />
-              {tab.label}
-            </button>
-          );
-        })}
+      {/* Separación clara entre Configuración General del Portal y Configuración por Módulo */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 p-3 space-y-2">
+          <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+            Configuración general del portal
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {GENERAL_CONFIG_TABS.map((tab) => {
+              const IconComponent = tab.icon;
+              const isActive = activeConfigTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveConfigTab(tab.id)}
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition ${
+                    isActive
+                      ? `${tab.activeClass} shadow-sm`
+                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:border-oxxoRed'
+                  }`}
+                >
+                  <IconComponent className="w-3.5 h-3.5" />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 p-3 space-y-2">
+          <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+            Configuración por módulo
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {MODULE_CONFIG_TABS.map((tab) => {
+              const IconComponent = tab.icon;
+              const isActive = activeConfigTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveConfigTab(tab.id)}
+                  className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold transition ${
+                    isActive
+                      ? `${tab.activeClass} shadow-sm`
+                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:border-oxxoRed'
+                  }`}
+                >
+                  <IconComponent className="w-3.5 h-3.5" />
+                  <span>{tab.label}</span>
+                  <span className="text-[10px] opacity-75">({tab.group})</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       {/* 1. Cedis */}
@@ -510,7 +553,7 @@ export default function ConfigPanel({
         <div className="max-w-3xl rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-4">
           <div>
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
-              Avance de produccion — Parpadeo y Color por Área (% Restante)
+              Avance de producción — Parpadeo y color por área (% restante)
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
               Elige el porcentaje de restante y el color parpadeante para cada área (Cajas, Piezas,
@@ -852,7 +895,7 @@ export default function ConfigPanel({
         <div className="max-w-xl rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-4">
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
             <Palette className="w-4 h-4 text-oxxoRed" />
-            Tema Visual, Translúcido y Paletas ({darkMode ? 'Modo Oscuro' : 'Modo Claro'})
+            Tema visual, translúcido y paletas ({darkMode ? 'Modo Oscuro' : 'Modo Claro'})
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Alterna entre modo claro y oscuro, activa el modo translúcido con efectos blur y elige
@@ -891,7 +934,7 @@ export default function ConfigPanel({
 
           <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
             <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-              Paletas de Color y Monocromáticas
+              Paletas de color y monocromáticas
             </span>
             <div className="grid grid-cols-1 gap-2">
               {COLOR_PALETTES.map((pal) => {
@@ -936,12 +979,12 @@ export default function ConfigPanel({
           <div>
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
               <Clock className="w-4 h-4 text-oxxoRed" />
-              Rol de turnos operativos (y opción GENERAL acumulada)
+              Rol de turnos operativos (y opción General acumulada)
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
               Configura el nombre y rango horario de cada turno para la detección automática y el
               selector superior. Además de estos 3 turnos, el selector incluye{' '}
-              <strong>GENERAL (ACUMULADO 3 TURNOS)</strong>.
+              <strong>General (Acumulado 3 turnos)</strong>.
             </p>
           </div>
 
@@ -1009,7 +1052,7 @@ export default function ConfigPanel({
           <div className="space-y-3">
             <label className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
               <MessageSquarePlus className="w-4 h-4 text-oxxoRed" />
-              Comentarios Homologados para Tiendas Cerradas y Aperturas
+              Comentarios homologados para Aperturas / tiendas cerradas
             </label>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Estas opciones aparecerán como sugerencias rápidas al editar comentarios en la tabla y
@@ -1030,7 +1073,7 @@ export default function ConfigPanel({
           <div className="space-y-3">
             <label className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
               <MessageSquarePlus className="w-4 h-4 text-oxxoRed" />
-              Comentarios Homologados Tiendas Auditadas FNE
+              Comentarios homologados para tiendas auditadas FNE
             </label>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Opciones homologadas para elegir en tiendas auditadas de TOP FNE.
@@ -1046,6 +1089,41 @@ export default function ConfigPanel({
               {parseLines(fneCommentsText).length} comentarios homologados FNE configurados
             </p>
           </div>
+        </div>
+      )}
+      {/* Configuración Asistencia */}
+      {activeConfigTab === 'asistencia' && (
+        <div className="max-w-2xl rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3 text-xs">
+          <h3 className="font-bold text-slate-800 dark:text-slate-100">
+            Asistencia (Analistas)
+          </h3>
+          <p className="text-slate-500 dark:text-slate-400">
+            Gestiona tripulaciones, áreas (Cajas, Secos, Refri), equipos de trabajo, pase de lista y flexibilidades directamente desde el módulo <strong>Analistas → Asistencia</strong>.
+          </p>
+        </div>
+      )}
+
+      {/* Configuración Calendario */}
+      {activeConfigTab === 'calendario' && (
+        <div className="max-w-2xl rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3 text-xs">
+          <h3 className="font-bold text-slate-800 dark:text-slate-100">
+            Calendario de ausentismos (Analistas)
+          </h3>
+          <p className="text-slate-500 dark:text-slate-400">
+            Programa vacaciones, permisos, incapacidades, faltas y descansos por área y tripulación desde el módulo <strong>Analistas → Calendario</strong>.
+          </p>
+        </div>
+      )}
+
+      {/* Configuración Cumplimiento WOW */}
+      {activeConfigTab === 'wow' && (
+        <div className="max-w-2xl rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3 text-xs">
+          <h3 className="font-bold text-slate-800 dark:text-slate-100">
+            Cumplimiento WOW (Coordinación)
+          </h3>
+          <p className="text-slate-500 dark:text-slate-400">
+            Administra los indicadores de cumplimiento operativo por turno y área desde el módulo <strong>Coordinación → Cumplimiento WOW</strong>.
+          </p>
         </div>
       )}
     </form>

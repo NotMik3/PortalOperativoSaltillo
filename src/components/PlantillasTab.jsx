@@ -100,6 +100,7 @@ function getTopicBlinkClass(topicName) {
 }
 
 export default function PlantillasTab({
+  viewMode = 'all',
   activeArea = 'Secos',
   onSelectArea,
   activeTurno = '1er Turno',
@@ -531,6 +532,8 @@ export default function PlantillasTab({
         </div>
       </div>
 
+      {viewMode !== 'calendario' && (
+      <>
       {/* Resumen superior de pase de lista de la tripulación y área */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
@@ -1039,11 +1042,16 @@ export default function PlantillasTab({
         )}
       </div>
 
-      {/* CALENDARIO DE AUSENTISMOS (1 por área, hasta abajo del todo, minimizado por defecto) */}
+            </>
+      )}
+
+      {viewMode !== 'asistencia' && (
+      <>
+      {/* Calendario de ausentismos */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
-            CALENDARIO DE AUSENTISMOS · {activeArea}
+            Calendario de ausentismos · {activeArea}
           </h3>
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -1233,6 +1241,8 @@ export default function PlantillasTab({
           </div>
         )}
       </div>
+      </>
+      )}
     </div>
   );
 }

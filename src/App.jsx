@@ -37,6 +37,7 @@ import HistoryPanel from './components/HistoryPanel';
 import StoresTab from './components/StoresTab';
 import PlantillasTab, { WORK_AREAS, DEFAULT_TEAMS_BY_AREA, DEFAULT_STAFF } from './components/PlantillasTab';
 import ProductionTab from './components/ProductionTab';
+import CumplimientoWowTab from './components/CumplimientoWowTab';
 import {
   DEFAULT_CONFIG,
   DEFAULT_COMMENTS_CATALOG,
@@ -545,16 +546,20 @@ export default function App() {
 
   const currentTabTitle =
     sidebarTab === 'dashboard'
-      ? 'DASHBOARD'
-      : sidebarTab === 'faltante'
-      ? 'FALTANTE OPERATIVO'
-      : sidebarTab === 'tiendas'
-      ? 'SEGUIMIENTO TIENDAS'
+      ? 'Dashboard'
       : sidebarTab === 'produccion'
-      ? 'PLAN DE PRODUCCION'
-      : sidebarTab === 'plantillas'
-      ? 'PLANTILLAS'
-      : 'CONFIGURACIÓN';
+      ? 'Avance de producción'
+      : sidebarTab === 'tiendas'
+      ? 'Aperturas / tiendas cerradas'
+      : sidebarTab === 'faltante'
+      ? 'Faltante operativo'
+      : sidebarTab === 'asistencia'
+      ? 'Asistencia'
+      : sidebarTab === 'calendario'
+      ? 'Calendario'
+      : sidebarTab === 'wow'
+      ? 'Cumplimiento WOW'
+      : 'Configuración';
 
   const displayCedis = (cedisName || 'Saltillo').trim().toUpperCase();
 
@@ -1236,13 +1241,45 @@ export default function App() {
     };
   }, [activeShift, history, reports, activeHistoryId, lneUpdatedAt, shiftsConfig, baseRecords, config]);
 
-  const pendingOpenings = useMemo(
-    () =>
-      (storesData.openingsStores || []).filter(
-        (o) => String(o.estatus || '').trim().toUpperCase() === 'PENDIENTE'
-      ),
-    [storesData.openingsStores]
-  );
+  const dashboardStoresByShift = useMemo(() => {
+    const isGeneral = Boolean(activeShift?.isGeneral);
+    const matchStoreShift = (item) => {
+      if (isGeneral) return true;
+      const rawTime = item?.horaAviso || item?.fechaAviso || '';
+      if (typeof rawTime === 'string' && rawTime.includes(':')) {
+        const m = rawTime.match(/(\d{1,2}):(\d{2})/);
+        if (m) {
+          const d = new Date();
+          d.setHours(parseInt(m[1], 10), parseInt(m[2], 10), 0, 0);
+          const detected = getShiftFromDate(d, shiftsConfig);
+          return detected?.id === activeShift?.id;
+        }
+      }
+      if (item?.turno) {
+        return String(item.turno).toLowerCase() === String(activeShift?.id || '').toLowerCase();
+      }
+      // Si el registro de tienda no tiene hora específica, se muestra en todos los turnos y en General
+      return true;
+    };
+
+    const closedFiltered = (storesData.closedStores || []).filter(matchStoreShift);
+    const openingsFiltered = (storesData.openingsStores || []).filter(
+      (o) =>
+        String(o.estatus || '').trim().toUpperCase() === 'PENDIENTE' &&
+        matchStoreShift(o)
+    );
+    const beerFiltered = (beerStores || []).filter(matchStoreShift);
+    const topFneFiltered = (topFneStores || []).filter(matchStoreShift);
+
+    return {
+      closedFiltered,
+      openingsFiltered,
+      beerFiltered,
+      topFneFiltered,
+    };
+  }, [storesData, beerStores, topFneStores, activeShift, shiftsConfig]);
+
+  const pendingOpenings = dashboardStoresByShift.openingsFiltered;
 
   const demandTotalNumber = useMemo(
     () => dashboardAreaBreakdown.reduce((acc, a) => acc + a.demanda, 0),
@@ -1255,7 +1292,21 @@ export default function App() {
   );
 
   const dashboardPlantillaStats = useMemo(() => {
-    const activeMembers = (staffList || []).filter((m) => m.asistencia === 'ASISTIO');
+    const isGeneral = Boolean(activeShift?.isGeneral);
+    const shiftIdx = (shiftsConfig || DEFAULT_SHIFTS_CONFIG).findIndex(
+      (s) => s.id === activeShift?.id
+    );
+    const targetCrew =
+      shiftIdx === 1
+        ? 'Tripulacion B'
+        : shiftIdx === 2
+        ? 'Tripulacion C'
+        : 'Tripulacion A';
+
+    const scopedStaff = (staffList || []).filter((m) =>
+      isGeneral ? true : (m.turno || 'Tripulacion A') === targetCrew
+    );
+    const activeMembers = scopedStaff.filter((m) => m.asistencia === 'ASISTIO');
     const getEffectiveTeam = (m) => {
       const flex = String(m.flexibilidad || '').trim();
       if (flex.includes(' - ')) return flex.split(' - ').slice(1).join(' - ').trim();
@@ -1270,7 +1321,7 @@ export default function App() {
         (m) => (m.area || 'Secos') === ar && getEffectiveTeam(m) === surtidoTeamName
       ).length;
 
-      const miembrosArea = (staffList || []).filter((m) => (m.area || 'Secos') === ar);
+      const miembrosArea = scopedStaff.filter((m) => (m.area || 'Secos') === ar);
       const presentesArea = miembrosArea.filter((m) => m.asistencia === 'ASISTIO').length;
       const pctAsistencia =
         miembrosArea.length > 0 ? ((presentesArea / miembrosArea.length) * 100).toFixed(0) : '0';
@@ -1298,10 +1349,11 @@ export default function App() {
 
     return {
       porAreaResumen,
+      crewLabel: isGeneral ? 'General' : targetCrew,
     };
-  }, [staffList, teamsByArea]);
+  }, [staffList, teamsByArea, activeShift, shiftsConfig]);
 
-  // TOPs de Faltante Operativo estrictamente sincronizados con el turno elegido o General en el Dashboard
+  // TOPs de Faltante operativo estrictamente sincronizados con el turno elegido o General en el Dashboard
   const dashboardTopFaltante = useMemo(() => {
     const scopedReports = dashboardFaltanteInfo.activeReports;
     const rows = [
@@ -1452,7 +1504,7 @@ export default function App() {
               className="h-10 w-auto rounded shadow-sm bg-white p-0.5"
             />
             <div>
-              <div className="text-[11px] font-bold uppercase tracking-wider text-oxxoYellow">
+              <div className="text-xs font-bold text-oxxoYellow">
                 {currentTabTitle}
               </div>
               <h1 className="text-base md:text-lg font-extrabold tracking-tight leading-tight uppercase">
@@ -1558,7 +1610,7 @@ export default function App() {
                 sidebarExpanded ? 'justify-between px-1' : 'justify-center'
               } text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1`}
             >
-              {sidebarExpanded && <span>MÓDULOS</span>}
+              {sidebarExpanded && <span>Módulos</span>}
               <button
                 type="button"
                 onClick={() => setSidebarExpanded((prev) => !prev)}
@@ -1573,145 +1625,207 @@ export default function App() {
               </button>
             </div>
 
-            {/* Titular principal en MAYÚSCULAS: DASHBOARD */}
+            {/* Dashboard */}
             <button
               type="button"
               onClick={() => {
                 setSidebarTab('dashboard');
                 setSidebarExpanded(false);
               }}
-              title="DASHBOARD"
+              title="Dashboard"
               className={`w-full flex items-center ${
                 sidebarExpanded ? 'gap-3 px-3' : 'justify-center px-0'
-              } py-2.5 rounded-lg text-xs font-extrabold uppercase tracking-wide transition ${
+              } py-2.5 rounded-lg text-xs font-bold transition ${
                 sidebarTab === 'dashboard'
                   ? 'bg-oxxoRed text-white shadow-sm'
                   : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-800 hover:border-oxxoRed'
               }`}
             >
               <LayoutDashboard className="w-4 h-4 shrink-0" />
-              {sidebarExpanded && <span className="truncate">DASHBOARD</span>}
+              {sidebarExpanded && <span className="truncate">Dashboard</span>}
             </button>
 
-            {/* Subcarpetas en orden alfabético debajo de DASHBOARD */}
-            <div
-              className={`space-y-1.5 pt-1 ${
-                sidebarExpanded
-                  ? 'pl-2.5 ml-2 border-l border-slate-300 dark:border-slate-700'
-                  : 'border-t border-slate-200 dark:border-slate-800 pt-2'
-              }`}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  setSidebarTab('faltante');
-                  if (lneSubTab === 'history') setLneSubTab('piezas');
-                  setSidebarExpanded(false);
-                }}
-                title="FALTANTE OPERATIVO"
-                className={`w-full flex items-center ${
-                  sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
-                } py-2 rounded-lg text-xs font-bold transition ${
-                  sidebarTab === 'faltante'
-                    ? 'bg-oxxoRed text-white shadow-sm'
-                    : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
-                }`}
-              >
-                {sidebarExpanded && (
-                  <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
-                )}
-                <Layers className="w-4 h-4 shrink-0" />
-                {sidebarExpanded && <span className="truncate">FALTANTE OPERATIVO</span>}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setSidebarTab('produccion');
-                  setSidebarExpanded(false);
-                }}
-                title="PLAN DE PRODUCCION"
-                className={`w-full flex items-center ${
-                  sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
-                } py-2 rounded-lg text-xs font-bold transition ${
-                  sidebarTab === 'produccion'
-                    ? 'bg-oxxoRed text-white shadow-sm'
-                    : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
-                }`}
-              >
-                {sidebarExpanded && (
-                  <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
-                )}
-                <Factory className="w-4 h-4 shrink-0" />
-                {sidebarExpanded && <span className="truncate">PLAN DE PRODUCCION</span>}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setSidebarTab('plantillas');
-                  setSidebarExpanded(false);
-                }}
-                title="PLANTILLAS"
-                className={`w-full flex items-center ${
-                  sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
-                } py-2 rounded-lg text-xs font-bold transition ${
-                  sidebarTab === 'plantillas'
-                    ? 'bg-oxxoRed text-white shadow-sm'
-                    : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
-                }`}
-              >
-                {sidebarExpanded && (
-                  <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
-                )}
-                <Clock className="w-4 h-4 shrink-0" />
-                {sidebarExpanded && <span className="truncate">PLANTILLAS</span>}
-              </button>
-
+            {/* Grupo 1: Mesa de control */}
+            <div className="pt-2 space-y-1">
               {sidebarExpanded && (
-                <div className="pl-6 space-y-1">
-                  {WORK_AREAS.map((ar) => (
-                    <button
-                      key={`sb-area-${ar}`}
-                      type="button"
-                      onClick={() => {
-                        setPlantillaArea(ar);
-                        setSidebarTab('plantillas');
-                        setSidebarExpanded(false);
-                      }}
-                      className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition ${
-                        sidebarTab === 'plantillas' && plantillaArea === ar
-                          ? 'bg-oxxoYellow text-slate-900'
-                          : 'text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-900'
-                      }`}
-                    >
-                      <span>· {String(ar || '').toUpperCase()}</span>
-                    </button>
-                  ))}
+                <div className="px-2 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  Mesa de control
                 </div>
               )}
-
-              <button
-                type="button"
-                onClick={() => {
-                  setSidebarTab('tiendas');
-                  setSidebarExpanded(false);
-                }}
-                title="SEGUIMIENTO TIENDAS"
-                className={`w-full flex items-center ${
-                  sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
-                } py-2 rounded-lg text-xs font-bold transition ${
-                  sidebarTab === 'tiendas'
-                    ? 'bg-oxxoYellow text-slate-900 shadow-sm'
-                    : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
+              <div
+                className={`space-y-1 ${
+                  sidebarExpanded
+                    ? 'pl-2.5 ml-2 border-l border-slate-300 dark:border-slate-700'
+                    : ''
                 }`}
               >
-                {sidebarExpanded && (
-                  <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
-                )}
-                <Store className="w-4 h-4 shrink-0" />
-                {sidebarExpanded && <span className="truncate">SEGUIMIENTO TIENDAS</span>}
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSidebarTab('produccion');
+                    setSidebarExpanded(false);
+                  }}
+                  title="Avance de producción"
+                  className={`w-full flex items-center ${
+                    sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
+                  } py-2 rounded-lg text-xs font-semibold transition ${
+                    sidebarTab === 'produccion'
+                      ? 'bg-oxxoRed text-white shadow-sm'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
+                  }`}
+                >
+                  {sidebarExpanded && (
+                    <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
+                  )}
+                  <Factory className="w-4 h-4 shrink-0" />
+                  {sidebarExpanded && <span className="truncate">Avance de producción</span>}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSidebarTab('tiendas');
+                    setSidebarExpanded(false);
+                  }}
+                  title="Aperturas / tiendas cerradas"
+                  className={`w-full flex items-center ${
+                    sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
+                  } py-2 rounded-lg text-xs font-semibold transition ${
+                    sidebarTab === 'tiendas'
+                      ? 'bg-oxxoYellow text-slate-900 shadow-sm'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
+                  }`}
+                >
+                  {sidebarExpanded && (
+                    <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
+                  )}
+                  <Store className="w-4 h-4 shrink-0" />
+                  {sidebarExpanded && (
+                    <span className="truncate">Aperturas / tiendas cerradas</span>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* Grupo 2: Analistas */}
+            <div className="pt-2 space-y-1">
+              {sidebarExpanded && (
+                <div className="px-2 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  Analistas
+                </div>
+              )}
+              <div
+                className={`space-y-1 ${
+                  sidebarExpanded
+                    ? 'pl-2.5 ml-2 border-l border-slate-300 dark:border-slate-700'
+                    : ''
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSidebarTab('faltante');
+                    if (lneSubTab === 'history') setLneSubTab('piezas');
+                    setSidebarExpanded(false);
+                  }}
+                  title="Faltante operativo"
+                  className={`w-full flex items-center ${
+                    sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
+                  } py-2 rounded-lg text-xs font-semibold transition ${
+                    sidebarTab === 'faltante'
+                      ? 'bg-oxxoRed text-white shadow-sm'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
+                  }`}
+                >
+                  {sidebarExpanded && (
+                    <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
+                  )}
+                  <Layers className="w-4 h-4 shrink-0" />
+                  {sidebarExpanded && <span className="truncate">Faltante operativo</span>}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSidebarTab('asistencia');
+                    setSidebarExpanded(false);
+                  }}
+                  title="Asistencia"
+                  className={`w-full flex items-center ${
+                    sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
+                  } py-2 rounded-lg text-xs font-semibold transition ${
+                    sidebarTab === 'asistencia'
+                      ? 'bg-oxxoRed text-white shadow-sm'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
+                  }`}
+                >
+                  {sidebarExpanded && (
+                    <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
+                  )}
+                  <Users className="w-4 h-4 shrink-0" />
+                  {sidebarExpanded && <span className="truncate">Asistencia</span>}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSidebarTab('calendario');
+                    setSidebarExpanded(false);
+                  }}
+                  title="Calendario"
+                  className={`w-full flex items-center ${
+                    sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
+                  } py-2 rounded-lg text-xs font-semibold transition ${
+                    sidebarTab === 'calendario'
+                      ? 'bg-oxxoRed text-white shadow-sm'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
+                  }`}
+                >
+                  {sidebarExpanded && (
+                    <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
+                  )}
+                  <Clock className="w-4 h-4 shrink-0" />
+                  {sidebarExpanded && <span className="truncate">Calendario</span>}
+                </button>
+              </div>
+            </div>
+
+            {/* Grupo 3: Coordinación */}
+            <div className="pt-2 space-y-1">
+              {sidebarExpanded && (
+                <div className="px-2 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  Coordinación
+                </div>
+              )}
+              <div
+                className={`space-y-1 ${
+                  sidebarExpanded
+                    ? 'pl-2.5 ml-2 border-l border-slate-300 dark:border-slate-700'
+                    : ''
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSidebarTab('wow');
+                    setSidebarExpanded(false);
+                  }}
+                  title="Cumplimiento WOW"
+                  className={`w-full flex items-center ${
+                    sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
+                  } py-2 rounded-lg text-xs font-semibold transition ${
+                    sidebarTab === 'wow'
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
+                  }`}
+                >
+                  {sidebarExpanded && (
+                    <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
+                  )}
+                  <Award className="w-4 h-4 shrink-0" />
+                  {sidebarExpanded && <span className="truncate">Cumplimiento WOW</span>}
+                </button>
+              </div>
             </div>
           </div>
 
@@ -1720,13 +1834,19 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
-                setConfigInitialSection(
-                  sidebarTab === 'tiendas' ? 'tiendas' : 'cedis'
-                );
+                const sectionMap = {
+                  produccion: 'avance',
+                  tiendas: 'tiendas',
+                  faltante: 'faltante',
+                  asistencia: 'asistencia',
+                  calendario: 'calendario',
+                  wow: 'wow',
+                };
+                setConfigInitialSection(sectionMap[sidebarTab] || 'cedis');
                 setSidebarTab('config');
                 setSidebarExpanded(false);
               }}
-              title="CONFIGURACIÓN"
+              title="Configuración"
               className={`w-full flex items-center ${
                 sidebarExpanded ? 'gap-3 px-3' : 'justify-center px-0'
               } py-2.5 rounded-lg text-xs font-bold transition ${
@@ -1740,7 +1860,7 @@ export default function App() {
                   sidebarTab === 'config' ? 'text-slate-900' : 'text-oxxoRed'
                 }`}
               />
-              {sidebarExpanded && <span className="truncate">CONFIGURACIÓN</span>}
+              {sidebarExpanded && <span className="truncate">Configuración</span>}
             </button>
           </div>
         </aside>
@@ -1753,7 +1873,7 @@ export default function App() {
 
 
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-6 items-stretch">
-                {/* Columna 1 (3 cols): Demanda + Surtidores por área extendido hasta alinear con Faltante Operativo */}
+                {/* Columna 1 (3 cols): Demanda + Surtidores por área extendido hasta alinear con Faltante operativo */}
                 <div className="xl:col-span-3 py-1.5 flex flex-col justify-between space-y-5">
                   <div className="space-y-3 pb-4 border-b border-slate-200/80 dark:border-slate-800/80">
   <div className="grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-1 gap-3 pt-0.5">
@@ -1914,7 +2034,7 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Surtidores por área extendido para ocupar hasta alinear con Faltante Operativo */}
+                  {/* Surtidores por área extendido para ocupar hasta alinear con Faltante operativo */}
                   <div className="flex-1 flex flex-col justify-between space-y-3 bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5">
                     <div className="space-y-3">
                       <div
@@ -1926,7 +2046,7 @@ export default function App() {
                           Surtidores por área
                         </span>
                         <span className="text-[10px] font-bold text-emerald-600">
-                          Activo
+                          {dashboardPlantillaStats.crewLabel}
                         </span>
                       </div>
 
@@ -2003,7 +2123,7 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Columna 2 (3 cols): Faltante Operativo simétrico */}
+                {/* Columna 2 (3 cols): Faltante operativo simétrico */}
                 <div className="xl:col-span-3 py-1.5 flex flex-col">
                   <div
                     onClick={() => setSidebarTab('faltante')}
@@ -2013,7 +2133,7 @@ export default function App() {
                       <div className="flex items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                           <AlertTriangle className="w-3.5 h-3.5 text-oxxoRed shrink-0" />
-                          Faltante Operativo
+                          Faltante operativo
                         </span>
                         <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-oxxoDark text-white">
                           {dashboardFaltanteInfo.scopeLabel}
@@ -2066,7 +2186,7 @@ export default function App() {
                         <div className="flex items-center justify-between">
                           <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
                             <UserCheck className="w-3 h-3 text-slate-500 shrink-0" />
-                            TOP 5 Usuario
+                            Top 5 usuarios
                           </span>
                           {(dashboardTopFaltante.remainingUsers || []).length > 0 && (
                             <button
@@ -2113,7 +2233,7 @@ export default function App() {
                       <div className="space-y-1.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-800/70 text-xs">
                         <div className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
                           <ListChecks className="w-3 h-3 text-oxxoRed shrink-0" />
-                          TOP 5 Ítems que impactan
+                          Top 5 ítems que impactan
                         </div>
                         {dashboardTopFaltante.topItems.length === 0 ? (
                           <div className="text-[11px] text-slate-400">Sin datos</div>
@@ -2141,7 +2261,7 @@ export default function App() {
                       <div className="space-y-1.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-800/70 text-xs">
                         <div className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase text-amber-600 dark:text-amber-400">
                           <Award className="w-3 h-3 text-amber-500 shrink-0" />
-                          TOP UDA
+                          Top UDA
                         </div>
                         {(dashboardTopFaltante.topUda || []).length === 0 ? (
                           <div className="text-[11px] text-slate-400">Sin datos UDA</div>
@@ -2177,7 +2297,7 @@ export default function App() {
                       <div className="space-y-1.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-800/70 text-xs">
                         <div className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase text-sky-600 dark:text-sky-400">
                           <ListChecks className="w-3 h-3 text-sky-500 shrink-0" />
-                          TOP 3 Posible UDA
+                          Top 3 posible UDA
                         </div>
                         {(dashboardTopFaltante.topPosibleUda || []).length === 0 ? (
                           <div className="text-[11px] text-slate-400">Sin datos Posible UDA</div>
@@ -2209,10 +2329,10 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Columna 3 (6 cols): Tiendas Cerradas + Aperturas Pendientes arriba, y debajo Tiendas SAL sin cerveza + Tiendas TOP FNE */}
+                {/* Columna 3 (6 cols): Tiendas cerradas + Aperturas pendientes arriba, y debajo Tiendas SAL sin cerveza + Tiendas TOP FNE */}
                 <div className="xl:col-span-6 py-1.5 flex flex-col justify-between space-y-5">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {/* Tiendas Cerradas */}
+                    {/* Tiendas cerradas */}
                     <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 space-y-2">
                       <div
                         onClick={() => setSidebarTab('tiendas')}
@@ -2220,20 +2340,20 @@ export default function App() {
                       >
                         <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                           <Store className="w-3.5 h-3.5 text-oxxoRed shrink-0" />
-                          Tiendas Cerradas
+                          Tiendas cerradas
                         </span>
                         <div className="text-3xl font-extrabold text-oxxoRed mt-0.5">
-                          {closedCount}
+                          {dashboardStoresByShift.closedFiltered.length}
                         </div>
                         <p className="text-[10px] text-slate-400">
                           {formatLastUpdated(storesUpdatedAt)}
                         </p>
                       </div>
                       <div className="overflow-y-auto max-h-52 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
-                        {storesData.closedStores.length === 0 ? (
+                        {dashboardStoresByShift.closedFiltered.length === 0 ? (
                           <div className="py-3 text-slate-400">Sin tiendas cerradas.</div>
                         ) : (
-                          storesData.closedStores.map((st) => (
+                          dashboardStoresByShift.closedFiltered.map((st) => (
                             <div key={st.id} className="py-2 flex items-center justify-between gap-2">
                               <div className="flex items-center gap-2 truncate">
                                 <span className="w-2.5 h-2.5 rounded-full bg-red-600 shrink-0" />
@@ -2253,7 +2373,7 @@ export default function App() {
                       </div>
                     </div>
 
-                    {/* Aperturas Pendientes */}
+                    {/* Aperturas pendientes */}
                     <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 space-y-2">
                       <div
                         onClick={() => setSidebarTab('tiendas')}
@@ -2261,7 +2381,7 @@ export default function App() {
                       >
                         <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                           <DoorOpen className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                          Aperturas Pendientes
+                          Aperturas pendientes
                         </span>
                         <div className="text-3xl font-extrabold text-emerald-600 mt-0.5">
                           {pendingOpenings.length}
@@ -2334,7 +2454,7 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Debajo de Tiendas Cerradas y Aperturas: Tiendas SAL sin cerveza y Tiendas TOP FNE simétricos */}
+                  {/* Debajo de Tiendas cerradas y Aperturas: Tiendas SAL sin cerveza y Tiendas TOP FNE simétricos */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     {/* Tiendas SAL sin cerveza */}
                     <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 space-y-2">
@@ -2347,14 +2467,14 @@ export default function App() {
                           Tiendas SAL sin cerveza
                         </span>
                         <div className="text-3xl font-extrabold text-amber-500 mt-0.5">
-                          {beerStores.length}
+                          {dashboardStoresByShift.beerFiltered.length}
                         </div>
                       </div>
                       <div className="overflow-y-auto max-h-48 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
-                        {beerStores.length === 0 ? (
+                        {dashboardStoresByShift.beerFiltered.length === 0 ? (
                           <div className="py-2 text-slate-400">Sin tiendas SAL sin cerveza.</div>
                         ) : (
-                          beerStores.map((b) => {
+                          dashboardStoresByShift.beerFiltered.map((b) => {
                             const stUpper = String(b.estatus || '').trim().toUpperCase();
                             const isAudited = stUpper === 'AUDITADA';
                             const isPending = stUpper === 'PENDIENTE';
@@ -2395,14 +2515,14 @@ export default function App() {
                           Tiendas TOP FNE
                         </span>
                         <div className="text-3xl font-extrabold text-oxxoRed mt-0.5">
-                          {topFneStores.length}
+                          {dashboardStoresByShift.topFneFiltered.length}
                         </div>
                       </div>
                       <div className="overflow-y-auto max-h-48 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
-                        {topFneStores.length === 0 ? (
+                        {dashboardStoresByShift.topFneFiltered.length === 0 ? (
                           <div className="py-2 text-slate-400">Sin tiendas TOP FNE.</div>
                         ) : (
-                          topFneStores.map((fne) => {
+                          dashboardStoresByShift.topFneFiltered.map((fne) => {
                             const stUpper = String(fne.estatus || '').trim().toUpperCase();
                             const isAudited = stUpper === 'AUDITADA';
                             const isPending = stUpper === 'PENDIENTE';
@@ -2600,9 +2720,10 @@ export default function App() {
             />
           )}
 
-          {/* Vista: PLANTILLAS (v4) */}
-          {sidebarTab === 'plantillas' && (
+          {/* Vista: Asistencia */}
+          {sidebarTab === 'asistencia' && (
             <PlantillasTab
+              viewMode="asistencia"
               activeArea={plantillaArea}
               onSelectArea={setPlantillaArea}
               activeTurno={plantillaTurno}
@@ -2620,6 +2741,34 @@ export default function App() {
                 setStaffList((prev) => prev.filter((item) => item.id !== id))
               }
             />
+          )}
+
+          {/* Vista: Calendario */}
+          {sidebarTab === 'calendario' && (
+            <PlantillasTab
+              viewMode="calendario"
+              activeArea={plantillaArea}
+              onSelectArea={setPlantillaArea}
+              activeTurno={plantillaTurno}
+              onSelectTurno={setPlantillaTurno}
+              teamsByArea={teamsByArea}
+              onUpdateTeamsByArea={setTeamsByArea}
+              staff={staffList}
+              onAddStaff={(member) => setStaffList((prev) => [member, ...prev])}
+              onUpdateStaff={(id, patch) =>
+                setStaffList((prev) =>
+                  prev.map((item) => (item.id === id ? { ...item, ...patch } : item))
+                )
+              }
+              onDeleteStaff={(id) =>
+                setStaffList((prev) => prev.filter((item) => item.id !== id))
+              }
+            />
+          )}
+
+          {/* Vista: Cumplimiento WOW */}
+          {sidebarTab === 'wow' && (
+            <CumplimientoWowTab activeShift={activeShift} />
           )}
 
           {/* Vista 4: CONFIGURACIÓN */}
