@@ -84,7 +84,8 @@ const GENERAL_CONFIG_TABS = [
 const MODULE_CONFIG_TABS = [
   { id: 'avance', label: 'Avance de producción', group: 'Mesa de control', icon: Layers },
   { id: 'tiendas', label: 'Aperturas / tiendas cerradas', group: 'Mesa de control', icon: Store },
-  { id: 'faltante', label: 'Faltante operativo', group: 'Analistas', icon: Layers },
+  { id: 'faltante', label: 'Faltante operativo', group: 'Coordinación', icon: Layers },
+  { id: 'productividad', label: 'Tendencia productividad', group: 'Motor productivo', icon: Layers },
 ];
 
 const ALL_CONFIG_TABS = [...GENERAL_CONFIG_TABS, ...MODULE_CONFIG_TABS];
@@ -108,6 +109,7 @@ export default function ConfigPanel({
   paletteId = 'mono-negro-blanco',
   onChangePalette,
   initialSection = 'cedis',
+  onUpdateConfigState,
 }) {
   const validInitial = ALL_CONFIG_TABS.some((t) => t.id === initialSection)
     ? initialSection
@@ -135,6 +137,18 @@ export default function ConfigPanel({
   const [newRuleBlink, setNewRuleBlink] = useState(true);
   const [localShifts, setLocalShifts] = useState(shiftsConfig);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [prodShowObs, setProdShowObs] = useState(() =>
+    typeof config?.productivityConfig?.showObservaciones === 'boolean'
+      ? config.productivityConfig.showObservaciones
+      : true
+  );
+  const [prodDropPct, setProdDropPct] = useState(() =>
+    String(Math.round((Number(config?.productivityConfig?.dropThreshold ?? 0.4) || 0.4) * 100))
+  );
+  const [prodLowRatePct, setProdLowRatePct] = useState(() =>
+    String(Math.round((Number(config?.productivityConfig?.lowRateRatio ?? 0.65) || 0.65) * 100))
+  );
+
   const [blurColors, setBlurColors] = useState(() => {
     try {
       const saved = localStorage.getItem('portal_operaciones_blur_colors_v1');
@@ -204,6 +218,19 @@ export default function ConfigPanel({
     const parsedComments = parseLines(commentsText);
     const parsedStoresComments = parseLines(storesCommentsText);
     const parsedFneComments = parseLines(fneCommentsText);
+    if (onUpdateConfigState) {
+      onUpdateConfigState((prev) => ({
+        ...prev,
+        productivityConfig: {
+          showObservaciones: Boolean(prodShowObs),
+          dropThreshold: Math.max(0.05, Math.min(0.95, (Number(prodDropPct) || 40) / 100)),
+          lowRateRatio: Math.max(0.1, Math.min(1.0, (Number(prodLowRatePct) || 65) / 100)),
+        },
+      }));
+    }
+    try {
+      localStorage.setItem('portal_operaciones_prod_obs_visible_v1', JSON.stringify(Boolean(prodShowObs)));
+    } catch {}
     onSaveConfig({
       piezas: parseLines(piezasText),
       refri: parseLines(refriText),
@@ -1116,6 +1143,60 @@ export default function ConfigPanel({
           </div>
         </div>
       )}
+      {/* 6. Tendencia productividad (Motor productivo) */}
+      {activeConfigTab === 'productividad' && (
+        <div className="max-w-2xl rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-4">
+          <div>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+              Tendencia productividad · Observaciones por surtidor
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              Configura si se muestran las observaciones en el análisis por surtidor y los umbrales de alerta.
+            </p>
+          </div>
+
+          <label className="flex items-center justify-between gap-3 p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 text-xs font-bold">
+            <span>Mostrar columna y bloque de Observaciones por surtidor</span>
+            <input
+              type="checkbox"
+              checked={prodShowObs}
+              onChange={(e) => setProdShowObs(e.target.checked)}
+              className="rounded border-slate-300 text-oxxoRed focus:ring-oxxoRed"
+            />
+          </label>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <label className="space-y-1">
+              <span className="block font-bold text-slate-700 dark:text-slate-200">
+                Umbral de caída entre horas (% restante)
+              </span>
+              <input
+                type="number"
+                min="5"
+                max="95"
+                value={prodDropPct}
+                onChange={(e) => setProdDropPct(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
+              />
+            </label>
+
+            <label className="space-y-1">
+              <span className="block font-bold text-slate-700 dark:text-slate-200">
+                Umbral bajo rendimiento vs promedio (% equipo)
+              </span>
+              <input
+                type="number"
+                min="10"
+                max="100"
+                value={prodLowRatePct}
+                onChange={(e) => setProdLowRatePct(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
+              />
+            </label>
+          </div>
+        </div>
+      )}
+
     </form>
   );
 }

@@ -1684,7 +1684,7 @@ export default function App() {
             <div className="pt-2 space-y-1">
               {sidebarExpanded && (
                 <div className="px-2 text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                  Analistas
+                  Motor productivo
                 </div>
               )}
               <div
@@ -2595,6 +2595,42 @@ export default function App() {
                           </span>
                         </div>
                       </div>
+
+                      {(() => {
+                        let goPct = '0.0';
+                        try {
+                          const rawGo = localStorage.getItem('portal_operaciones_gestion_operativa_pct_v1');
+                          if (rawGo !== null) {
+                            const parsed = JSON.parse(rawGo);
+                            const num = typeof parsed === 'number' ? parsed : Number(parsed?.pct ?? parsed);
+                            if (!Number.isNaN(num)) goPct = num.toFixed(1);
+                          }
+                        } catch {}
+                        return (
+                          <div
+                            onClick={() => setSidebarTab('gestion_operativa')}
+                            className="cursor-pointer rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white/80 dark:bg-slate-900/70 px-4 py-3.5 shadow-sm flex flex-wrap items-center justify-between gap-3 hover:border-oxxoRed transition"
+                          >
+                            <div className="flex items-center gap-2.5">
+                              <Factory className="w-5 h-5 text-oxxoRed shrink-0" />
+                              <div>
+                                <div className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100">
+                                  Gestion Operativa
+                                </div>
+                                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                                  Gestión operativa
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex items-baseline gap-3">
+                              <span className="text-3xl md:text-4xl font-black tracking-tight text-oxxoRed dark:text-oxxoYellow">
+                                {goPct}%
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })()}
                     );
                   })()}
 
@@ -2864,9 +2900,11 @@ export default function App() {
             />
           )}
 
-          {/* Vista: Tendencia productividad (Mesa de control) */}
+          {/* Vista: Tendencia productividad */}
           {sidebarTab === 'tendencia_productividad' && (
-            <TendenciaProductividadTab />
+            <TendenciaProductividadTab
+              productivityConfig={config.productivityConfig || {}}
+            />
           )}
 
           {/* Vista: Asistencia */}
@@ -2929,6 +2967,7 @@ export default function App() {
           {sidebarTab === 'config' && (
             <ConfigPanel
               config={config}
+              onUpdateConfigState={setConfig}
               onSaveConfig={handleSaveConfig}
               onResetDefaults={() => {
                 handleSaveConfig({

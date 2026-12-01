@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 
 const STORAGE_KEY = 'portal_operaciones_tendencia_productividad_v1';
+const OBS_STORAGE_KEY = 'portal_operaciones_prod_observaciones_v1';
+const OBS_VIS_STORAGE_KEY = 'portal_operaciones_prod_obs_visible_v1';
 
 function parseNum(val) {
   if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
@@ -197,7 +199,7 @@ function parseDailyProductivityWorkbook(workbook, selectedDate) {
   };
 }
 
-export default function TendenciaProductividadTab() {
+export default function TendenciaProductividadTab({ productivityConfig = {} }) {
   const inputRef = useRef(null);
   const [dragging, setDragging] = useState(false);
   const [uploadDate, setUploadDate] = useState(() => {
@@ -228,6 +230,43 @@ export default function TendenciaProductividadTab() {
   }, [dailyUploads]);
 
   const [selectedDayId, setSelectedDayId] = useState(() => dailyUploads[0]?.id || '');
+  const [selectedPickerId, setSelectedPickerId] = useState('');
+  const [customObservations, setCustomObservations] = useState(() => {
+    try {
+      const saved = localStorage.getItem(OBS_STORAGE_KEY);
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const [obsVisibleLocal, setObsVisibleLocal] = useState(() => {
+    try {
+      const saved = localStorage.getItem(OBS_VIS_STORAGE_KEY);
+      return saved === null ? true : JSON.parse(saved);
+    } catch {
+      return true;
+    }
+  });
+
+  useEffect(() => {
+    if (typeof productivityConfig?.showObservaciones === 'boolean') {
+      setObsVisibleLocal(productivityConfig.showObservaciones);
+    }
+  }, [productivityConfig?.showObservaciones]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(OBS_STORAGE_KEY, JSON.stringify(customObservations));
+    } catch {}
+  }, [customObservations]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(OBS_VIS_STORAGE_KEY, JSON.stringify(obsVisibleLocal));
+    } catch {}
+  }, [obsVisibleLocal]);
+
 
   useEffect(() => {
     if (!selectedDayId && dailyUploads.length > 0) {
@@ -273,8 +312,92 @@ export default function TendenciaProductividadTab() {
     const peakHour = [...hourly].sort((a, b) => b.total - a.total)[0] || null;
     const maxHourVal = Math.max(...hourly.map((h) => h.total), 1);
 
+    const teamAvgTotal =
+      sortedPickers.length > 0
+        ? sortedPickers.reduce((s, p) => s + (Number(p.total) || 0), 0) / sortedPickers.length
+        : 0;
+    const teamAvgRate =
+      sortedPickers.length > 0
+        ? sortedPickers.reduce((s, p) => s + (Number(p.average) || 0), 0) / sortedPickers.length
+        : 0;
+
+    // Detect operational hours where at least 2 pickers had activity
+    const activeOperativeHours = new Set();
+    for (const hObj of hourly) {
+      const countWithProd = (activeDayEntry.pickers || []).filter((p) => {
+        const foundH = (p.hourly || []).find((x) => x.hour === hObj.hour);
+        return (Number(foundH?.value) || 0) > 0;
+      }).length;
+      if (countWithProd >= 2) {
+        activeOperativeHours.add(hObj.hour);
+      }
+    }
+
+    const detailedPickers = sortedPickers.map((pk) => {
+      const hList = pk.hourly || [];
+      const activeList = hList.filter((x) => (Number(x.value) || 0) > 0);
+      const bestEntry =
+        activeList.length > 0
+          ? [...activeList].sort((a, b) => Number(b.value) - Number(a.value))[0]
+          : null;
+      const lowestActiveEntry =
+        activeList.length > 0
+          ? [...activeList].sort((a, b) => Number(a.value) - Number(b.value))[0]
+          : null;
+
+      const inconsistencies = [];
+      const zeroInOperative = hList
+        .filter((x) => activeOperativeHours.has(x.hour) && (Number(x.value) || 0) === 0)
+        .map((x) => x.hour);
+      if (zeroInOperative.length > 0) {
+        inconsistencies.push(`0 en hora operativa (${zeroInOperative.join(', ')})`);
+      }
+
+      // Sharp drop > 60% between consecutive active hours
+      for (let i = 1; i < hList.length; i++) {
+        const prevVal = Number(hList[i - 1]?.value) || 0;
+        const curVal = Number(hList[i]?.value) || 0;
+        if (prevVal >= 200 && curVal < prevVal * (Number(productivityConfig?.dropThreshold ?? 0.4) || 0.4)) {
+          inconsistencies.push(
+            `Caída de ${prevVal} (${hList[i - 1].hour}) a ${curVal} (${hList[i].hour})`
+          );
+        }
+      }
+
+      if (teamAvgRate > 0 && Number(pk.average || 0) < teamAvgRate * (Number(productivityConfig?.lowRateRatio ?? 0.65) || 0.65)) {
+        inconsistencies.push('Promedio/hr por debajo del 65% del equipo');
+      }
+
+      const vsTeamPct =
+        teamAvgRate > 0
+          ? Number((((Number(pk.average) || 0) / teamAvgRate) * 100).toFixed(1))
+          : 0;
+
+      const performanceLevel =
+        vsTeamPct >= 115
+          ? 'Sobresaliente'
+          : vsTeamPct >= 85
+          ? 'En línea'
+          : 'Bajo rendimiento';
+
+      return {
+        ...pk,
+        bestHourLabel: bestEntry ? `${bestEntry.hour} (${Number(bestEntry.value).toLocaleString('es-MX')})` : '—',
+        lowestActiveLabel: lowestActiveEntry
+          ? `${lowestActiveEntry.hour} (${Number(lowestActiveEntry.value).toLocaleString('es-MX')})`
+          : '—',
+        activeHoursCount: activeList.length,
+        vsTeamPct,
+        performanceLevel,
+        inconsistencies,
+      };
+    });
+
     return {
       sortedPickers,
+      detailedPickers,
+      teamAvgTotal,
+      teamAvgRate,
       topPicker,
       lowPicker,
       hourly,
@@ -688,6 +811,203 @@ export default function TendenciaProductividadTab() {
           </table>
         </div>
       </div>
+
+      {/* Análisis detallado por surtidor */}
+      {activeDayEntry && dailyAnalysis && dailyAnalysis.detailedPickers.length > 0 && (
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div className="bg-oxxoRed text-white px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider">
+              <TrendingUp className="w-4 h-4 text-oxxoYellow" />
+              <span>Análisis detallado por surtidor · {activeDayEntry.date}</span>
+            </div>
+
+            <select
+              value={selectedPickerId}
+              onChange={(e) => setSelectedPickerId(e.target.value)}
+              aria-label="Seleccionar surtidor para detalle"
+              className="bg-white text-slate-900 rounded-lg px-3 py-1.5 text-xs font-bold focus:outline-none"
+            >
+              <option value="">Todos los surtidores ({dailyAnalysis.detailedPickers.length})</option>
+              {dailyAnalysis.detailedPickers.map((dp) => (
+                <option key={`sel-pk-${dp.id}`} value={dp.id}>
+                  {dp.usuario} ({dp.vsTeamPct}% vs equipo)
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {(() => {
+            const focused =
+              dailyAnalysis.detailedPickers.find((d) => d.id === selectedPickerId) ||
+              dailyAnalysis.detailedPickers[0];
+            if (!focused) return null;
+            return (
+              <div className="p-4 bg-slate-50/70 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
+                <div className="rounded-lg bg-white dark:bg-slate-900 p-3 border border-slate-200 dark:border-slate-800">
+                  <div className="text-[10px] font-extrabold uppercase text-slate-400">
+                    Surtidor analizado
+                  </div>
+                  <div className="text-sm font-black text-slate-900 dark:text-white mt-0.5 truncate">
+                    {focused.usuario}
+                  </div>
+                  <div className="text-[11px] font-bold text-emerald-600 mt-0.5">
+                    Rendimiento: {focused.performanceLevel} ({focused.vsTeamPct}% vs prom.)
+                  </div>
+                </div>
+
+                <div className="rounded-lg bg-white dark:bg-slate-900 p-3 border border-slate-200 dark:border-slate-800">
+                  <div className="text-[10px] font-extrabold uppercase text-slate-400">
+                    Mejor hora
+                  </div>
+                  <div className="text-sm font-black font-mono text-emerald-600 mt-0.5">
+                    {focused.bestHourLabel}
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    Menor hora activa: <span className="font-mono">{focused.lowestActiveLabel}</span>
+                  </div>
+                </div>
+
+                <div className="rounded-lg bg-white dark:bg-slate-900 p-3 border border-slate-200 dark:border-slate-800">
+                  <div className="text-[10px] font-extrabold uppercase text-slate-400">
+                    Total y promedio
+                  </div>
+                  <div className="text-sm font-black font-mono text-oxxoRed mt-0.5">
+                    {Number(focused.total || 0).toLocaleString('es-MX')} total · {Number(focused.average || 0).toLocaleString('es-MX')}/hr
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    Horas activas: {focused.activeHoursCount}
+                  </div>
+                </div>
+
+                <div className="rounded-lg bg-white dark:bg-slate-900 p-3 border border-slate-200 dark:border-slate-800">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-extrabold uppercase text-slate-400">
+                      Observaciones
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setObsVisibleLocal((v) => !v)}
+                      className="text-[10px] font-bold text-oxxoRed hover:underline"
+                    >
+                      {obsVisibleLocal ? 'Ocultar' : 'Mostrar'}
+                    </button>
+                  </div>
+                  {!obsVisibleLocal ? (
+                    <div className="text-[11px] text-slate-400 mt-1">Observaciones ocultas</div>
+                  ) : (
+                    <div className="mt-1 space-y-1.5">
+                      <div className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                        {customObservations[focused.usuario] !== undefined
+                          ? customObservations[focused.usuario] || 'Sin observaciones'
+                          : focused.inconsistencies.length > 0
+                          ? focused.inconsistencies.join(' · ')
+                          : 'Sin observaciones relevantes'}
+                      </div>
+                      <input
+                        type="text"
+                        value={
+                          customObservations[focused.usuario] !== undefined
+                            ? customObservations[focused.usuario]
+                            : focused.inconsistencies.join(' · ')
+                        }
+                        onChange={(e) =>
+                          setCustomObservations((prev) => ({
+                            ...prev,
+                            [focused.usuario]: e.target.value,
+                          }))
+                        }
+                        placeholder="Modificar observación..."
+                        className="w-full px-2 py-1 text-[11px] rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 focus:outline-none focus:border-oxxoRed"
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                <tr>
+                  <th className="py-2.5 px-3 font-bold">Surtidor</th>
+                  <th className="py-2.5 px-3 font-bold text-right">Total</th>
+                  <th className="py-2.5 px-3 font-bold text-right">Prom./hr</th>
+                  <th className="py-2.5 px-3 font-bold text-right">vs Equipo</th>
+                  <th className="py-2.5 px-3 font-bold">Mejor hora</th>
+                  <th className="py-2.5 px-3 font-bold">Rendimiento</th>
+                  {obsVisibleLocal && <th className="py-2.5 px-3 font-bold">Observaciones</th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                {(selectedPickerId
+                  ? dailyAnalysis.detailedPickers.filter((d) => d.id === selectedPickerId)
+                  : dailyAnalysis.detailedPickers
+                ).map((dp) => (
+                  <tr
+                    key={`det-row-${dp.id}`}
+                    onClick={() => setSelectedPickerId(dp.id)}
+                    className={`cursor-pointer transition ${
+                      selectedPickerId === dp.id
+                        ? 'bg-amber-50/70 dark:bg-amber-950/30'
+                        : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                    }`}
+                  >
+                    <td className="py-2 px-3 font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                      {dp.usuario}
+                    </td>
+                    <td className="py-2 px-3 text-right font-mono font-bold text-oxxoRed">
+                      {Number(dp.total || 0).toLocaleString('es-MX')}
+                    </td>
+                    <td className="py-2 px-3 text-right font-mono font-bold text-emerald-600">
+                      {Number(dp.average || 0).toLocaleString('es-MX')}
+                    </td>
+                    <td className="py-2 px-3 text-right font-mono font-bold">
+                      {dp.vsTeamPct}%
+                    </td>
+                    <td className="py-2 px-3 font-mono whitespace-nowrap">
+                      {dp.bestHourLabel}
+                    </td>
+                    <td className="py-2 px-3 whitespace-nowrap">
+                      <span
+                        className={`inline-block px-2 py-0.5 rounded text-[11px] font-bold ${
+                          dp.performanceLevel === 'Sobresaliente'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : dp.performanceLevel === 'En línea'
+                            ? 'bg-sky-100 text-sky-800'
+                            : 'bg-red-100 text-red-800'
+                        }`}
+                      >
+                        {dp.performanceLevel}
+                      </span>
+                    </td>
+                    {obsVisibleLocal && (
+                      <td className="py-2 px-3 text-xs" onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="text"
+                          value={
+                            customObservations[dp.usuario] !== undefined
+                              ? customObservations[dp.usuario]
+                              : dp.inconsistencies.join(' · ')
+                          }
+                          onChange={(e) =>
+                            setCustomObservations((prev) => ({
+                              ...prev,
+                              [dp.usuario]: e.target.value,
+                            }))
+                          }
+                          placeholder="Sin observaciones"
+                          className="w-full min-w-[200px] px-2 py-1 text-xs rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 focus:outline-none focus:border-oxxoRed"
+                        />
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
