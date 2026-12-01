@@ -1020,48 +1020,17 @@ export default function App() {
       const t2Val = Number(productionData?.shiftTotals?.['2do Turno']?.[ar.key]) || 0;
       const t3Val = Number(productionData?.shiftTotals?.['3er Turno']?.[ar.key]) || 0;
 
-      const shiftBreakdown = [
-        {
-          id: '1er Turno',
-          short: '1er T.',
-          colorHex: '#FFFF00',
-          val: t1Val,
-          meta: Number(pByShift['1er Turno']?.[ar.key]) || 0,
-          pct:
-            (Number(pByShift['1er Turno']?.[ar.key]) || 0) > 0
-              ? ((t1Val / (Number(pByShift['1er Turno']?.[ar.key]) || 1)) * 100).toFixed(1)
-              : '0.0',
-        },
-        {
-          id: '2do Turno',
-          short: '2do T.',
-          colorHex: '#00FF00',
-          val: t2Val,
-          meta: Number(pByShift['2do Turno']?.[ar.key]) || 0,
-          pct:
-            (Number(pByShift['2do Turno']?.[ar.key]) || 0) > 0
-              ? ((t2Val / (Number(pByShift['2do Turno']?.[ar.key]) || 1)) * 100).toFixed(1)
-              : '0.0',
-        },
-        {
-          id: '3er Turno',
-          short: '3er T.',
-          colorHex: '#00B0F0',
-          val: t3Val,
-          meta: Number(pByShift['3er Turno']?.[ar.key]) || 0,
-          pct:
-            (Number(pByShift['3er Turno']?.[ar.key]) || 0) > 0
-              ? ((t3Val / (Number(pByShift['3er Turno']?.[ar.key]) || 1)) * 100).toFixed(1)
-              : '0.0',
-        },
-      ];
-
       const surtido = productionData
         ? isAllTurns
           ? t1Val + t2Val + t3Val
           : Number(productionData.shiftTotals?.[shiftKey]?.[ar.key]) || 0
         : 0;
 
+      // Acumulado para calcular el restante según turno:
+      // 1er turno: solo lo del 1er turno
+      // 2do turno: total 1er turno + lo que se lleva al momento en 2do turno
+      // 3er turno: turnos anteriores (1er + 2do) + lo que se lleva al momento en 3er turno
+      // General: acumulado de los 3 turnos
       const surtidoParaRestante = !productionData
         ? 0
         : isAllTurns
@@ -1080,19 +1049,11 @@ export default function App() {
           (Number(pByShift['2do Turno']?.[ar.key]) || 0) +
           (Number(pByShift['3er Turno']?.[ar.key]) || 0)
         : Number(pByShift[shiftKey]?.[ar.key]) || 0;
-
-      const baseObjetivo = isAllTurns
-        ? demanda > 0
-          ? demanda
-          : metaASurtir
-        : metaASurtir > 0
-        ? metaASurtir
-        : demanda;
-
+      const baseObjetivo = demanda > 0 ? demanda : metaASurtir;
       const restante = Math.max(0, baseObjetivo - surtidoParaRestante);
       const avanceAlMomento = Math.max(0, baseObjetivo - restante);
       const surtidoPct =
-        baseObjetivo > 0 ? Math.min(100, (surtido / baseObjetivo) * 100).toFixed(1) : '0.0';
+        baseObjetivo > 0 ? Math.min(100, (avanceAlMomento / baseObjetivo) * 100).toFixed(1) : '0.0';
       const restantePct =
         baseObjetivo > 0 ? Math.max(0, (restante / baseObjetivo) * 100).toFixed(1) : '0.0';
       const areaLastThree = productionData?.lastThreePainted?.[ar.key] || [];
@@ -1112,7 +1073,6 @@ export default function App() {
         restantePct,
         currentRoute,
         recentRoutes,
-        shiftBreakdown,
       };
     });
   }, [productionData, activeShift, manualGoalsByShift]);
@@ -1994,59 +1954,17 @@ export default function App() {
                 <div className="xl:col-span-3 py-1.5 flex flex-col justify-between space-y-5">
                   <div className="space-y-3 pb-4 border-b border-slate-200/80 dark:border-slate-800/80">
   <div className="grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-1 gap-3 pt-0.5">
-                      {Boolean(activeShift?.isGeneral) && (
-                        <div className="rounded-xl border border-oxxoRed/40 dark:border-oxxoYellow/40 bg-white/90 dark:bg-slate-900/90 px-3 py-2.5 shadow-sm space-y-1.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[10px] font-black uppercase tracking-wider text-oxxoRed dark:text-oxxoYellow">
-                              Acumulado al momento
-                            </span>
-                            <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
-                              vs Demanda total
-                            </span>
-                          </div>
-                          <div className="grid grid-cols-3 gap-1.5 text-center">
-                            {dashboardAreaBreakdown.map((item) => {
-                              const demVal = Number(item.demanda) || 0;
-                              const surtVal = Number(item.surtido) || 0;
-                              const pctDem =
-                                demVal > 0 ? ((surtVal / demVal) * 100).toFixed(1) : '0.0';
-                              return (
-                                <div
-                                  key={`acc-top-${item.key}`}
-                                  className="rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 px-1.5 py-1.5"
-                                >
-                                  <div className="text-[10px] font-extrabold uppercase text-slate-600 dark:text-slate-300">
-                                    {item.label}
-                                  </div>
-                                  <div className="text-sm font-black text-emerald-600 dark:text-emerald-400 leading-tight">
-                                    {surtVal.toLocaleString('es-MX')}
-                                  </div>
-                                  <div className="text-[10px] font-mono font-extrabold text-oxxoRed dark:text-oxxoYellow">
-                                    {pctDem}%
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-
                       {dashboardAreaBreakdown.map((ar) => {
-                        const isGeneralMode = Boolean(activeShift?.isGeneral);
-                        const objetivoRef = isGeneralMode
-                          ? Number(ar.demanda) > 0
-                            ? Number(ar.demanda)
-                            : Number(ar.metaASurtir)
-                          : Number(ar.metaASurtir) > 0
-                          ? Number(ar.metaASurtir)
-                          : Number(ar.demanda);
-                        const surtidoMomentoVal = Math.max(0, Number(ar.surtido) || 0);
+                        const objetivoRef = Number(ar.demanda) > 0 ? Number(ar.demanda) : Number(ar.metaASurtir);
+                        const restanteVal = Math.max(0, Number(ar.restante) || 0);
+                        const surtidoMomentoVal =
+                          objetivoRef > 0
+                            ? Math.max(0, Math.min(objetivoRef, objetivoRef - restanteVal))
+                            : Math.max(0, Number(ar.surtido) || 0);
                         const pctNum =
                           objetivoRef > 0
                             ? Math.min(100, Math.max(0, (surtidoMomentoVal / objetivoRef) * 100))
                             : 0;
-                        const pctExactStr =
-                          objetivoRef > 0 ? ((surtidoMomentoVal / objetivoRef) * 100).toFixed(1) : '0.0';
                         const barColorClass = 'theme-gradient-bar';
                         const surtTextColorClass =
                           pctNum < 25
@@ -2083,42 +2001,53 @@ export default function App() {
                                 </span>
                               </div>
 
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                {!isGeneralMode && (
-                                  <>
-                                    <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">
-                                      Meta:
-                                    </span>
-                                    <input
-                                      type="number"
-                                      min="0"
-                                      step="1"
-                                      value={ar.metaASurtir}
-                                      onClick={(e) => e.stopPropagation()}
-                                      onChange={(e) => {
-                                        const newVal = Math.max(0, Number(e.target.value) || 0);
-                                        const targetTr = activeShift?.id || '1er Turno';
-                                        setManualGoalsByShift((prev) => {
-                                          const base = prev || {
-                                            '1er Turno': { cajas: 0, piezas: 0, refri: 0 },
-                                            '2do Turno': { cajas: 0, piezas: 0, refri: 0 },
-                                            '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
-                                          };
-                                          return {
-                                            ...base,
-                                            [targetTr]: {
-                                              ...(base[targetTr] || { cajas: 0, piezas: 0, refri: 0 }),
-                                              [ar.key]: newVal,
-                                            },
-                                          };
-                                        });
-                                      }}
-                                      className="w-20 px-1.5 py-0.5 text-[11px] font-mono font-extrabold text-right rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:border-oxxoRed"
-                                    />
-                                  </>
-                                )}
+                              <div className="flex items-center gap-1 shrink-0">
+                                <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">
+                                  Meta:
+                                </span>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="1"
+                                  value={ar.metaASurtir}
+                                  onClick={(e) => e.stopPropagation()}
+                                  onChange={(e) => {
+                                    const newVal = Math.max(0, Number(e.target.value) || 0);
+                                    const targetTr = activeShift?.isGeneral
+                                      ? '1er Turno'
+                                      : activeShift?.id || '1er Turno';
+                                    setManualGoalsByShift((prev) => {
+                                      const base = prev || {
+                                        '1er Turno': { cajas: 0, piezas: 0, refri: 0 },
+                                        '2do Turno': { cajas: 0, piezas: 0, refri: 0 },
+                                        '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
+                                      };
+                                      if (activeShift?.isGeneral) {
+                                        const otherSum =
+                                          (Number(base['2do Turno']?.[ar.key]) || 0) +
+                                          (Number(base['3er Turno']?.[ar.key]) || 0);
+                                        const adjFirst = Math.max(0, newVal - otherSum);
+                                        return {
+                                          ...base,
+                                          '1er Turno': {
+                                            ...(base['1er Turno'] || { cajas: 0, piezas: 0, refri: 0 }),
+                                            [ar.key]: adjFirst,
+                                          },
+                                        };
+                                      }
+                                      return {
+                                        ...base,
+                                        [targetTr]: {
+                                          ...(base[targetTr] || { cajas: 0, piezas: 0, refri: 0 }),
+                                          [ar.key]: newVal,
+                                        },
+                                      };
+                                    });
+                                  }}
+                                  className="w-20 px-1.5 py-0.5 text-[11px] font-mono font-extrabold text-right rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:border-oxxoRed"
+                                />
                                 <span className="text-sm font-black text-slate-800 dark:text-slate-100">
-                                  {pctExactStr}%
+                                  {pctNum.toFixed(0)}%
                                 </span>
                               </div>
                             </div>
@@ -2130,7 +2059,7 @@ export default function App() {
                               />
                             </div>
 
-                            {/* Suma de lo pintado por área + porcentaje de avance respecto a meta o demanda total */}
+                            {/* Suma de lo pintado por área en grande, llamativo y parpadeante + restante por surtir del total */}
                             <div
                               onClick={() => setSidebarTab('produccion')}
                               className="cursor-pointer flex items-baseline justify-between gap-2 pt-0.5"
@@ -2138,37 +2067,11 @@ export default function App() {
                               <span
                                 className={`text-lg md:text-xl font-black tracking-tight animate-pulse leading-tight ${surtTextColorClass}`}
                               >
-                                {ar.surtido.toLocaleString('es-MX')} ({pctExactStr}%)
+                                {ar.surtido.toLocaleString('es-MX')}
                               </span>
                               <span className="text-[11px] font-extrabold text-red-600 dark:text-red-400 animate-pulse shrink-0">
                                 Restante: {(Number(ar.restante) || 0).toLocaleString('es-MX')}
                               </span>
-                            </div>
-
-                            {/* Producción por turno según colores pintados en Excel (#FFFF00, #00FF00, #00B0F0) y % vs meta */}
-                            <div className="grid grid-cols-3 gap-1 pt-0.5 text-[10px]">
-                              {(ar.shiftBreakdown || []).map((sb) => (
-                                <div
-                                  key={`${ar.key}-${sb.id}`}
-                                  className="rounded border border-slate-200/80 dark:border-slate-800 bg-white/80 dark:bg-slate-950/60 px-1.5 py-1 flex flex-col"
-                                >
-                                  <div className="flex items-center justify-between gap-1">
-                                    <span className="inline-flex items-center gap-1 font-bold text-slate-600 dark:text-slate-300 truncate">
-                                      <span
-                                        className="w-2 h-2 rounded-full border border-slate-400/60 shrink-0"
-                                        style={{ backgroundColor: sb.colorHex }}
-                                      />
-                                      <span className="truncate">{sb.short}</span>
-                                    </span>
-                                    <span className="font-mono font-extrabold text-emerald-600 dark:text-emerald-400">
-                                      {sb.pct}%
-                                    </span>
-                                  </div>
-                                  <div className="font-mono font-black text-slate-900 dark:text-white mt-0.5">
-                                    {Number(sb.val || 0).toLocaleString('es-MX')}
-                                  </div>
-                                </div>
-                              ))}
                             </div>
 
                             {showMoreDemandaDash && (
