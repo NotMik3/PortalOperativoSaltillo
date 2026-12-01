@@ -5,10 +5,10 @@ import {
   Trash2,
   CheckCircle2,
   Search,
-  XCircle,
 } from 'lucide-react';
 
 const WOW_STORAGE_KEY = 'portal_operaciones_cumplimiento_wow_v2';
+const BBS_GOAL = 3;
 
 function computeEmployeeCompliancePct(emp) {
   const c1 = emp.habitosCsOk ? 100 : Math.max(0, Math.min(100, Number(emp.habitosCsPct) || 0));
@@ -35,6 +35,7 @@ export default function CumplimientoWowTab() {
   const [empName, setEmpName] = useState('');
   const [habitosCsPct, setHabitosCsPct] = useState('100');
   const [agendaOperativaPct, setAgendaOperativaPct] = useState('100');
+  const [bbsCountInput, setBbsCountInput] = useState(String(BBS_GOAL));
   const [bbsPct, setBbsPct] = useState('100');
 
   useEffect(() => {
@@ -46,10 +47,30 @@ export default function CumplimientoWowTab() {
   }, [employees]);
 
   const enrichedEmployees = useMemo(() => {
-    return employees.map((emp) => ({
-      ...emp,
-      cumplimientoPct: computeEmployeeCompliancePct(emp),
-    }));
+    return employees.map((emp) => {
+      const countVal =
+        emp.bbsCount !== undefined && emp.bbsCount !== null
+          ? Math.max(0, Number(emp.bbsCount) || 0)
+          : emp.bbsOk
+          ? BBS_GOAL
+          : Math.round(((Number(emp.bbsPct) || 0) / 100) * BBS_GOAL);
+      const isCompliant = countVal >= BBS_GOAL || Boolean(emp.bbsOk);
+      const computedBbsPct =
+        emp.bbsCount !== undefined && emp.bbsCount !== null
+          ? Math.min(100, Math.round((countVal / BBS_GOAL) * 100))
+          : Math.max(0, Math.min(100, Number(emp.bbsPct) || 0));
+
+      const normalized = {
+        ...emp,
+        bbsCount: countVal,
+        bbsOk: isCompliant,
+        bbsPct: computedBbsPct,
+      };
+      return {
+        ...normalized,
+        cumplimientoPct: computeEmployeeCompliancePct(normalized),
+      };
+    });
   }, [employees]);
 
   const filteredEmployees = useMemo(() => {
@@ -66,13 +87,22 @@ export default function CumplimientoWowTab() {
     return (sum / enrichedEmployees.length).toFixed(1);
   }, [enrichedEmployees]);
 
+  const totalBbsDone = useMemo(() => {
+    return enrichedEmployees.reduce((acc, e) => acc + (Number(e.bbsCount) || 0), 0);
+  }, [enrichedEmployees]);
+
   const handleAddEmployee = (e) => {
     e.preventDefault();
     const cleanName = empName.trim();
     if (!cleanName) return;
     const p1 = Math.max(0, Math.min(100, Number(habitosCsPct) || 0));
     const p2 = Math.max(0, Math.min(100, Number(agendaOperativaPct) || 0));
-    const p3 = Math.max(0, Math.min(100, Number(bbsPct) || 0));
+    const countNum = Math.max(0, parseInt(bbsCountInput, 10) || 0);
+    const derivedBbsPct = Math.min(100, Math.round((countNum / BBS_GOAL) * 100));
+    const p3 =
+      bbsPct !== '' && Number(bbsPct) !== derivedBbsPct && countNum === BBS_GOAL
+        ? Math.max(0, Math.min(100, Number(bbsPct) || 0))
+        : derivedBbsPct;
 
     setEmployees((prev) => [
       ...prev,
@@ -83,13 +113,15 @@ export default function CumplimientoWowTab() {
         habitosCsOk: p1 >= 100,
         agendaOperativaPct: p2,
         agendaOperativaOk: p2 >= 100,
+        bbsCount: countNum,
         bbsPct: p3,
-        bbsOk: p3 >= 100,
+        bbsOk: countNum >= BBS_GOAL,
       },
     ]);
     setEmpName('');
     setHabitosCsPct('100');
     setAgendaOperativaPct('100');
+    setBbsCountInput(String(BBS_GOAL));
     setBbsPct('100');
   };
 
@@ -111,7 +143,9 @@ export default function CumplimientoWowTab() {
               {teamOverallPct}%
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              {enrichedEmployees.length} {enrichedEmployees.length === 1 ? 'empleado evaluado' : 'empleados evaluados'}
+              {enrichedEmployees.length}{' '}
+              {enrichedEmployees.length === 1 ? 'empleado evaluado' : 'empleados evaluados'} ·{' '}
+              <strong className="font-mono">{totalBbsDone}</strong> BBS realizados
             </p>
           </div>
           <Award className="w-8 h-8 text-emerald-600" />
@@ -124,7 +158,9 @@ export default function CumplimientoWowTab() {
           </div>
           <div className="text-slate-600 dark:text-slate-300">• Habitos CS llenado diario</div>
           <div className="text-slate-600 dark:text-slate-300">• Agenda Operativa llenado diario</div>
-          <div className="text-slate-600 dark:text-slate-300">• BBS 3 que se realizan por semana</div>
+          <div className="text-slate-600 dark:text-slate-300">
+            • BBS: meta de <strong>3</strong> por semana (se pueden realizar más de 3)
+          </div>
         </div>
       </div>
 
@@ -155,7 +191,7 @@ export default function CumplimientoWowTab() {
         <div className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-100">
           Agregar empleado a evaluación WOW
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 text-xs">
           <input
             type="text"
             value={empName}
@@ -191,7 +227,24 @@ export default function CumplimientoWowTab() {
           </label>
 
           <label className="flex items-center justify-between gap-2 px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950">
-            <span className="truncate font-semibold">BBS 3/sem (%)</span>
+            <span className="truncate font-semibold"># BBS (meta 3)</span>
+            <input
+              type="number"
+              min="0"
+              step="1"
+              value={bbsCountInput}
+              onChange={(e) => {
+                const rawVal = e.target.value;
+                setBbsCountInput(rawVal);
+                const cNum = Math.max(0, parseInt(rawVal, 10) || 0);
+                setBbsPct(String(Math.min(100, Math.round((cNum / BBS_GOAL) * 100))));
+              }}
+              className="w-16 text-right font-mono font-bold bg-transparent focus:outline-none"
+            />
+          </label>
+
+          <label className="flex items-center justify-between gap-2 px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950">
+            <span className="truncate font-semibold">BBS (%)</span>
             <input
               type="number"
               min="0"
@@ -221,7 +274,7 @@ export default function CumplimientoWowTab() {
                 <th className="py-2.5 px-3 font-bold">Empleado</th>
                 <th className="py-2.5 px-3 font-bold text-center">Habitos CS (diario)</th>
                 <th className="py-2.5 px-3 font-bold text-center">Agenda Operativa (diario)</th>
-                <th className="py-2.5 px-3 font-bold text-center">BBS (3 por semana)</th>
+                <th className="py-2.5 px-3 font-bold text-center">BBS (# realizados · meta 3)</th>
                 <th className="py-2.5 px-3 font-bold text-right">% Cumplimiento</th>
                 <th className="py-2.5 px-3 font-bold text-center">Acción</th>
               </tr>
@@ -234,118 +287,142 @@ export default function CumplimientoWowTab() {
                   </td>
                 </tr>
               ) : (
-                filteredEmployees.map((emp) => (
-                  <tr key={emp.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                    <td className="py-2 px-3 font-bold text-slate-800 dark:text-slate-100">
-                      {emp.nombre}
-                    </td>
-                    <td className="py-2 px-3 text-center">
-                      <div className="inline-flex items-center gap-1.5">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(emp.habitosCsOk)}
-                          onChange={(e) =>
-                            updateEmployeeField(emp.id, {
-                              habitosCsOk: e.target.checked,
-                              habitosCsPct: e.target.checked ? 100 : 0,
-                            })
+                filteredEmployees.map((emp) => {
+                  const bbsCountVal = Number(emp.bbsCount) || 0;
+                  const meetsGoal = bbsCountVal >= BBS_GOAL;
+                  const extraBbs = bbsCountVal > BBS_GOAL ? bbsCountVal - BBS_GOAL : 0;
+
+                  return (
+                    <tr key={emp.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                      <td className="py-2 px-3 font-bold text-slate-800 dark:text-slate-100">
+                        {emp.nombre}
+                      </td>
+                      <td className="py-2 px-3 text-center">
+                        <div className="inline-flex items-center gap-1.5">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(emp.habitosCsOk)}
+                            onChange={(e) =>
+                              updateEmployeeField(emp.id, {
+                                habitosCsOk: e.target.checked,
+                                habitosCsPct: e.target.checked ? 100 : 0,
+                              })
+                            }
+                            className="rounded border-slate-300 text-emerald-600"
+                          />
+                          <input
+                            type="number"
+                            min="0"
+                            max="100"
+                            value={emp.habitosCsPct ?? 0}
+                            onChange={(e) => {
+                              const val = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+                              updateEmployeeField(emp.id, {
+                                habitosCsPct: val,
+                                habitosCsOk: val >= 100,
+                              });
+                            }}
+                            className="w-14 px-1.5 py-0.5 text-right font-mono border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-950"
+                          />
+                          <span>%</span>
+                        </div>
+                      </td>
+                      <td className="py-2 px-3 text-center">
+                        <div className="inline-flex items-center gap-1.5">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(emp.agendaOperativaOk)}
+                            onChange={(e) =>
+                              updateEmployeeField(emp.id, {
+                                agendaOperativaOk: e.target.checked,
+                                agendaOperativaPct: e.target.checked ? 100 : 0,
+                              })
+                            }
+                            className="rounded border-slate-300 text-emerald-600"
+                          />
+                          <input
+                            type="number"
+                            min="0"
+                            max="100"
+                            value={emp.agendaOperativaPct ?? 0}
+                            onChange={(e) => {
+                              const val = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+                              updateEmployeeField(emp.id, {
+                                agendaOperativaPct: val,
+                                agendaOperativaOk: val >= 100,
+                              });
+                            }}
+                            className="w-14 px-1.5 py-0.5 text-right font-mono border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-950"
+                          />
+                          <span>%</span>
+                        </div>
+                      </td>
+                      <td className="py-2 px-3 text-center">
+                        <div className="inline-flex flex-wrap items-center justify-center gap-2">
+                          <span
+                            title="Cantidad de BBS realizados (cumple con 3, puede hacer más)"
+                            className={`inline-flex items-center justify-center min-w-[28px] px-2 py-0.5 rounded-full font-mono text-xs font-black ${
+                              meetsGoal
+                                ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                                : 'bg-amber-100 text-amber-800 border border-amber-300'
+                            }`}
+                          >
+                            {bbsCountVal}
+                          </span>
+
+                          <input
+                            type="number"
+                            min="0"
+                            step="1"
+                            aria-label={`Número de BBS realizados por ${emp.nombre}`}
+                            value={bbsCountVal}
+                            onChange={(e) => {
+                              const nextCount = Math.max(0, parseInt(e.target.value, 10) || 0);
+                              const nextPct = Math.min(100, Math.round((nextCount / BBS_GOAL) * 100));
+                              updateEmployeeField(emp.id, {
+                                bbsCount: nextCount,
+                                bbsPct: nextPct,
+                                bbsOk: nextCount >= BBS_GOAL,
+                              });
+                            }}
+                            className="w-14 px-1.5 py-0.5 text-right font-mono font-bold border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-950"
+                          />
+
+                          <span className="text-[11px] font-bold">
+                            {extraBbs > 0 ? (
+                              <span className="text-emerald-600 dark:text-emerald-400">
+                                Cumple (+{extraBbs} extra)
+                              </span>
+                            ) : meetsGoal ? (
+                              <span className="text-emerald-600 dark:text-emerald-400">
+                                Cumple (3/3)
+                              </span>
+                            ) : (
+                              <span className="text-amber-600 dark:text-amber-400">
+                                Faltan {BBS_GOAL - bbsCountVal} para 3
+                              </span>
+                            )}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="py-2 px-3 text-right font-mono font-black text-emerald-600">
+                        {emp.cumplimientoPct.toFixed(1)}%
+                      </td>
+                      <td className="py-2 px-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEmployees((prev) => prev.filter((item) => item.id !== emp.id))
                           }
-                          className="rounded border-slate-300 text-emerald-600"
-                        />
-                        <input
-                          type="number"
-                          min="0"
-                          max="100"
-                          value={emp.habitosCsPct ?? 0}
-                          onChange={(e) => {
-                            const val = Math.max(0, Math.min(100, Number(e.target.value) || 0));
-                            updateEmployeeField(emp.id, {
-                              habitosCsPct: val,
-                              habitosCsOk: val >= 100,
-                            });
-                          }}
-                          className="w-14 px-1.5 py-0.5 text-right font-mono border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-950"
-                        />
-                        <span>%</span>
-                      </div>
-                    </td>
-                    <td className="py-2 px-3 text-center">
-                      <div className="inline-flex items-center gap-1.5">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(emp.agendaOperativaOk)}
-                          onChange={(e) =>
-                            updateEmployeeField(emp.id, {
-                              agendaOperativaOk: e.target.checked,
-                              agendaOperativaPct: e.target.checked ? 100 : 0,
-                            })
-                          }
-                          className="rounded border-slate-300 text-emerald-600"
-                        />
-                        <input
-                          type="number"
-                          min="0"
-                          max="100"
-                          value={emp.agendaOperativaPct ?? 0}
-                          onChange={(e) => {
-                            const val = Math.max(0, Math.min(100, Number(e.target.value) || 0));
-                            updateEmployeeField(emp.id, {
-                              agendaOperativaPct: val,
-                              agendaOperativaOk: val >= 100,
-                            });
-                          }}
-                          className="w-14 px-1.5 py-0.5 text-right font-mono border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-950"
-                        />
-                        <span>%</span>
-                      </div>
-                    </td>
-                    <td className="py-2 px-3 text-center">
-                      <div className="inline-flex items-center gap-1.5">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(emp.bbsOk)}
-                          onChange={(e) =>
-                            updateEmployeeField(emp.id, {
-                              bbsOk: e.target.checked,
-                              bbsPct: e.target.checked ? 100 : 0,
-                            })
-                          }
-                          className="rounded border-slate-300 text-emerald-600"
-                        />
-                        <input
-                          type="number"
-                          min="0"
-                          max="100"
-                          value={emp.bbsPct ?? 0}
-                          onChange={(e) => {
-                            const val = Math.max(0, Math.min(100, Number(e.target.value) || 0));
-                            updateEmployeeField(emp.id, {
-                              bbsPct: val,
-                              bbsOk: val >= 100,
-                            });
-                          }}
-                          className="w-14 px-1.5 py-0.5 text-right font-mono border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-950"
-                        />
-                        <span>%</span>
-                      </div>
-                    </td>
-                    <td className="py-2 px-3 text-right font-mono font-black text-emerald-600">
-                      {emp.cumplimientoPct.toFixed(1)}%
-                    </td>
-                    <td className="py-2 px-3 text-center">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setEmployees((prev) => prev.filter((item) => item.id !== emp.id))
-                        }
-                        title="Eliminar empleado"
-                        className="p-1 text-slate-400 hover:text-red-600 rounded"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </td>
-                  </tr>
-                ))
+                          title="Eliminar empleado"
+                          className="p-1 text-slate-400 hover:text-red-600 rounded"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>

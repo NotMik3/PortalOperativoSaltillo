@@ -2540,7 +2540,7 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Indicador Cumplimento WOW entre Aperturas y Tiendas TOP FNE */}
+                  {/* Indicadores Cumplimiento WOW y Gestion Operativa integrados sin espacios */}
                   {(() => {
                     let wowTeamPct = '0.0';
                     let wowCheckedCount = 0;
@@ -2567,39 +2567,7 @@ export default function App() {
                         }
                       }
                     } catch {}
-                    return (
-                      <div
-                        onClick={() => setSidebarTab('wow')}
-                        className="cursor-pointer rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white/80 dark:bg-slate-900/70 px-4 py-3.5 shadow-sm flex flex-wrap items-center justify-between gap-3 hover:border-oxxoRed transition"
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <Award className="w-5 h-5 text-emerald-600 shrink-0" />
-                          <div>
-                            <div className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100">
-                              Cumplimento WOW
-                            </div>
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                              Hábitos CS · Agenda Operativa · BBS (3/sem)
-                            </div>
-                          </div>
-                        </div>
 
-                        <div className="flex items-baseline gap-3">
-                          {wowTotalChecks > 0 && (
-                            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                              {wowCheckedCount}/{wowTotalChecks} check lists
-                            </span>
-                          )}
-                          <span className="text-3xl md:text-4xl font-black tracking-tight text-emerald-600 dark:text-emerald-400">
-                            {wowTeamPct}%
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })()}
-
-                  {/* Indicador Gestion Operativa debajo de Cumplimento WOW */}
-                  {(() => {
                     let goPct = '0.0';
                     try {
                       const rawGo = localStorage.getItem('portal_operaciones_gestion_operativa_pct_v1');
@@ -2609,27 +2577,58 @@ export default function App() {
                         if (!Number.isNaN(num)) goPct = num.toFixed(1);
                       }
                     } catch {}
+
                     return (
-                      <div
-                        onClick={() => setSidebarTab('gestion_operativa')}
-                        className="cursor-pointer rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white/80 dark:bg-slate-900/70 px-4 py-3.5 shadow-sm flex flex-wrap items-center justify-between gap-3 hover:border-oxxoRed transition"
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <Factory className="w-5 h-5 text-oxxoRed shrink-0" />
-                          <div>
-                            <div className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100">
-                              Gestion Operativa
+                      <div className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white/85 dark:bg-slate-900/75 shadow-sm overflow-hidden divide-y divide-slate-200/80 dark:divide-slate-800/80">
+                        <div
+                          onClick={() => setSidebarTab('wow')}
+                          className="cursor-pointer px-4 py-3 flex flex-wrap items-center justify-between gap-2 hover:bg-slate-50/90 dark:hover:bg-slate-800/50 transition"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <Award className="w-5 h-5 text-emerald-600 shrink-0" />
+                            <div className="min-w-0">
+                              <div className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 truncate">
+                                Cumplimiento WOW
+                              </div>
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                Hábitos CS · Agenda Operativa · BBS (3/sem)
+                              </div>
                             </div>
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                              Gestión operativa
-                            </div>
+                          </div>
+
+                          <div className="flex items-baseline gap-2.5 shrink-0">
+                            {wowTotalChecks > 0 && (
+                              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                                {wowCheckedCount}/{wowTotalChecks}
+                              </span>
+                            )}
+                            <span className="text-3xl font-black tracking-tight text-emerald-600 dark:text-emerald-400">
+                              {wowTeamPct}%
+                            </span>
                           </div>
                         </div>
 
-                        <div className="flex items-baseline gap-3">
-                          <span className="text-3xl md:text-4xl font-black tracking-tight text-oxxoRed dark:text-oxxoYellow">
-                            {goPct}%
-                          </span>
+                        <div
+                          onClick={() => setSidebarTab('gestion_operativa')}
+                          className="cursor-pointer px-4 py-3 flex flex-wrap items-center justify-between gap-2 hover:bg-slate-50/90 dark:hover:bg-slate-800/50 transition"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <Factory className="w-5 h-5 text-oxxoRed shrink-0" />
+                            <div className="min-w-0">
+                              <div className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 truncate">
+                                Gestion Operativa
+                              </div>
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                Gestión operativa
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex items-baseline gap-2.5 shrink-0">
+                            <span className="text-3xl font-black tracking-tight text-oxxoRed dark:text-oxxoYellow">
+                              {goPct}%
+                            </span>
+                          </div>
                         </div>
                       </div>
                     );
