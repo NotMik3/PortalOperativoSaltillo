@@ -134,7 +134,7 @@ export default function App() {
 
   const [paletteId, setPaletteId] = useState(() => {
     try {
-      return localStorage.getItem(PALETTE_STORAGE_KEY) || 'mono-negro-blanco';
+      return localStorage.getItem(PALETTE_STORAGE_KEY) || 'oxxo-clasico';
     } catch {
       return 'oxxo-clasico';
     }
@@ -1838,9 +1838,6 @@ export default function App() {
                   produccion: 'avance',
                   tiendas: 'tiendas',
                   faltante: 'faltante',
-                  asistencia: 'asistencia',
-                  calendario: 'calendario',
-                  wow: 'wow',
                 };
                 setConfigInitialSection(sectionMap[sidebarTab] || 'cedis');
                 setSidebarTab('config');

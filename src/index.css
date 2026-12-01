@@ -14,7 +14,40 @@
 }
 
 .dark {
-  --page-bg: #020617;
+  --page-bg: #07090f;
+}
+
+@keyframes oxxoBlurShift {
+  0% {
+    background-position: 0% 50%;
+    filter: hue-rotate(0deg) saturate(1.15);
+  }
+  50% {
+    background-position: 100% 50%;
+    filter: hue-rotate(14deg) saturate(1.3);
+  }
+  100% {
+    background-position: 0% 50%;
+    filter: hue-rotate(0deg) saturate(1.15);
+  }
+}
+
+@keyframes mexicoSeasonsFlow {
+  0% {
+    background-position: 0% 50%;
+  }
+  25% {
+    background-position: 35% 50%;
+  }
+  50% {
+    background-position: 70% 50%;
+  }
+  75% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
 }
 
 /* 1. OXXO Clásico */
@@ -26,30 +59,14 @@
   --color-chart-end: #FBB017;
 }
 .dark[data-palette='oxxo-clasico'] {
-  --color-primary: #B90510;
+  --color-primary: #C80511;
   --color-secondary: #FBB017;
-  --color-dark: #1E293B;
+  --color-dark: #181c26;
   --color-chart-start: #EF4444;
   --color-chart-end: #FBB017;
 }
 
-/* 2. Ámbar Dorado */
-[data-palette='ambar-dorado'] {
-  --color-primary: #D99B00;
-  --color-secondary: #E30613;
-  --color-dark: #2D2618;
-  --color-chart-start: #D99B00;
-  --color-chart-end: #E30613;
-}
-.dark[data-palette='ambar-dorado'] {
-  --color-primary: #B47B00;
-  --color-secondary: #EF4444;
-  --color-dark: #261F14;
-  --color-chart-start: #F59E0B;
-  --color-chart-end: #EF4444;
-}
-
-/* 3. Carmesí Intenso */
+/* 2. Carmesí Intenso */
 [data-palette='carmesi-intenso'] {
   --color-primary: #B5040E;
   --color-secondary: #FBB017;
@@ -60,156 +77,154 @@
 .dark[data-palette='carmesi-intenso'] {
   --color-primary: #991B1B;
   --color-secondary: #F59E0B;
-  --color-dark: #241013;
+  --color-dark: #1f1014;
   --color-chart-start: #DC2626;
   --color-chart-end: #FBB017;
 }
 
-/* 4. Monocromático Negro / Blanco */
+/* 3. Monocromático N/B */
 [data-palette='mono-negro-blanco'] {
-  --color-primary: #0a0a0a;
-  --color-secondary: #f8fafc;
-  --color-dark: #171717;
-  --color-chart-start: #0a0a0a;
-  --color-chart-end: #71717a;
+  --color-primary: #0f172a;
+  --color-secondary: #e2e8f0;
+  --color-dark: #1e293b;
+  --color-chart-start: #0f172a;
+  --color-chart-end: #64748b;
 }
 .dark[data-palette='mono-negro-blanco'] {
-  --color-primary: #18181b;
-  --color-secondary: #f4f4f5;
-  --color-dark: #27272a;
-  --color-chart-start: #52525b;
-  --color-chart-end: #f4f4f5;
+  --color-primary: #1e293b;
+  --color-secondary: #e2e8f0;
+  --color-dark: #0f172a;
+  --color-chart-start: #475569;
+  --color-chart-end: #e2e8f0;
 }
 
-/* 5. Monocromático Blanco / Negro */
+/* 4. Monocromático B/N */
 [data-palette='mono-blanco-negro'] {
-  --color-primary: #ffffff;
-  --color-secondary: #0a0a0a;
-  --color-dark: #e4e4e7;
-  --color-chart-start: #a1a1aa;
-  --color-chart-end: #18181b;
+  --color-primary: #f8fafc;
+  --color-secondary: #0f172a;
+  --color-dark: #334155;
+  --color-chart-start: #94a3b8;
+  --color-chart-end: #1e293b;
 }
 .dark[data-palette='mono-blanco-negro'] {
-  --color-primary: #f4f4f5;
-  --color-secondary: #09090b;
-  --color-dark: #d4d4d8;
-  --color-chart-start: #e4e4e7;
-  --color-chart-end: #27272a;
-}
-
-/* 6. Azul Ejecutivo (Zafiro · Cian) */
-[data-palette='azul-ejecutivo'] {
-  --color-primary: #1D4ED8;
-  --color-secondary: #38BDF8;
-  --color-dark: #1E293B;
-  --color-chart-start: #1D4ED8;
-  --color-chart-end: #38BDF8;
-}
-.dark[data-palette='azul-ejecutivo'] {
-  --color-primary: #1E40AF;
-  --color-secondary: #38BDF8;
-  --color-dark: #0F172A;
-  --color-chart-start: #3B82F6;
-  --color-chart-end: #38BDF8;
-}
-
-/* 7. Verde Esmeralda (Bosque · Lima) */
-[data-palette='verde-esmeralda'] {
-  --color-primary: #047857;
-  --color-secondary: #A3E635;
-  --color-dark: #14332B;
-  --color-chart-start: #047857;
-  --color-chart-end: #34D399;
-}
-.dark[data-palette='verde-esmeralda'] {
-  --color-primary: #065F46;
-  --color-secondary: #A3E635;
-  --color-dark: #0D2620;
-  --color-chart-start: #10B981;
-  --color-chart-end: #A3E635;
-}
-
-/* 8. Púrpura Imperial (Índigo · Lavanda) */
-[data-palette='purpura-imperial'] {
-  --color-primary: #6D28D9;
-  --color-secondary: #F472B6;
-  --color-dark: #25173D;
-  --color-chart-start: #6D28D9;
-  --color-chart-end: #F472B6;
-}
-.dark[data-palette='purpura-imperial'] {
-  --color-primary: #5B21B6;
-  --color-secondary: #F472B6;
-  --color-dark: #1E1333;
-  --color-chart-start: #8B5CF6;
-  --color-chart-end: #F472B6;
-}
-
-/* 9. Terracota Cobre (Naranja · Arena) */
-[data-palette='terracota-cobre'] {
-  --color-primary: #C2410C;
-  --color-secondary: #FACC15;
-  --color-dark: #331D14;
-  --color-chart-start: #C2410C;
-  --color-chart-end: #F59E0B;
-}
-.dark[data-palette='terracota-cobre'] {
-  --color-primary: #9A3412;
-  --color-secondary: #FACC15;
-  --color-dark: #29160F;
-  --color-chart-start: #EA580C;
-  --color-chart-end: #FACC15;
-}
-
-/* 10. Turquesa Océano (Petróleo · Menta) */
-[data-palette='turquesa-oceano'] {
-  --color-primary: #0F766E;
-  --color-secondary: #2DD4BF;
-  --color-dark: #132E35;
-  --color-chart-start: #0F766E;
-  --color-chart-end: #2DD4BF;
-}
-.dark[data-palette='turquesa-oceano'] {
-  --color-primary: #115E59;
-  --color-secondary: #2DD4BF;
-  --color-dark: #0E2329;
-  --color-chart-start: #14B8A6;
-  --color-chart-end: #5EEAD4;
-}
-
-/* 11. Grafito Neón (Pizarra · Ámbar) */
-[data-palette='grafito-ambar'] {
   --color-primary: #334155;
-  --color-secondary: #F59E0B;
-  --color-dark: #1E293B;
-  --color-chart-start: #334155;
-  --color-chart-end: #F59E0B;
-}
-.dark[data-palette='grafito-ambar'] {
-  --color-primary: #1E293B;
-  --color-secondary: #FBBF24;
-  --color-dark: #0F172A;
-  --color-chart-start: #64748B;
-  --color-chart-end: #FBBF24;
+  --color-secondary: #f8fafc;
+  --color-dark: #1e293b;
+  --color-chart-start: #cbd5e1;
+  --color-chart-end: #475569;
 }
 
-/* Adaptación global de contrastes en monocromático Blanco / Negro (Claro y Oscuro) */
-[data-palette='mono-blanco-negro'] header.bg-oxxoRed,
-[data-palette='mono-blanco-negro'] .bg-oxxoRed {
-  color: #09090b !important;
-  border-bottom: 1px solid rgba(15, 23, 42, 0.16);
+/* 5. Animado Blur OXXO */
+[data-palette='oxxo-blur-animado'] {
+  --color-primary: #E30613;
+  --color-secondary: #FBB017;
+  --color-dark: #271519;
+  --color-chart-start: #E30613;
+  --color-chart-end: #FBB017;
+  --page-bg: #fdf4f5;
 }
-[data-palette='mono-blanco-negro'] header.bg-oxxoRed .text-oxxoYellow {
-  color: #18181b !important;
+[data-palette='oxxo-blur-animado'] body,
+[data-palette='oxxo-blur-animado'] {
+  background-image:
+    radial-gradient(circle at 15% 20%, rgba(227, 6, 19, 0.24), transparent 45%),
+    radial-gradient(circle at 85% 25%, rgba(251, 176, 23, 0.28), transparent 45%),
+    radial-gradient(circle at 50% 85%, rgba(227, 6, 19, 0.18), transparent 50%),
+    linear-gradient(125deg, rgba(227, 6, 19, 0.14), rgba(251, 176, 23, 0.18), rgba(255, 255, 255, 0.85));
+  background-size: 180% 180%;
+  animation: oxxoBlurShift 10s ease-in-out infinite;
 }
-[data-palette='mono-blanco-negro'] header.bg-oxxoRed .text-red-100 {
-  color: #3f3f46 !important;
+[data-palette='oxxo-blur-animado'] header.bg-oxxoRed,
+[data-palette='oxxo-blur-animado'] .bg-oxxoRed {
+  background-image: linear-gradient(115deg, #E30613 0%, #B5040E 48%, #FBB017 100%);
+  background-size: 200% 200%;
+  animation: oxxoBlurShift 8s ease-in-out infinite;
+  backdrop-filter: blur(12px);
 }
-[data-palette='mono-blanco-negro'] .bg-oxxoDark {
-  color: #09090b !important;
+.dark[data-palette='oxxo-blur-animado'] {
+  --color-primary: #C80511;
+  --color-secondary: #FBB017;
+  --color-dark: #191318;
+  --color-chart-start: #EF4444;
+  --color-chart-end: #FBB017;
+  --page-bg: #0c090e;
 }
-[data-palette='mono-blanco-negro'] .bg-oxxoYellow {
-  color: #ffffff !important;
+.dark[data-palette='oxxo-blur-animado'] body,
+.dark[data-palette='oxxo-blur-animado'] {
+  background-image:
+    radial-gradient(circle at 20% 20%, rgba(227, 6, 19, 0.24), transparent 45%),
+    radial-gradient(circle at 80% 30%, rgba(251, 176, 23, 0.2), transparent 45%),
+    linear-gradient(130deg, #140b0e, #1a1410, #0d0f17);
+  background-size: 180% 180%;
+  animation: oxxoBlurShift 11s ease-in-out infinite;
+}
+
+/* 6. Estaciones del año oficiales de México (Primavera, Verano, Otoño, Invierno) */
+[data-palette='estaciones-mexico'] {
+  --color-primary: #15803D;
+  --color-secondary: #EA580C;
+  --color-dark: #1E293B;
+  --color-chart-start: #16A34A;
+  --color-chart-end: #F59E0B;
+  --page-bg: #f4f7f5;
+}
+[data-palette='estaciones-mexico'] body,
+[data-palette='estaciones-mexico'] {
+  background-image:
+    radial-gradient(circle at 12% 18%, rgba(236, 72, 153, 0.16), transparent 42%),
+    radial-gradient(circle at 88% 20%, rgba(14, 165, 233, 0.16), transparent 42%),
+    radial-gradient(circle at 82% 82%, rgba(234, 88, 12, 0.16), transparent 45%),
+    radial-gradient(circle at 18% 84%, rgba(56, 189, 248, 0.16), transparent 45%),
+    linear-gradient(120deg, rgba(34, 197, 94, 0.10), rgba(14, 165, 233, 0.10), rgba(245, 158, 11, 0.12), rgba(186, 230, 253, 0.14));
+  background-size: 220% 220%;
+  animation: mexicoSeasonsFlow 14s ease-in-out infinite;
+}
+[data-palette='estaciones-mexico'] header.bg-oxxoRed,
+[data-palette='estaciones-mexico'] .bg-oxxoRed {
+  background-image: linear-gradient(95deg, #15803D 0%, #0284C7 35%, #D97706 70%, #0369A1 100%);
+  background-size: 220% 220%;
+  animation: mexicoSeasonsFlow 12s ease-in-out infinite;
+}
+.dark[data-palette='estaciones-mexico'] {
+  --color-primary: #166534;
+  --color-secondary: #D97706;
+  --color-dark: #111827;
+  --color-chart-start: #22C55E;
+  --color-chart-end: #F59E0B;
+  --page-bg: #090d14;
+}
+.dark[data-palette='estaciones-mexico'] body,
+.dark[data-palette='estaciones-mexico'] {
+  background-image:
+    radial-gradient(circle at 15% 20%, rgba(34, 197, 94, 0.16), transparent 42%),
+    radial-gradient(circle at 85% 25%, rgba(14, 165, 233, 0.16), transparent 42%),
+    radial-gradient(circle at 80% 80%, rgba(217, 119, 6, 0.16), transparent 45%),
+    linear-gradient(130deg, #091310, #0b1320, #15100b);
+  background-size: 200% 200%;
+  animation: mexicoSeasonsFlow 14s ease-in-out infinite;
+}
+
+/* Adaptación uniforme en modo oscuro para todas las pestañas y superficies */
+.dark .bg-white {
+  background-color: #111622 !important;
+}
+.dark .bg-slate-50,
+.dark .bg-slate-50\/70,
+.dark .bg-slate-50\/50 {
+  background-color: #0d121c !important;
+}
+.dark .bg-slate-100 {
+  background-color: #151c2b !important;
+}
+.dark .border-slate-200 {
+  border-color: #242e42 !important;
+}
+.dark .text-slate-800,
+.dark .text-slate-900 {
+  color: #f1f5f9 !important;
+}
+.dark .text-slate-600,
+.dark .text-slate-700 {
+  color: #cbd5e1 !important;
 }
 
 /* Barra de gráficas coherente con el tema activo con efecto difuminado */

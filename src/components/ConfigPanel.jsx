@@ -27,85 +27,48 @@ export const DEFAULT_CEDIS_LIST = ['Saltillo'];
 export const COLOR_PALETTES = [
   {
     id: 'oxxo-clasico',
-    name: 'OXXO Clásico (Rojo · Amarillo · Blanco)',
+    name: 'OXXO Clásico',
     swatchA: '#E30613',
     swatchB: '#FBB017',
     swatchC: '#FFFFFF',
   },
   {
-    id: 'ambar-dorado',
-    name: 'Ámbar Dorado (Amarillo · Rojo · Blanco)',
-    swatchA: '#D99B00',
-    swatchB: '#E30613',
-    swatchC: '#FFFFFF',
-  },
-  {
     id: 'carmesi-intenso',
-    name: 'Carmesí Intenso (Rojo · Blanco · Amarillo)',
+    name: 'Carmesí Intenso',
     swatchA: '#B5040E',
     swatchB: '#FBB017',
     swatchC: '#FFFFFF',
   },
   {
     id: 'mono-negro-blanco',
-    name: 'Monocromático Negro / Blanco',
-    swatchA: '#0A0A0A',
-    swatchB: '#71717A',
-    swatchC: '#FFFFFF',
+    name: 'Monocromático N/B',
+    swatchA: '#0F172A',
+    swatchB: '#64748B',
+    swatchC: '#E2E8F0',
   },
   {
     id: 'mono-blanco-negro',
-    name: 'Monocromático Blanco / Negro',
-    swatchA: '#FFFFFF',
-    swatchB: '#A1A1AA',
-    swatchC: '#0A0A0A',
-  },
-  {
-    id: 'azul-ejecutivo',
-    name: 'Azul Ejecutivo (Zafiro · Cian)',
-    swatchA: '#1D4ED8',
-    swatchB: '#38BDF8',
+    name: 'Monocromático B/N',
+    swatchA: '#F8FAFC',
+    swatchB: '#94A3B8',
     swatchC: '#1E293B',
   },
   {
-    id: 'verde-esmeralda',
-    name: 'Verde Esmeralda (Bosque · Lima)',
-    swatchA: '#047857',
-    swatchB: '#A3E635',
-    swatchC: '#14332B',
+    id: 'oxxo-blur-animado',
+    name: 'Animado Blur OXXO',
+    swatchA: '#E30613',
+    swatchB: '#FBB017',
+    swatchC: '#FFE4E6',
   },
   {
-    id: 'purpura-imperial',
-    name: 'Púrpura Imperial (Índigo · Lavanda)',
-    swatchA: '#6D28D9',
-    swatchB: '#F472B6',
-    swatchC: '#25173D',
-  },
-  {
-    id: 'terracota-cobre',
-    name: 'Terracota Cobre (Naranja · Arena)',
-    swatchA: '#C2410C',
-    swatchB: '#FACC15',
-    swatchC: '#331D14',
-  },
-  {
-    id: 'turquesa-oceano',
-    name: 'Turquesa Océano (Petróleo · Menta)',
-    swatchA: '#0F766E',
-    swatchB: '#2DD4BF',
-    swatchC: '#132E35',
-  },
-  {
-    id: 'grafito-ambar',
-    name: 'Grafito Neón (Pizarra · Ámbar)',
-    swatchA: '#334155',
-    swatchB: '#F59E0B',
-    swatchC: '#1E293B',
+    id: 'estaciones-mexico',
+    name: 'Estaciones del Año Oficiales de México (Primavera · Verano · Otoño · Invierno)',
+    swatchA: '#16A34A',
+    swatchB: '#0284C7',
+    swatchC: '#EA580C',
   },
 ];
 
-// Pestañas ordenadas alfabéticamente:
-// Cedis -> Faltante operativo -> Personalizacion -> Rol de turnos -> Seguimiento a tiendas
 export const DEFAULT_AVANCE_RULES = [
   { id: 'a1', area: 'TODAS', maxRemainingPct: 30, color: 'emerald', blink: true },
   { id: 'a2', area: 'TODAS', maxRemainingPct: 70, color: 'amber', blink: true },
@@ -122,9 +85,6 @@ const MODULE_CONFIG_TABS = [
   { id: 'avance', label: 'Avance de producción', group: 'Mesa de control', icon: Layers },
   { id: 'tiendas', label: 'Aperturas / tiendas cerradas', group: 'Mesa de control', icon: Store },
   { id: 'faltante', label: 'Faltante operativo', group: 'Analistas', icon: Layers },
-  { id: 'asistencia', label: 'Asistencia', group: 'Analistas', icon: Clock },
-  { id: 'calendario', label: 'Calendario', group: 'Analistas', icon: Clock },
-  { id: 'wow', label: 'Cumplimiento WOW', group: 'Coordinación', icon: Layers },
 ];
 
 const ALL_CONFIG_TABS = [...GENERAL_CONFIG_TABS, ...MODULE_CONFIG_TABS];
@@ -1084,41 +1044,6 @@ export default function ConfigPanel({
               {parseLines(fneCommentsText).length} comentarios homologados FNE configurados
             </p>
           </div>
-        </div>
-      )}
-      {/* Configuración Asistencia */}
-      {activeConfigTab === 'asistencia' && (
-        <div className="max-w-2xl rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3 text-xs">
-          <h3 className="font-bold text-slate-800 dark:text-slate-100">
-            Asistencia (Analistas)
-          </h3>
-          <p className="text-slate-500 dark:text-slate-400">
-            Gestiona tripulaciones, áreas (Cajas, Secos, Refri), equipos de trabajo, pase de lista y flexibilidades directamente desde el módulo <strong>Analistas → Asistencia</strong>.
-          </p>
-        </div>
-      )}
-
-      {/* Configuración Calendario */}
-      {activeConfigTab === 'calendario' && (
-        <div className="max-w-2xl rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3 text-xs">
-          <h3 className="font-bold text-slate-800 dark:text-slate-100">
-            Calendario de ausentismos (Analistas)
-          </h3>
-          <p className="text-slate-500 dark:text-slate-400">
-            Programa vacaciones, permisos, incapacidades, faltas y descansos por área y tripulación desde el módulo <strong>Analistas → Calendario</strong>.
-          </p>
-        </div>
-      )}
-
-      {/* Configuración Cumplimiento WOW */}
-      {activeConfigTab === 'wow' && (
-        <div className="max-w-2xl rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3 text-xs">
-          <h3 className="font-bold text-slate-800 dark:text-slate-100">
-            Cumplimiento WOW (Coordinación)
-          </h3>
-          <p className="text-slate-500 dark:text-slate-400">
-            Administra los indicadores de cumplimiento operativo por turno y área desde el módulo <strong>Coordinación → Cumplimiento WOW</strong>.
-          </p>
         </div>
       )}
     </form>
