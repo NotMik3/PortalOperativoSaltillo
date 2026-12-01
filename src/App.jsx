@@ -24,6 +24,7 @@ import {
   UserCheck,
   ListChecks,
   RefreshCw,
+  TrendingUp,
 } from 'lucide-react';
 import {
   pickExcelWithHandle,
@@ -37,6 +38,7 @@ import HistoryPanel from './components/HistoryPanel';
 import StoresTab from './components/StoresTab';
 import PlantillasTab, { WORK_AREAS, DEFAULT_TEAMS_BY_AREA, DEFAULT_STAFF } from './components/PlantillasTab';
 import ProductionTab from './components/ProductionTab';
+import TendenciaProductividadTab from './components/TendenciaProductividadTab';
 import CumplimientoWowTab from './components/CumplimientoWowTab';
 import {
   DEFAULT_CONFIG,
@@ -581,6 +583,8 @@ export default function App() {
       ? 'Cumplimiento WOW'
       : sidebarTab === 'gestion_operativa'
       ? 'Gestión operativa'
+      : sidebarTab === 'tendencia_productividad'
+      ? 'Tendencia productividad'
       : 'Configuración';
 
   const displayCedis = (cedisName || 'Saltillo').trim().toUpperCase();
@@ -1737,15 +1741,14 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => {
-                    setSidebarTab('faltante');
-                    if (lneSubTab === 'history') setLneSubTab('piezas');
+                    setSidebarTab('tendencia_productividad');
                     setSidebarExpanded(false);
                   }}
-                  title="Faltante operativo"
+                  title="Tendencia productividad"
                   className={`w-full flex items-center ${
                     sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
                   } py-2 rounded-lg text-xs font-semibold transition ${
-                    sidebarTab === 'faltante'
+                    sidebarTab === 'tendencia_productividad'
                       ? 'bg-oxxoRed text-white shadow-sm'
                       : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
                   }`}
@@ -1753,9 +1756,10 @@ export default function App() {
                   {sidebarExpanded && (
                     <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
                   )}
-                  <Layers className="w-4 h-4 shrink-0" />
-                  {sidebarExpanded && <span className="truncate">Faltante operativo</span>}
+                  <TrendingUp className="w-4 h-4 shrink-0" />
+                  {sidebarExpanded && <span className="truncate">Tendencia productividad</span>}
                 </button>
+
               </div>
             </div>
 
@@ -1793,6 +1797,29 @@ export default function App() {
                   )}
                   <Award className="w-4 h-4 shrink-0" />
                   {sidebarExpanded && <span className="truncate">Cumplimiento WOW</span>}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSidebarTab('faltante');
+                    if (lneSubTab === 'history') setLneSubTab('piezas');
+                    setSidebarExpanded(false);
+                  }}
+                  title="Faltante operativo"
+                  className={`w-full flex items-center ${
+                    sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
+                  } py-2 rounded-lg text-xs font-semibold transition ${
+                    sidebarTab === 'faltante'
+                      ? 'bg-oxxoRed text-white shadow-sm'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
+                  }`}
+                >
+                  {sidebarExpanded && (
+                    <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
+                  )}
+                  <Layers className="w-4 h-4 shrink-0" />
+                  {sidebarExpanded && <span className="truncate">Faltante operativo</span>}
                 </button>
 
                 <button
@@ -1878,6 +1905,7 @@ export default function App() {
                   <Factory className="w-4 h-4 shrink-0" />
                   {sidebarExpanded && <span className="truncate">Avance de producción</span>}
                 </button>
+
               </div>
             </div>
           </div>
@@ -1920,61 +1948,6 @@ export default function App() {
           {/* Vista 1: DASHBOARD */}
           {sidebarTab === 'dashboard' && (
             <section className="space-y-6">
-              {(() => {
-                let wowTeamPct = '0.0';
-                let wowCheckedCount = 0;
-                let wowTotalChecks = 0;
-                try {
-                  const rawWow = localStorage.getItem('portal_operaciones_cumplimiento_wow_v2');
-                  if (rawWow) {
-                    const parsedWow = JSON.parse(rawWow);
-                    if (Array.isArray(parsedWow) && parsedWow.length > 0) {
-                      const perEmp = parsedWow.map((emp) => {
-                        const c1 = Number(emp.habitosCsPct) || 0;
-                        const c2 = Number(emp.agendaOperativaPct) || 0;
-                        const c3 = Number(emp.bbsPct) || 0;
-                        const avg = (c1 + c2 + c3) / 3;
-                        if (emp.habitosCsOk) wowCheckedCount += 1;
-                        if (emp.agendaOperativaOk) wowCheckedCount += 1;
-                        if (emp.bbsOk) wowCheckedCount += 1;
-                        wowTotalChecks += 3;
-                        return avg;
-                      });
-                      wowTeamPct = (
-                        perEmp.reduce((s, v) => s + v, 0) / perEmp.length
-                      ).toFixed(1);
-                    }
-                  }
-                } catch {}
-                return (
-                  <div
-                    onClick={() => setSidebarTab('wow')}
-                    className="cursor-pointer rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-3"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <Award className="w-5 h-5 text-emerald-600 shrink-0" />
-                      <div>
-                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                          Cumplimiento WOW general del equipo
-                        </div>
-                        <div className="text-xs text-slate-600 dark:text-slate-300">
-                          Hábitos CS · Agenda Operativa · BBS (3/semana)
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex items-baseline gap-3">
-                      {wowTotalChecks > 0 && (
-                        <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                          {wowCheckedCount}/{wowTotalChecks} check lists
-                        </span>
-                      )}
-                      <span className="text-2xl font-black text-emerald-600">
-                        {wowTeamPct}%
-                      </span>
-                    </div>
-                  </div>
-                );
-              })()}
 
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-6 items-stretch">
                 {/* Columna 1 (3 cols): Demanda + Surtidores por área extendido hasta alinear con Faltante operativo */}
@@ -2567,6 +2540,64 @@ export default function App() {
                     </div>
                   </div>
 
+                  {/* Indicador Cumplimento WOW entre Aperturas y Tiendas TOP FNE */}
+                  {(() => {
+                    let wowTeamPct = '0.0';
+                    let wowCheckedCount = 0;
+                    let wowTotalChecks = 0;
+                    try {
+                      const rawWow = localStorage.getItem('portal_operaciones_cumplimiento_wow_v2');
+                      if (rawWow) {
+                        const parsedWow = JSON.parse(rawWow);
+                        if (Array.isArray(parsedWow) && parsedWow.length > 0) {
+                          const perEmp = parsedWow.map((emp) => {
+                            const c1 = Number(emp.habitosCsPct) || 0;
+                            const c2 = Number(emp.agendaOperativaPct) || 0;
+                            const c3 = Number(emp.bbsPct) || 0;
+                            const avg = (c1 + c2 + c3) / 3;
+                            if (emp.habitosCsOk) wowCheckedCount += 1;
+                            if (emp.agendaOperativaOk) wowCheckedCount += 1;
+                            if (emp.bbsOk) wowCheckedCount += 1;
+                            wowTotalChecks += 3;
+                            return avg;
+                          });
+                          wowTeamPct = (
+                            perEmp.reduce((s, v) => s + v, 0) / perEmp.length
+                          ).toFixed(1);
+                        }
+                      }
+                    } catch {}
+                    return (
+                      <div
+                        onClick={() => setSidebarTab('wow')}
+                        className="cursor-pointer rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white/80 dark:bg-slate-900/70 px-4 py-3.5 shadow-sm flex flex-wrap items-center justify-between gap-3 hover:border-oxxoRed transition"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <Award className="w-5 h-5 text-emerald-600 shrink-0" />
+                          <div>
+                            <div className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100">
+                              Cumplimento WOW
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                              Hábitos CS · Agenda Operativa · BBS (3/sem)
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-baseline gap-3">
+                          {wowTotalChecks > 0 && (
+                            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                              {wowCheckedCount}/{wowTotalChecks} check lists
+                            </span>
+                          )}
+                          <span className="text-3xl md:text-4xl font-black tracking-tight text-emerald-600 dark:text-emerald-400">
+                            {wowTeamPct}%
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                   {/* Debajo de Tiendas cerradas y Aperturas: Tiendas SAL sin cerveza y Tiendas TOP FNE simétricos */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     {/* Tiendas SAL sin cerveza */}
@@ -2831,6 +2862,11 @@ export default function App() {
               error={productionError}
               fileName={productionFileName}
             />
+          )}
+
+          {/* Vista: Tendencia productividad (Mesa de control) */}
+          {sidebarTab === 'tendencia_productividad' && (
+            <TendenciaProductividadTab />
           )}
 
           {/* Vista: Asistencia */}

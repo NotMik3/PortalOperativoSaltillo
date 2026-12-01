@@ -1,0 +1,693 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import * as XLSX from 'xlsx';
+import {
+  TrendingUp,
+  UploadCloud,
+  FileSpreadsheet,
+  Calendar,
+  Trash2,
+  Users,
+  BarChart3,
+  AlertCircle,
+} from 'lucide-react';
+
+const STORAGE_KEY = 'portal_operaciones_tendencia_productividad_v1';
+
+function parseNum(val) {
+  if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+  const cleaned = String(val ?? '').replace(/[^0-9.-]/g, '');
+  const n = parseFloat(cleaned);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function getFridayToThursdayWeekKey(dateStr) {
+  const parts = String(dateStr || '').split('-').map(Number);
+  if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) {
+    return { weekId: 'sin-fecha', label: 'Sin fecha', startStr: '', endStr: '' };
+  }
+  const d = new Date(parts[0], parts[1] - 1, parts[2]);
+  if (Number.isNaN(d.getTime())) {
+    return { weekId: 'sin-fecha', label: 'Sin fecha', startStr: '', endStr: '' };
+  }
+  // Friday = 5. Days since Friday: (day + 2) % 7
+  const dow = d.getDay();
+  const daysSinceFriday = (dow + 2) % 7;
+  const friday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - daysSinceFriday);
+  const thursday = new Date(friday.getFullYear(), friday.getMonth(), friday.getDate() + 6);
+
+  const fmt = (dt) =>
+    `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(
+      dt.getDate()
+    ).padStart(2, '0')}`;
+
+  const startStr = fmt(friday);
+  const endStr = fmt(thursday);
+  return {
+    weekId: `${startStr}_${endStr}`,
+    label: `Vie ${startStr} → Jue ${endStr}`,
+    startStr,
+    endStr,
+  };
+}
+
+function parseDailyProductivityWorkbook(workbook, selectedDate) {
+  const sheetName = workbook.SheetNames?.[0];
+  if (!sheetName) {
+    throw new Error('El archivo Excel no contiene hojas válidas.');
+  }
+  const ws = workbook.Sheets[sheetName];
+  const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+  if (!aoa || aoa.length < 2) {
+    throw new Error('El archivo no contiene filas suficientes de productividad.');
+  }
+
+  let headerIdx = 0;
+  for (let r = 0; r < Math.min(aoa.length, 15); r++) {
+    const row = aoa[r] || [];
+    const nonEmpty = row.filter((c) => String(c ?? '').trim() !== '').length;
+    const hasUserCol = row.some((c) => {
+      const t = String(c ?? '').trim().toLowerCase();
+      return (
+        t.includes('surtidor') ||
+        t.includes('usuario') ||
+        t.includes('empleado') ||
+        t.includes('operador') ||
+        t.includes('nombre')
+      );
+    });
+    if (hasUserCol || nonEmpty >= 2) {
+      headerIdx = r;
+      break;
+    }
+  }
+
+  const headerRow = aoa[headerIdx] || [];
+  let userCol = 0;
+  let totalCol = -1;
+  let avgCol = -1;
+  const hourCols = [];
+
+  headerRow.forEach((cellVal, idx) => {
+    const raw = String(cellVal ?? '').trim();
+    const low = raw.toLowerCase();
+    if (
+      low.includes('surtidor') ||
+      low.includes('usuario') ||
+      low.includes('empleado') ||
+      low.includes('operador') ||
+      low.includes('nombre')
+    ) {
+      userCol = idx;
+    } else if (low === 'total' || low.startsWith('total ')) {
+      totalCol = idx;
+    } else if (
+      low.includes('prom') ||
+      low.includes('avg') ||
+      low.includes('media') ||
+      low.includes('prod/')
+    ) {
+      avgCol = idx;
+    } else if (
+      /^\d{1,2}(:\d{2})?(\s*-\s*\d{1,2}(:\d{2})?)?$/.test(raw) ||
+      low.startsWith('hr') ||
+      low.startsWith('hora')
+    ) {
+      hourCols.push({ colIdx: idx, label: raw || `Hr ${idx}` });
+    }
+  });
+
+  // Fallback if hour columns weren't matched by text pattern: numeric columns between userCol and total/avg
+  if (hourCols.length === 0) {
+    for (let c = 0; c < headerRow.length; c++) {
+      if (c === userCol || c === totalCol || c === avgCol) continue;
+      const lbl = String(headerRow[c] ?? '').trim();
+      if (lbl) {
+        hourCols.push({ colIdx: c, label: lbl });
+      }
+    }
+  }
+
+  const pickers = [];
+  for (let r = headerIdx + 1; r < aoa.length; r++) {
+    const row = aoa[r] || [];
+    const name = String(row[userCol] ?? '').trim();
+    if (!name) continue;
+    const lowName = name.toLowerCase();
+    if (lowName === 'total' || lowName === 'promedio' || lowName === 'general') continue;
+
+    const hourly = hourCols.map((hc) => ({
+      hour: hc.label,
+      value: parseNum(row[hc.colIdx]),
+    }));
+
+    const sumHours = hourly.reduce((s, h) => s + h.value, 0);
+    const total = totalCol !== -1 ? parseNum(row[totalCol]) : sumHours;
+    const nonZeroHours = hourly.filter((h) => h.value > 0).length;
+    const divisor = nonZeroHours > 0 ? nonZeroHours : Math.max(hourly.length, 1);
+    const average =
+      avgCol !== -1
+        ? parseNum(row[avgCol])
+        : Number((total / divisor).toFixed(2));
+
+    pickers.push({
+      id: `pk-${selectedDate}-${r}-${name}`,
+      usuario: name,
+      hourly,
+      total,
+      average,
+    });
+  }
+
+  if (pickers.length === 0) {
+    throw new Error(
+      'No se encontraron filas de surtidores en el archivo Excel.'
+    );
+  }
+
+  const totalGeneral = pickers.reduce((s, p) => s + p.total, 0);
+  const promedioGeneral = Number(
+    (pickers.reduce((s, p) => s + p.average, 0) / pickers.length).toFixed(2)
+  );
+
+  // Aggregate hourly totals across all pickers
+  const hourTotalsMap = new Map();
+  for (const p of pickers) {
+    for (const h of p.hourly || []) {
+      hourTotalsMap.set(h.hour, (hourTotalsMap.get(h.hour) || 0) + (Number(h.value) || 0));
+    }
+  }
+  const hourlyTotals = Array.from(hourTotalsMap.entries()).map(([hour, total]) => ({
+    hour,
+    total,
+  }));
+
+  const weekInfo = getFridayToThursdayWeekKey(selectedDate);
+
+  return {
+    id: `day-${selectedDate}-${Date.now()}`,
+    date: selectedDate,
+    weekId: weekInfo.weekId,
+    weekLabel: weekInfo.label,
+    sheetName,
+    pickers,
+    hourlyTotals,
+    totalGeneral,
+    promedioGeneral,
+    uploadedAt: new Date().toISOString(),
+  };
+}
+
+export default function TendenciaProductividadTab() {
+  const inputRef = useRef(null);
+  const [dragging, setDragging] = useState(false);
+  const [uploadDate, setUploadDate] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate()
+    ).padStart(2, '0')}`;
+  });
+  const [error, setError] = useState('');
+
+  const [dailyUploads, setDailyUploads] = useState(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (!saved) return [];
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(dailyUploads));
+    } catch {
+      // Ignorar
+    }
+  }, [dailyUploads]);
+
+  const [selectedDayId, setSelectedDayId] = useState(() => dailyUploads[0]?.id || '');
+
+  useEffect(() => {
+    if (!selectedDayId && dailyUploads.length > 0) {
+      setSelectedDayId(dailyUploads[0].id);
+    }
+  }, [dailyUploads, selectedDayId]);
+
+  const activeDayEntry = useMemo(() => {
+    if (dailyUploads.length === 0) return null;
+    return dailyUploads.find((d) => d.id === selectedDayId) || dailyUploads[0];
+  }, [dailyUploads, selectedDayId]);
+
+  const handleFileLoaded = async (file) => {
+    if (!file) return;
+    setError('');
+    try {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: 'array' });
+      const parsed = parseDailyProductivityWorkbook(wb, uploadDate);
+      const entryWithFile = { ...parsed, fileName: file.name };
+
+      setDailyUploads((prev) => {
+        const withoutSameDate = prev.filter((item) => item.date !== uploadDate);
+        return [entryWithFile, ...withoutSameDate].sort((a, b) =>
+          String(b.date).localeCompare(String(a.date))
+        );
+      });
+      setSelectedDayId(entryWithFile.id);
+    } catch (err) {
+      setError(err?.message || 'No se pudo procesar el Excel de productividad.');
+    }
+  };
+
+  const dailyAnalysis = useMemo(() => {
+    if (!activeDayEntry) return null;
+    const sortedPickers = [...(activeDayEntry.pickers || [])].sort(
+      (a, b) => b.total - a.total
+    );
+    const topPicker = sortedPickers[0] || null;
+    const lowPicker =
+      sortedPickers.length > 1 ? sortedPickers[sortedPickers.length - 1] : null;
+    const hourly = activeDayEntry.hourlyTotals || [];
+    const peakHour = [...hourly].sort((a, b) => b.total - a.total)[0] || null;
+    const maxHourVal = Math.max(...hourly.map((h) => h.total), 1);
+
+    return {
+      sortedPickers,
+      topPicker,
+      lowPicker,
+      hourly,
+      peakHour,
+      maxHourVal,
+    };
+  }, [activeDayEntry]);
+
+  // Weeks (Viernes inicio -> Jueves fin)
+  const weeksList = useMemo(() => {
+    const map = new Map();
+    for (const item of dailyUploads) {
+      const wInfo = getFridayToThursdayWeekKey(item.date);
+      if (!map.has(wInfo.weekId)) {
+        map.set(wInfo.weekId, {
+          weekId: wInfo.weekId,
+          label: wInfo.label,
+          entries: [],
+        });
+      }
+      map.get(wInfo.weekId).entries.push(item);
+    }
+    return Array.from(map.values());
+  }, [dailyUploads]);
+
+  const currentWeekId = useMemo(() => {
+    if (activeDayEntry) {
+      return getFridayToThursdayWeekKey(activeDayEntry.date).weekId;
+    }
+    return weeksList[0]?.weekId || '';
+  }, [activeDayEntry, weeksList]);
+
+  const [selectedWeekId, setSelectedWeekId] = useState('');
+
+  const activeWeekObj = useMemo(() => {
+    if (weeksList.length === 0) return null;
+    const targetId = selectedWeekId || currentWeekId;
+    return weeksList.find((w) => w.weekId === targetId) || weeksList[0];
+  }, [weeksList, selectedWeekId, currentWeekId]);
+
+  // Análisis semanal por usuario (Viernes -> Jueves)
+  const weeklyUserAnalysis = useMemo(() => {
+    if (!activeWeekObj) return [];
+    const userMap = new Map();
+
+    for (const dayEntry of activeWeekObj.entries || []) {
+      for (const pk of dayEntry.pickers || []) {
+        const key = String(pk.usuario || '').trim();
+        if (!key) continue;
+        if (!userMap.has(key)) {
+          userMap.set(key, {
+            usuario: key,
+            daysCount: 0,
+            totalProd: 0,
+            avgSum: 0,
+          });
+        }
+        const cur = userMap.get(key);
+        cur.daysCount += 1;
+        cur.totalProd += Number(pk.total) || 0;
+        cur.avgSum += Number(pk.average) || 0;
+      }
+    }
+
+    return Array.from(userMap.values())
+      .map((u) => ({
+        usuario: u.usuario,
+        daysCount: u.daysCount,
+        totalProd: u.totalProd,
+        avgProductivity:
+          u.daysCount > 0 ? Number((u.avgSum / u.daysCount).toFixed(2)) : 0,
+      }))
+      .sort((a, b) => b.totalProd - a.totalProd);
+  }, [activeWeekObj]);
+
+  const handleDeleteDay = (id) => {
+    setDailyUploads((prev) => prev.filter((item) => item.id !== id));
+    if (selectedDayId === id) {
+      setSelectedDayId('');
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <input
+        ref={inputRef}
+        type="file"
+        accept=".xlsx,.xls,.xlsm,.csv"
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files?.[0]) {
+            handleFileLoaded(e.target.files[0]);
+            e.target.value = '';
+          }
+        }}
+      />
+
+      {/* Encabezado y carga diaria */}
+      <div className="rounded-xl overflow-hidden shadow-sm border border-slate-200 dark:border-slate-800">
+        <div className="bg-oxxoRed text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider">
+            <TrendingUp className="w-4 h-4 text-oxxoYellow" />
+            <span>Tendencia productividad · Mesa de control</span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <label className="inline-flex items-center gap-1.5 bg-black/25 px-3 py-1.5 rounded-lg font-bold">
+              <Calendar className="w-3.5 h-3.5 text-oxxoYellow" />
+              <span>Día del reporte:</span>
+              <input
+                type="date"
+                value={uploadDate}
+                onChange={(e) => setUploadDate(e.target.value)}
+                className="bg-transparent text-white font-mono font-bold focus:outline-none"
+              />
+            </label>
+
+            <button
+              type="button"
+              onClick={() => inputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 bg-white text-oxxoRed hover:bg-red-50 text-xs font-bold px-3.5 py-2 rounded-lg transition shadow-sm"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              Subir Excel del día
+            </button>
+          </div>
+        </div>
+
+        <div className="bg-oxxoDark text-white px-5 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <span>
+            Días cargados: <strong className="text-oxxoYellow">{dailyUploads.length}</strong>
+          </span>
+          <span className="text-slate-300">
+            Semana operativa: <strong>Viernes (inicio) → Jueves (fin)</strong>
+          </span>
+        </div>
+      </div>
+
+      {error && (
+        <div className="flex items-start gap-2.5 bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-200 px-4 py-3 rounded-lg text-xs font-semibold">
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-oxxoRed" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* Zona de carga / selector de días subidos */}
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-4">
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            if (e.dataTransfer.files?.[0]) handleFileLoaded(e.dataTransfer.files[0]);
+          }}
+          onClick={() => inputRef.current?.click()}
+          className={`cursor-pointer border-2 border-dashed rounded-xl p-6 text-center transition ${
+            dragging
+              ? 'border-oxxoRed bg-red-50/70 dark:bg-red-950/30'
+              : 'border-slate-300 dark:border-slate-700 hover:border-oxxoRed'
+          }`}
+        >
+          <UploadCloud className="w-7 h-7 mx-auto text-oxxoRed mb-2" />
+          <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
+            Arrastra aquí el Excel diario con productividades por hora, total y promedio
+          </p>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+            Fecha asignada a la carga: <strong className="font-mono">{uploadDate}</strong> (
+            {getFridayToThursdayWeekKey(uploadDate).label})
+          </p>
+        </div>
+
+        {dailyUploads.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+            <span className="text-xs font-bold text-slate-500 dark:text-slate-400 mr-1">
+              Días registrados:
+            </span>
+            {dailyUploads.map((item) => {
+              const isAct = activeDayEntry?.id === item.id;
+              return (
+                <div
+                  key={item.id}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold border transition ${
+                    isAct
+                      ? 'bg-oxxoRed text-white border-oxxoRed shadow-sm'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-oxxoRed'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDayId(item.id)}
+                    className="font-mono"
+                  >
+                    {item.date}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteDay(item.id)}
+                    title="Eliminar día"
+                    className="opacity-70 hover:opacity-100"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Análisis del día seleccionado */}
+      {activeDayEntry && dailyAnalysis && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
+              <div className="text-[11px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
+                Total del día ({activeDayEntry.date})
+              </div>
+              <div className="text-2xl font-black text-oxxoRed mt-1">
+                {activeDayEntry.totalGeneral.toLocaleString('es-MX')}
+              </div>
+              <div className="text-[11px] text-slate-400 mt-0.5 truncate">
+                {activeDayEntry.fileName || activeDayEntry.sheetName}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
+              <div className="text-[11px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
+                Promedio del día
+              </div>
+              <div className="text-2xl font-black text-emerald-600 mt-1">
+                {activeDayEntry.promedioGeneral.toLocaleString('es-MX')}
+              </div>
+              <div className="text-[11px] text-slate-400 mt-0.5">
+                {activeDayEntry.pickers.length} surtidores
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
+              <div className="text-[11px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
+                Mayor productividad del día
+              </div>
+              <div className="text-base font-black text-slate-900 dark:text-white mt-1 truncate">
+                {dailyAnalysis.topPicker ? dailyAnalysis.topPicker.usuario : '—'}
+              </div>
+              <div className="text-xs font-bold text-emerald-600">
+                {dailyAnalysis.topPicker
+                  ? `${dailyAnalysis.topPicker.total.toLocaleString('es-MX')} total · Prom. ${dailyAnalysis.topPicker.average}`
+                  : ''}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
+              <div className="text-[11px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
+                Hora pico de surtido
+              </div>
+              <div className="text-base font-black text-slate-900 dark:text-white mt-1 font-mono">
+                {dailyAnalysis.peakHour ? dailyAnalysis.peakHour.hour : '—'}
+              </div>
+              <div className="text-xs font-bold text-amber-600">
+                {dailyAnalysis.peakHour
+                  ? `${dailyAnalysis.peakHour.total.toLocaleString('es-MX')} surtidos`
+                  : ''}
+              </div>
+            </div>
+          </div>
+
+          {/* Tabla diaria + tendencia por hora */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            <div className="lg:col-span-8 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+              <div className="bg-oxxoDark text-white px-4 py-2.5 text-xs font-bold flex items-center justify-between">
+                <span>Análisis de productividad por surtidor · {activeDayEntry.date}</span>
+                <span className="text-oxxoYellow">{activeDayEntry.weekLabel}</span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                    <tr>
+                      <th className="py-2 px-3 font-bold">Surtidor</th>
+                      {(activeDayEntry.pickers[0]?.hourly || []).map((h) => (
+                        <th key={h.hour} className="py-2 px-2.5 font-bold text-right font-mono whitespace-nowrap">
+                          {h.hour}
+                        </th>
+                      ))}
+                      <th className="py-2 px-3 font-bold text-right">Total</th>
+                      <th className="py-2 px-3 font-bold text-right">Promedio</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                    {dailyAnalysis.sortedPickers.map((pk) => (
+                      <tr key={pk.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                        <td className="py-2 px-3 font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                          {pk.usuario}
+                        </td>
+                        {(pk.hourly || []).map((h, i) => (
+                          <td
+                            key={`${pk.id}-h-${i}`}
+                            className="py-2 px-2.5 text-right font-mono text-slate-700 dark:text-slate-200"
+                          >
+                            {Number(h.value || 0).toLocaleString('es-MX')}
+                          </td>
+                        ))}
+                        <td className="py-2 px-3 text-right font-mono font-extrabold text-oxxoRed">
+                          {Number(pk.total || 0).toLocaleString('es-MX')}
+                        </td>
+                        <td className="py-2 px-3 text-right font-mono font-bold text-emerald-600">
+                          {Number(pk.average || 0).toLocaleString('es-MX')}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+              <div className="bg-oxxoDark text-white px-4 py-2.5 text-xs font-bold flex items-center gap-2">
+                <BarChart3 className="w-4 h-4 text-oxxoYellow" />
+                <span>Tendencia por hora ({activeDayEntry.date})</span>
+              </div>
+              <div className="p-4 space-y-2.5">
+                {dailyAnalysis.hourly.length === 0 ? (
+                  <div className="text-xs text-slate-400">Sin columnas de hora detectadas.</div>
+                ) : (
+                  dailyAnalysis.hourly.map((h) => {
+                    const pctW = Math.round((h.total / dailyAnalysis.maxHourVal) * 100);
+                    return (
+                      <div key={h.hour} className="space-y-1 text-xs">
+                        <div className="flex items-center justify-between font-mono">
+                          <span className="font-bold text-slate-700 dark:text-slate-200">{h.hour}</span>
+                          <span className="font-extrabold text-slate-900 dark:text-white">
+                            {h.total.toLocaleString('es-MX')}
+                          </span>
+                        </div>
+                        <div className="w-full h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                          <div
+                            className="h-full theme-gradient-bar rounded-full transition-all duration-300"
+                            style={{ width: `${Math.max(pctW, 5)}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Análisis semanal por usuario (Viernes inicio -> Jueves fin) */}
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div className="bg-oxxoRed text-white px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider">
+            <Users className="w-4 h-4 text-oxxoYellow" />
+            <span>Análisis semanal por usuario (Viernes a Jueves)</span>
+          </div>
+
+          {weeksList.length > 0 && (
+            <select
+              value={activeWeekObj?.weekId || ''}
+              onChange={(e) => setSelectedWeekId(e.target.value)}
+              className="bg-white text-slate-900 rounded-lg px-3 py-1.5 text-xs font-bold focus:outline-none"
+            >
+              {weeksList.map((w) => (
+                <option key={w.weekId} value={w.weekId}>
+                  {w.label} ({w.entries.length} {w.entries.length === 1 ? 'día' : 'días'})
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+              <tr>
+                <th className="py-2.5 px-3 font-bold">Usuario / Surtidor</th>
+                <th className="py-2.5 px-3 font-bold text-center">Días reportados</th>
+                <th className="py-2.5 px-3 font-bold text-right">Total acumulado semanal</th>
+                <th className="py-2.5 px-3 font-bold text-right">Promedio semanal</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+              {weeklyUserAnalysis.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="py-8 text-center text-slate-400">
+                    Sube reportes diarios para ver el análisis semanal (Viernes a Jueves) por usuario.
+                  </td>
+                </tr>
+              ) : (
+                weeklyUserAnalysis.map((u) => (
+                  <tr key={u.usuario} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                    <td className="py-2 px-3 font-bold text-slate-800 dark:text-slate-100">
+                      {u.usuario}
+                    </td>
+                    <td className="py-2 px-3 text-center font-mono">{u.daysCount}</td>
+                    <td className="py-2 px-3 text-right font-mono font-extrabold text-oxxoRed">
+                      {u.totalProd.toLocaleString('es-MX')}
+                    </td>
+                    <td className="py-2 px-3 text-right font-mono font-bold text-emerald-600">
+                      {u.avgProductivity.toLocaleString('es-MX')}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
