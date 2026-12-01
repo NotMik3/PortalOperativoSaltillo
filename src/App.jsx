@@ -1049,9 +1049,20 @@ export default function App() {
           (Number(pByShift['2do Turno']?.[ar.key]) || 0) +
           (Number(pByShift['3er Turno']?.[ar.key]) || 0)
         : Number(pByShift[shiftKey]?.[ar.key]) || 0;
-      const baseObjetivo = demanda > 0 ? demanda : metaASurtir;
+      const produccionTotalArea =
+        demanda > 0
+          ? demanda
+          : Number(productionData?.planTotals?.[ar.key]) ||
+            (Number(productionData?.shiftTotals?.['1er Turno']?.[ar.key]) || 0) +
+              (Number(productionData?.shiftTotals?.['2do Turno']?.[ar.key]) || 0) +
+              (Number(productionData?.shiftTotals?.['3er Turno']?.[ar.key]) || 0);
+      const baseObjetivo = isAllTurns
+        ? produccionTotalArea
+        : metaASurtir > 0
+        ? metaASurtir
+        : produccionTotalArea;
       const restante = Math.max(0, baseObjetivo - surtidoParaRestante);
-      const avanceAlMomento = Math.max(0, baseObjetivo - restante);
+      const avanceAlMomento = isAllTurns ? surtido : Math.max(0, baseObjetivo - restante);
       const surtidoPct =
         baseObjetivo > 0 ? Math.min(100, (avanceAlMomento / baseObjetivo) * 100).toFixed(1) : '0.0';
       const restantePct =
@@ -1949,18 +1960,25 @@ export default function App() {
           {sidebarTab === 'dashboard' && (
             <section className="space-y-6">
 
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-6 items-stretch">
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-4 items-stretch">
                 {/* Columna 1 (3 cols): Demanda + Surtidores por área extendido hasta alinear con Faltante operativo */}
-                <div className="xl:col-span-3 py-1.5 flex flex-col justify-between space-y-5">
+                <div className="xl:col-span-3 flex flex-col justify-between space-y-4">
                   <div className="space-y-3 pb-4 border-b border-slate-200/80 dark:border-slate-800/80">
   <div className="grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-1 gap-3 pt-0.5">
                       {dashboardAreaBreakdown.map((ar) => {
-                        const objetivoRef = Number(ar.demanda) > 0 ? Number(ar.demanda) : Number(ar.metaASurtir);
-                        const restanteVal = Math.max(0, Number(ar.restante) || 0);
-                        const surtidoMomentoVal =
-                          objetivoRef > 0
-                            ? Math.max(0, Math.min(objetivoRef, objetivoRef - restanteVal))
-                            : Math.max(0, Number(ar.surtido) || 0);
+                        const isGeneralShiftCard = Boolean(activeShift?.isGeneral);
+                        const prodTotalRef =
+                          Number(ar.demanda) > 0
+                            ? Number(ar.demanda)
+                            : (Number(productionData?.shiftTotals?.['1er Turno']?.[ar.key]) || 0) +
+                              (Number(productionData?.shiftTotals?.['2do Turno']?.[ar.key]) || 0) +
+                              (Number(productionData?.shiftTotals?.['3er Turno']?.[ar.key]) || 0);
+                        const objetivoRef = isGeneralShiftCard
+                          ? prodTotalRef
+                          : Number(ar.metaASurtir) > 0
+                          ? Number(ar.metaASurtir)
+                          : prodTotalRef;
+                        const surtidoMomentoVal = Math.max(0, Number(ar.surtido) || 0);
                         const pctNum =
                           objetivoRef > 0
                             ? Math.min(100, Math.max(0, (surtidoMomentoVal / objetivoRef) * 100))
@@ -2201,7 +2219,7 @@ export default function App() {
                 </div>
 
                 {/* Columna 2 (3 cols): Faltante operativo simétrico */}
-                <div className="xl:col-span-3 py-1.5 flex flex-col">
+                <div className="xl:col-span-3 flex flex-col">
                   <div
                     onClick={() => setSidebarTab('faltante')}
                     className="cursor-pointer flex-1 flex flex-col justify-between space-y-4 bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-4"
@@ -2407,10 +2425,10 @@ export default function App() {
                 </div>
 
                 {/* Columna 3 (6 cols): Tiendas cerradas + Aperturas pendientes arriba, y debajo Tiendas SAL sin cerveza + Tiendas TOP FNE */}
-                <div className="xl:col-span-6 py-1.5 flex flex-col justify-between space-y-5">
+                <div className="xl:col-span-6 flex flex-col justify-between space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     {/* Tiendas cerradas */}
-                    <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 space-y-2">
+                    <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 flex flex-col justify-between space-y-2">
                       <div
                         onClick={() => setSidebarTab('tiendas')}
                         className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
@@ -2426,7 +2444,7 @@ export default function App() {
                           {formatLastUpdated(storesUpdatedAt)}
                         </p>
                       </div>
-                      <div className="overflow-y-auto max-h-52 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
+                      <div className="overflow-y-auto max-h-60 flex-1 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
                         {dashboardStoresByShift.closedFiltered.length === 0 ? (
                           <div className="py-3 text-slate-400">Sin tiendas cerradas.</div>
                         ) : (
@@ -2451,7 +2469,7 @@ export default function App() {
                     </div>
 
                     {/* Aperturas pendientes */}
-                    <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 space-y-2">
+                    <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 flex flex-col justify-between space-y-2">
                       <div
                         onClick={() => setSidebarTab('tiendas')}
                         className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
@@ -2467,7 +2485,7 @@ export default function App() {
                           {formatLastUpdated(storesUpdatedAt)}
                         </p>
                       </div>
-                      <div className="overflow-y-auto max-h-52 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
+                      <div className="overflow-y-auto max-h-60 flex-1 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
                         {pendingOpenings.length === 0 ? (
                           <div className="py-3 text-slate-400">Sin aperturas pendientes.</div>
                         ) : (
@@ -2637,7 +2655,7 @@ export default function App() {
                   {/* Debajo de Tiendas cerradas y Aperturas: Tiendas SAL sin cerveza y Tiendas TOP FNE simétricos */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     {/* Tiendas SAL sin cerveza */}
-                    <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 space-y-2">
+                    <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 flex flex-col justify-between space-y-2">
                       <div
                         onClick={() => setSidebarTab('tiendas')}
                         className="cursor-pointer pb-2 border-b border-slate-200/60 dark:border-slate-800/60"
@@ -2685,7 +2703,7 @@ export default function App() {
                     </div>
 
                     {/* Tiendas TOP FNE */}
-                    <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 space-y-2">
+                    <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 flex flex-col justify-between space-y-2">
                       <div
                         onClick={() => setSidebarTab('tiendas')}
                         className="cursor-pointer pb-2 border-b border-slate-200/60 dark:border-slate-800/60"
