@@ -1958,13 +1958,12 @@ export default function App() {
         <main className="flex-1 max-w-full w-full mx-auto px-4 md:px-6 py-6 space-y-6">
           {/* Vista 1: DASHBOARD */}
           {sidebarTab === 'dashboard' && (
-            <section className="space-y-6">
-
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-4 items-stretch">
-                {/* Columna 1 (3 cols): Demanda + Surtidores por área extendido hasta alinear con Faltante operativo */}
-                <div className="xl:col-span-3 flex flex-col justify-between space-y-4">
-                  <div className="space-y-3 pb-4 border-b border-slate-200/80 dark:border-slate-800/80">
-  <div className="grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-1 gap-3 pt-0.5">
+            <section className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-4 items-stretch [grid-auto-rows:minmax(0,1fr)]">
+                {/* Columna 1 (3 cols): Avance de producción + Surtidores por área */}
+                <div className="xl:col-span-3 flex flex-col gap-4 h-full">
+                  <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 flex flex-col justify-between space-y-2.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-1 gap-2.5 flex-1">
                       {dashboardAreaBreakdown.map((ar) => {
                         const isGeneralShiftCard = Boolean(activeShift?.isGeneral);
                         const prodTotalRef =
@@ -2003,7 +2002,7 @@ export default function App() {
                         return (
                           <div
                             key={ar.key}
-                            className="py-2.5 px-1.5 border-b border-slate-200/70 dark:border-slate-800/70 flex flex-col space-y-2"
+                            className="py-2 px-1.5 border-b last:border-b-0 border-slate-200/70 dark:border-slate-800/70 flex flex-col justify-between space-y-1.5"
                           >
                             <div className="flex items-center justify-between gap-2">
                               <div
@@ -2115,7 +2114,7 @@ export default function App() {
                       })}
                     </div>
 
-                    <div className="flex items-center justify-between pt-0.5">
+                    <div className="flex items-center justify-between pt-1 border-t border-slate-200/60 dark:border-slate-800/60">
                       <button
                         type="button"
                         onClick={() => setShowMoreDemandaDash((prev) => !prev)}
@@ -2129,9 +2128,9 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Surtidores por área extendido para ocupar hasta alinear con Faltante operativo */}
+                  {/* Surtidores por área extendido uniformemente */}
                   <div className="flex-1 flex flex-col justify-between space-y-3 bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5">
-                    <div className="space-y-3">
+                    <div className="space-y-2.5 flex-1 flex flex-col justify-between">
                       <div
                         onClick={() => setSidebarTab('plantillas')}
                         className="cursor-pointer pb-1.5 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between"
@@ -2145,11 +2144,11 @@ export default function App() {
                         </span>
                       </div>
 
-                      <div className="space-y-2.5 text-xs">
+                      <div className="space-y-2 text-xs flex-1 flex flex-col justify-evenly">
                         {dashboardPlantillaStats.porAreaResumen.map((arInfo) => (
                           <div
                             key={`surt-area-${arInfo.area}`}
-                            className="py-2 px-1 border-b border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between gap-2"
+                            className="py-1.5 px-1 border-b last:border-b-0 border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between gap-2"
                           >
                             <div>
                               <div className="font-extrabold text-slate-800 dark:text-slate-100">
@@ -2218,63 +2217,65 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Columna 2 (3 cols): Faltante operativo simétrico */}
-                <div className="xl:col-span-3 flex flex-col">
+                {/* Columna 2 (3 cols): Faltante operativo */}
+                <div className="xl:col-span-3 flex flex-col h-full">
                   <div
                     onClick={() => setSidebarTab('faltante')}
                     className="cursor-pointer flex-1 flex flex-col justify-between space-y-4 bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-4"
                   >
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                          <AlertTriangle className="w-3.5 h-3.5 text-oxxoRed shrink-0" />
-                          Faltante operativo
-                        </span>
-                        <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-oxxoDark text-white">
-                          {dashboardFaltanteInfo.scopeLabel}
-                        </span>
-                      </div>
+                    <div className="space-y-3 flex-1 flex flex-col justify-between">
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            <AlertTriangle className="w-3.5 h-3.5 text-oxxoRed shrink-0" />
+                            Faltante operativo
+                          </span>
+                          <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-oxxoDark text-white">
+                            {dashboardFaltanteInfo.scopeLabel}
+                          </span>
+                        </div>
 
-                      <div className="mt-1 text-4xl md:text-5xl font-black tracking-tight text-slate-900 dark:text-white">
-                        <span
-                          className={
-                            dashboardFaltanteInfo.selectedShiftLines > 50
-                              ? 'text-red-600 animate-pulse'
-                              : ''
-                          }
-                        >
-                          {dashboardFaltanteInfo.selectedShiftLines.toLocaleString('es-MX')}
-                        </span>
-                      </div>
-
-                      <div className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                        Acumulado 3 turnos:{' '}
-                        <span className="text-oxxoRed">
-                          {dashboardFaltanteInfo.accumulated3Shifts.toLocaleString('es-MX')}
-                        </span>
-                      </div>
-
-                      {/* Desglose por área (Cajas, Piezas, Refri) del turno activo o General */}
-                      <div className="grid grid-cols-3 gap-1.5 pt-1.5 text-center">
-                        {[
-                          { key: 'cajas', label: 'Cajas' },
-                          { key: 'piezas', label: 'Piezas' },
-                          { key: 'refri', label: 'Refri' },
-                        ].map((arBox) => (
-                          <div
-                            key={`dash-lne-ar-${arBox.key}`}
-                            className="rounded-lg px-2 py-1 border border-slate-200/70 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40"
+                        <div className="mt-1 text-4xl md:text-5xl font-black tracking-tight text-slate-900 dark:text-white">
+                          <span
+                            className={
+                              dashboardFaltanteInfo.selectedShiftLines > 50
+                                ? 'text-red-600 animate-pulse'
+                                : ''
+                            }
                           >
-                            <div className="text-[9px] font-bold uppercase text-slate-400">
-                              {arBox.label}
+                            {dashboardFaltanteInfo.selectedShiftLines.toLocaleString('es-MX')}
+                          </span>
+                        </div>
+
+                        <div className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                          Acumulado 3 turnos:{' '}
+                          <span className="text-oxxoRed">
+                            {dashboardFaltanteInfo.accumulated3Shifts.toLocaleString('es-MX')}
+                          </span>
+                        </div>
+
+                        {/* Desglose por área (Cajas, Piezas, Refri) del turno activo o General */}
+                        <div className="grid grid-cols-3 gap-1.5 pt-1.5 text-center">
+                          {[
+                            { key: 'cajas', label: 'Cajas' },
+                            { key: 'piezas', label: 'Piezas' },
+                            { key: 'refri', label: 'Refri' },
+                          ].map((arBox) => (
+                            <div
+                              key={`dash-lne-ar-${arBox.key}`}
+                              className="rounded-lg px-2 py-1 border border-slate-200/70 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40"
+                            >
+                              <div className="text-[9px] font-bold uppercase text-slate-400">
+                                {arBox.label}
+                              </div>
+                              <div className="text-xs font-extrabold text-oxxoRed">
+                                {(
+                                  dashboardFaltanteInfo.areaBreakdown?.[arBox.key] || 0
+                                ).toLocaleString('es-MX')}
+                              </div>
                             </div>
-                            <div className="text-xs font-extrabold text-oxxoRed">
-                              {(
-                                dashboardFaltanteInfo.areaBreakdown?.[arBox.key] || 0
-                              ).toLocaleString('es-MX')}
-                            </div>
-                          </div>
-                        ))}
+                          ))}
+                        </div>
                       </div>
 
                       <div className="space-y-1.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-800/70 text-xs">
@@ -2424,11 +2425,11 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Columna 3 (6 cols): Tiendas cerradas + Aperturas pendientes arriba, y debajo Tiendas SAL sin cerveza + Tiendas TOP FNE */}
-                <div className="xl:col-span-6 flex flex-col justify-between space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* Columna 3 (6 cols): Distribución uniforme en rejilla adaptable sin huecos */}
+                <div className="xl:col-span-6 flex flex-col justify-between gap-4 h-full">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 flex-1 [grid-auto-rows:minmax(0,1fr)]">
                     {/* Tiendas cerradas */}
-                    <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 flex flex-col justify-between space-y-2">
+                    <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 flex flex-col justify-between space-y-2 h-full">
                       <div
                         onClick={() => setSidebarTab('tiendas')}
                         className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
@@ -2444,7 +2445,7 @@ export default function App() {
                           {formatLastUpdated(storesUpdatedAt)}
                         </p>
                       </div>
-                      <div className="overflow-y-auto max-h-60 flex-1 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
+                      <div className="overflow-y-auto flex-1 min-h-[120px] divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
                         {dashboardStoresByShift.closedFiltered.length === 0 ? (
                           <div className="py-3 text-slate-400">Sin tiendas cerradas.</div>
                         ) : (
@@ -2469,7 +2470,7 @@ export default function App() {
                     </div>
 
                     {/* Aperturas pendientes */}
-                    <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 flex flex-col justify-between space-y-2">
+                    <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 flex flex-col justify-between space-y-2 h-full">
                       <div
                         onClick={() => setSidebarTab('tiendas')}
                         className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
@@ -2485,7 +2486,7 @@ export default function App() {
                           {formatLastUpdated(storesUpdatedAt)}
                         </p>
                       </div>
-                      <div className="overflow-y-auto max-h-60 flex-1 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
+                      <div className="overflow-y-auto flex-1 min-h-[120px] divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
                         {pendingOpenings.length === 0 ? (
                           <div className="py-3 text-slate-400">Sin aperturas pendientes.</div>
                         ) : (
@@ -2553,8 +2554,6 @@ export default function App() {
                           })
                         )}
                       </div>
-
-
                     </div>
                   </div>
 
@@ -2597,7 +2596,7 @@ export default function App() {
                     } catch {}
 
                     return (
-                      <div className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white/85 dark:bg-slate-900/75 shadow-sm overflow-hidden divide-y divide-slate-200/80 dark:divide-slate-800/80">
+                      <div className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white/85 dark:bg-slate-900/75 shadow-sm overflow-hidden grid grid-cols-1 divide-y divide-slate-200/80 dark:divide-slate-800/80">
                         <div
                           onClick={() => setSidebarTab('wow')}
                           className="cursor-pointer px-4 py-3 flex flex-wrap items-center justify-between gap-2 hover:bg-slate-50/90 dark:hover:bg-slate-800/50 transition"
@@ -2653,9 +2652,9 @@ export default function App() {
                   })()}
 
                   {/* Debajo de Tiendas cerradas y Aperturas: Tiendas SAL sin cerveza y Tiendas TOP FNE simétricos */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 flex-1 [grid-auto-rows:minmax(0,1fr)]">
                     {/* Tiendas SAL sin cerveza */}
-                    <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 flex flex-col justify-between space-y-2">
+                    <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 flex flex-col justify-between space-y-2 h-full">
                       <div
                         onClick={() => setSidebarTab('tiendas')}
                         className="cursor-pointer pb-2 border-b border-slate-200/60 dark:border-slate-800/60"
@@ -2668,7 +2667,7 @@ export default function App() {
                           {dashboardStoresByShift.beerFiltered.length}
                         </div>
                       </div>
-                      <div className="overflow-y-auto max-h-48 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
+                      <div className="overflow-y-auto flex-1 min-h-[110px] divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
                         {dashboardStoresByShift.beerFiltered.length === 0 ? (
                           <div className="py-2 text-slate-400">Sin tiendas SAL sin cerveza.</div>
                         ) : (
@@ -2703,7 +2702,7 @@ export default function App() {
                     </div>
 
                     {/* Tiendas TOP FNE */}
-                    <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 flex flex-col justify-between space-y-2">
+                    <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 flex flex-col justify-between space-y-2 h-full">
                       <div
                         onClick={() => setSidebarTab('tiendas')}
                         className="cursor-pointer pb-2 border-b border-slate-200/60 dark:border-slate-800/60"
@@ -2716,7 +2715,7 @@ export default function App() {
                           {dashboardStoresByShift.topFneFiltered.length}
                         </div>
                       </div>
-                      <div className="overflow-y-auto max-h-48 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
+                      <div className="overflow-y-auto flex-1 min-h-[110px] divide-y divide-slate-200/50 dark:divide-slate-800/50 text-xs">
                         {dashboardStoresByShift.topFneFiltered.length === 0 ? (
                           <div className="py-2 text-slate-400">Sin tiendas TOP FNE.</div>
                         ) : (
