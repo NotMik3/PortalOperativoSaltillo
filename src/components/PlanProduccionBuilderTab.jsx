@@ -873,6 +873,13 @@ export default function PlanProduccionBuilderTab() {
         </div>
       </div>
 
+      <div className="flex items-start gap-2.5 bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 px-4 py-2.5 rounded-lg text-xs font-semibold">
+        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+        <div>
+          El método de carga por PDF aún no está listo. Para mejores resultados, sube tu EXCEL acomodado con Able2Extract.
+        </div>
+      </div>
+
       {error && (
         <div className="flex items-start gap-2.5 bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-200 px-4 py-3 rounded-lg text-sm">
           <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-oxxoRed" />
@@ -907,15 +914,24 @@ export default function PlanProduccionBuilderTab() {
               <UploadCloud className="w-7 h-7" />
             </div>
             <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">
-              PLAN DE PRODUCCION
+              Crear plan de producción
             </h2>
-            <button
-              type="button"
-              className="mt-5 inline-flex items-center gap-2 bg-oxxoRed hover:bg-red-700 text-white font-semibold text-sm px-5 py-2.5 rounded-lg transition shadow-sm"
-            >
-              <FileSpreadsheet className="w-4 h-4" />
-              Seleccionar archivo (Excel o PDF)
-            </button>
+            <p className="text-sm text-slate-600 dark:text-slate-300 mt-1.5 max-w-xl mx-auto">
+              Sube tu PDF descargado de RDM de la pestaña route por zona, o sube tu EXCEL acomodado con Able2Extract.
+            </p>
+            <div className="mt-3 inline-flex items-center gap-2 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 px-3.5 py-2 text-xs font-bold text-amber-900 dark:text-amber-200">
+              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>Aviso: El método por PDF aún no está listo; utiliza preferentemente el archivo EXCEL acomodado con Able2Extract.</span>
+            </div>
+            <div>
+              <button
+                type="button"
+                className="mt-5 inline-flex items-center gap-2 bg-oxxoRed hover:bg-red-700 text-white font-semibold text-sm px-5 py-2.5 rounded-lg transition shadow-sm"
+              >
+                <FileSpreadsheet className="w-4 h-4" />
+                Seleccionar archivo (Excel o PDF)
+              </button>
+            </div>
           </div>
         </div>
       ) : (

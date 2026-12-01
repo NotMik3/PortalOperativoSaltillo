@@ -178,25 +178,27 @@ export default function ProductionTab({
           <button
             type="button"
             onClick={() => setSubView('plan')}
-            className={`px-4 py-2 rounded-lg text-xs font-extrabold uppercase tracking-wide transition ${
+            aria-pressed={subView === 'plan'}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition ${
               subView === 'plan'
-                ? 'bg-oxxoRed text-white shadow-sm'
+                ? 'bg-oxxoRed text-white shadow-md ring-2 ring-oxxoRed/40'
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
             }`}
           >
-            PLAN DE PRODUCCION
+            Avance de producción
           </button>
 
           <button
             type="button"
             onClick={() => setSubView('crear_plan')}
-            className={`px-4 py-2 rounded-lg text-xs font-extrabold uppercase tracking-wide transition ${
+            aria-pressed={subView === 'crear_plan'}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition ${
               subView === 'crear_plan'
-                ? 'bg-oxxoYellow text-slate-900 shadow-sm'
+                ? 'bg-oxxoRed text-white shadow-md ring-2 ring-oxxoRed/40'
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
             }`}
           >
-            CREAR PLAN
+            Crear plan
           </button>
         </div>
       </div>
@@ -243,9 +245,7 @@ export default function ProductionTab({
               Sube tu archivo de Plan de producción
             </h2>
             <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-lg mx-auto">
-              Arrastra aquí tu archivo <span className="font-semibold">.xlsx</span> con rutas y áreas
-              pintadas por turno (Amarillo 255,255,0 · Verde 0,255,0 · Azul 0,176,240) y cuadro de{' '}
-              <strong>Demanda</strong>.
+              Sube o arrastra aquí tu archivo EXCEL desde la carpeta compartida, si haces un cambio en tu archivo solo da clic en el botón Refresh, no es necesario volver a subir el archivo.
             </p>
             <button
               type="button"

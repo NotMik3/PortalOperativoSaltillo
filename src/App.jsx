@@ -1645,69 +1645,7 @@ export default function App() {
               {sidebarExpanded && <span className="truncate">Dashboard</span>}
             </button>
 
-            {/* Grupo 1: Mesa de control */}
-            <div className="pt-2 space-y-1">
-              {sidebarExpanded && (
-                <div className="px-2 text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                  Mesa de control
-                </div>
-              )}
-              <div
-                className={`space-y-1 ${
-                  sidebarExpanded
-                    ? 'pl-2.5 ml-2 border-l border-slate-300 dark:border-slate-700'
-                    : ''
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSidebarTab('produccion');
-                    setSidebarExpanded(false);
-                  }}
-                  title="Avance de producción"
-                  className={`w-full flex items-center ${
-                    sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
-                  } py-2 rounded-lg text-xs font-semibold transition ${
-                    sidebarTab === 'produccion'
-                      ? 'bg-oxxoRed text-white shadow-sm'
-                      : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
-                  }`}
-                >
-                  {sidebarExpanded && (
-                    <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
-                  )}
-                  <Factory className="w-4 h-4 shrink-0" />
-                  {sidebarExpanded && <span className="truncate">Avance de producción</span>}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSidebarTab('tiendas');
-                    setSidebarExpanded(false);
-                  }}
-                  title="Aperturas / tiendas cerradas"
-                  className={`w-full flex items-center ${
-                    sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
-                  } py-2 rounded-lg text-xs font-semibold transition ${
-                    sidebarTab === 'tiendas'
-                      ? 'bg-oxxoYellow text-slate-900 shadow-sm'
-                      : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
-                  }`}
-                >
-                  {sidebarExpanded && (
-                    <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
-                  )}
-                  <Store className="w-4 h-4 shrink-0" />
-                  {sidebarExpanded && (
-                    <span className="truncate">Aperturas / tiendas cerradas</span>
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {/* Grupo 2: Analistas */}
+            {/* Grupo 1 (Alfabético): Analistas */}
             <div className="pt-2 space-y-1">
               {sidebarExpanded && (
                 <div className="px-2 text-[11px] font-bold text-slate-500 dark:text-slate-400">
@@ -1721,29 +1659,6 @@ export default function App() {
                     : ''
                 }`}
               >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSidebarTab('faltante');
-                    if (lneSubTab === 'history') setLneSubTab('piezas');
-                    setSidebarExpanded(false);
-                  }}
-                  title="Faltante operativo"
-                  className={`w-full flex items-center ${
-                    sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
-                  } py-2 rounded-lg text-xs font-semibold transition ${
-                    sidebarTab === 'faltante'
-                      ? 'bg-oxxoRed text-white shadow-sm'
-                      : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
-                  }`}
-                >
-                  {sidebarExpanded && (
-                    <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
-                  )}
-                  <Layers className="w-4 h-4 shrink-0" />
-                  {sidebarExpanded && <span className="truncate">Faltante operativo</span>}
-                </button>
-
                 <button
                   type="button"
                   onClick={() => {
@@ -1787,10 +1702,33 @@ export default function App() {
                   <Clock className="w-4 h-4 shrink-0" />
                   {sidebarExpanded && <span className="truncate">Calendario</span>}
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSidebarTab('faltante');
+                    if (lneSubTab === 'history') setLneSubTab('piezas');
+                    setSidebarExpanded(false);
+                  }}
+                  title="Faltante operativo"
+                  className={`w-full flex items-center ${
+                    sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
+                  } py-2 rounded-lg text-xs font-semibold transition ${
+                    sidebarTab === 'faltante'
+                      ? 'bg-oxxoRed text-white shadow-sm'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
+                  }`}
+                >
+                  {sidebarExpanded && (
+                    <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
+                  )}
+                  <Layers className="w-4 h-4 shrink-0" />
+                  {sidebarExpanded && <span className="truncate">Faltante operativo</span>}
+                </button>
               </div>
             </div>
 
-            {/* Grupo 3: Coordinación */}
+            {/* Grupo 2 (Alfabético): Coordinación */}
             <div className="pt-2 space-y-1">
               {sidebarExpanded && (
                 <div className="px-2 text-[11px] font-bold text-slate-500 dark:text-slate-400">
@@ -1824,6 +1762,68 @@ export default function App() {
                   )}
                   <Award className="w-4 h-4 shrink-0" />
                   {sidebarExpanded && <span className="truncate">Cumplimiento WOW</span>}
+                </button>
+              </div>
+            </div>
+
+            {/* Grupo 3 (Alfabético): Mesa de control */}
+            <div className="pt-2 space-y-1">
+              {sidebarExpanded && (
+                <div className="px-2 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  Mesa de control
+                </div>
+              )}
+              <div
+                className={`space-y-1 ${
+                  sidebarExpanded
+                    ? 'pl-2.5 ml-2 border-l border-slate-300 dark:border-slate-700'
+                    : ''
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSidebarTab('tiendas');
+                    setSidebarExpanded(false);
+                  }}
+                  title="Aperturas / tiendas cerradas"
+                  className={`w-full flex items-center ${
+                    sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
+                  } py-2 rounded-lg text-xs font-semibold transition ${
+                    sidebarTab === 'tiendas'
+                      ? 'bg-oxxoYellow text-slate-900 shadow-sm'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
+                  }`}
+                >
+                  {sidebarExpanded && (
+                    <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
+                  )}
+                  <Store className="w-4 h-4 shrink-0" />
+                  {sidebarExpanded && (
+                    <span className="truncate">Aperturas / tiendas cerradas</span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSidebarTab('produccion');
+                    setSidebarExpanded(false);
+                  }}
+                  title="Avance de producción"
+                  className={`w-full flex items-center ${
+                    sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
+                  } py-2 rounded-lg text-xs font-semibold transition ${
+                    sidebarTab === 'produccion'
+                      ? 'bg-oxxoRed text-white shadow-sm'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
+                  }`}
+                >
+                  {sidebarExpanded && (
+                    <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
+                  )}
+                  <Factory className="w-4 h-4 shrink-0" />
+                  {sidebarExpanded && <span className="truncate">Avance de producción</span>}
                 </button>
               </div>
             </div>

@@ -278,65 +278,7 @@ export default function StoresTab({
       />
 
         <>
-          {/* KPIs de tiendas enlistadas (Cerradas, Aperturas y Total) */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div
-              onClick={() => setSubTab('cerradas')}
-              className={`cursor-pointer rounded-xl border p-4 transition shadow-sm ${
-                subTab === 'cerradas'
-                  ? 'border-oxxoRed bg-white dark:bg-slate-900 ring-2 ring-oxxoRed/20'
-                  : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Tiendas Cerradas Enlistadas
-                </span>
-                <Store className="w-4 h-4 text-oxxoRed" />
-              </div>
-              <div className="text-2xl font-extrabold text-oxxoRed mt-1">{closedStores.length}</div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                Clic para ver listado de cerradas
-              </p>
-            </div>
 
-            <div
-              onClick={() => setSubTab('aperturas')}
-              className={`cursor-pointer rounded-xl border p-4 transition shadow-sm ${
-                subTab === 'aperturas'
-                  ? 'border-emerald-600 bg-white dark:bg-slate-900 ring-2 ring-emerald-600/20'
-                  : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Aperturas Enlistadas
-                </span>
-                <DoorOpen className="w-4 h-4 text-emerald-600" />
-              </div>
-              <div className="text-2xl font-extrabold text-emerald-600 mt-1">
-                {openingsStores.length}
-              </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                Clic para ver listado de aperturas
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Total Tiendas Enlistadas
-                </span>
-                <FileSpreadsheet className="w-4 h-4 text-oxxoYellow" />
-              </div>
-              <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">
-                {totalStoresCount}
-              </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate">
-                {fileName ? `Archivo: ${fileName}` : 'Archivo cargado'}
-              </p>
-            </div>
-          </div>
 
           {/* Barra superior de sub-pestañas y controles */}
           <div className="rounded-xl overflow-hidden shadow-sm border border-slate-200 dark:border-slate-800">
@@ -678,16 +620,8 @@ export default function StoresTab({
                 <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">
                   Sube tu archivo de Tiendas Cerradas y Aperturas
                 </h2>
-                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
-                  Arrastra aquí tu archivo <span className="font-semibold">.xlsx</span> con las hojas{' '}
-                  <code className="bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded text-xs">
-                    TIENDAS CERRADAS
-                  </code>{' '}
-                  y{' '}
-                  <code className="bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded text-xs">
-                    APERTURAS
-                  </code>
-                  .
+                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-lg mx-auto">
+                  Sube o arrastra aquí tu archivo EXCEL desde la carpeta compartida, si haces un cambio en tu archivo solo da clic en el botón Refresh, no es necesario volver a subir el archivo.
                 </p>
                 <button
                   type="button"
