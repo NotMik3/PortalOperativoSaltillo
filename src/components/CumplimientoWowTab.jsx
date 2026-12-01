@@ -4,253 +4,144 @@ import {
   Plus,
   Trash2,
   CheckCircle2,
-  AlertCircle,
   Search,
-  Filter,
   XCircle,
 } from 'lucide-react';
 
-const WOW_STORAGE_KEY = 'portal_operaciones_cumplimiento_wow_v1';
+const WOW_STORAGE_KEY = 'portal_operaciones_cumplimiento_wow_v2';
 
-const DEFAULT_WOW_RECORDS = [
-  {
-    id: 'wow-1',
-    turno: '1er Turno',
-    area: 'Secos',
-    indicador: 'Surtido en tiempo y forma',
-    metaPct: 98,
-    realPct: 99.1,
-    responsable: 'Mesa de Control',
-    estatus: 'Cumplido',
-    observaciones: 'Operación dentro de objetivo WOW',
-  },
-  {
-    id: 'wow-2',
-    turno: '2do Turno',
-    area: 'Refri',
-    indicador: 'Cero incidencias de temperatura y UDA',
-    metaPct: 100,
-    realPct: 97.5,
-    responsable: 'Analistas',
-    estatus: 'En seguimiento',
-    observaciones: 'Revisión de códigos UDA5',
-  },
-  {
-    id: 'wow-3',
-    turno: '3er Turno',
-    area: 'Cajas',
-    indicador: 'Cierre de embarques sin faltantes',
-    metaPct: 99,
-    realPct: 99.4,
-    responsable: 'Coordinación',
-    estatus: 'Cumplido',
-    observaciones: 'Sin desviaciones',
-  },
-];
+function computeEmployeeCompliancePct(emp) {
+  const c1 = emp.habitosCsOk ? 100 : Math.max(0, Math.min(100, Number(emp.habitosCsPct) || 0));
+  const c2 = emp.agendaOperativaOk
+    ? 100
+    : Math.max(0, Math.min(100, Number(emp.agendaOperativaPct) || 0));
+  const c3 = emp.bbsOk ? 100 : Math.max(0, Math.min(100, Number(emp.bbsPct) || 0));
+  return Number(((c1 + c2 + c3) / 3).toFixed(1));
+}
 
-export default function CumplimientoWowTab({ activeShift = null }) {
-  const [records, setRecords] = useState(() => {
+export default function CumplimientoWowTab() {
+  const [employees, setEmployees] = useState(() => {
     try {
       const saved = localStorage.getItem(WOW_STORAGE_KEY);
-      if (!saved) return DEFAULT_WOW_RECORDS;
+      if (!saved) return [];
       const parsed = JSON.parse(saved);
-      return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_WOW_RECORDS;
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
-      return DEFAULT_WOW_RECORDS;
+      return [];
     }
   });
 
   const [search, setSearch] = useState('');
-  const [areaFilter, setAreaFilter] = useState('Todas');
-  const [newTurno, setNewTurno] = useState(
-    activeShift && !activeShift.isGeneral ? activeShift.id : '1er Turno'
-  );
-  const [newArea, setNewArea] = useState('Secos');
-  const [newIndicador, setNewIndicador] = useState('');
-  const [newMetaPct, setNewMetaPct] = useState('98');
-  const [newRealPct, setNewRealPct] = useState('100');
-  const [newResponsable, setNewResponsable] = useState('');
-  const [newObservaciones, setNewObservaciones] = useState('');
+  const [empName, setEmpName] = useState('');
+  const [habitosCsPct, setHabitosCsPct] = useState('100');
+  const [agendaOperativaPct, setAgendaOperativaPct] = useState('100');
+  const [bbsPct, setBbsPct] = useState('100');
 
   useEffect(() => {
     try {
-      localStorage.setItem(WOW_STORAGE_KEY, JSON.stringify(records));
+      localStorage.setItem(WOW_STORAGE_KEY, JSON.stringify(employees));
     } catch {
       // Ignorar
     }
-  }, [records]);
+  }, [employees]);
 
-  useEffect(() => {
-    if (activeShift && !activeShift.isGeneral && activeShift.id) {
-      setNewTurno(activeShift.id);
-    }
-  }, [activeShift]);
+  const enrichedEmployees = useMemo(() => {
+    return employees.map((emp) => ({
+      ...emp,
+      cumplimientoPct: computeEmployeeCompliancePct(emp),
+    }));
+  }, [employees]);
 
-  const scopedRecords = useMemo(() => {
-    const isGeneral = !activeShift || Boolean(activeShift.isGeneral);
-    const shiftId = activeShift?.id || '1er Turno';
+  const filteredEmployees = useMemo(() => {
     const q = search.trim().toLowerCase();
+    if (!q) return enrichedEmployees;
+    return enrichedEmployees.filter((emp) =>
+      String(emp.nombre || '').toLowerCase().includes(q)
+    );
+  }, [enrichedEmployees, search]);
 
-    return records.filter((r) => {
-      if (!isGeneral && r.turno !== shiftId) return false;
-      if (areaFilter !== 'Todas' && r.area !== areaFilter) return false;
-      if (q) {
-        const match =
-          String(r.indicador || '').toLowerCase().includes(q) ||
-          String(r.responsable || '').toLowerCase().includes(q) ||
-          String(r.observaciones || '').toLowerCase().includes(q) ||
-          String(r.area || '').toLowerCase().includes(q);
-        if (!match) return false;
-      }
-      return true;
-    });
-  }, [records, activeShift, areaFilter, search]);
+  const teamOverallPct = useMemo(() => {
+    if (enrichedEmployees.length === 0) return '0.0';
+    const sum = enrichedEmployees.reduce((acc, e) => acc + e.cumplimientoPct, 0);
+    return (sum / enrichedEmployees.length).toFixed(1);
+  }, [enrichedEmployees]);
 
-  const stats = useMemo(() => {
-    const total = scopedRecords.length;
-    const cumplidos = scopedRecords.filter(
-      (r) => Number(r.realPct) >= Number(r.metaPct)
-    ).length;
-    const promedioReal =
-      total > 0
-        ? (
-            scopedRecords.reduce((acc, r) => acc + (Number(r.realPct) || 0), 0) /
-            total
-          ).toFixed(1)
-        : '0.0';
-    const cumplimientoGlobal =
-      total > 0 ? ((cumplidos / total) * 100).toFixed(0) : '0';
-    return { total, cumplidos, promedioReal, cumplimientoGlobal };
-  }, [scopedRecords]);
-
-  const handleAddRecord = (e) => {
+  const handleAddEmployee = (e) => {
     e.preventDefault();
-    if (!newIndicador.trim()) return;
-    const metaVal = Math.max(0, Math.min(100, Number(newMetaPct) || 0));
-    const realVal = Math.max(0, Math.min(100, Number(newRealPct) || 0));
-    const statusLabel = realVal >= metaVal ? 'Cumplido' : 'En seguimiento';
+    const cleanName = empName.trim();
+    if (!cleanName) return;
+    const p1 = Math.max(0, Math.min(100, Number(habitosCsPct) || 0));
+    const p2 = Math.max(0, Math.min(100, Number(agendaOperativaPct) || 0));
+    const p3 = Math.max(0, Math.min(100, Number(bbsPct) || 0));
 
-    setRecords((prev) => [
-      {
-        id: `wow-${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        turno: newTurno,
-        area: newArea,
-        indicador: newIndicador.trim(),
-        metaPct: metaVal,
-        realPct: realVal,
-        responsable: newResponsable.trim() || 'Coordinación',
-        estatus: statusLabel,
-        observaciones: newObservaciones.trim(),
-      },
+    setEmployees((prev) => [
       ...prev,
+      {
+        id: `emp-wow-${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        nombre: cleanName,
+        habitosCsPct: p1,
+        habitosCsOk: p1 >= 100,
+        agendaOperativaPct: p2,
+        agendaOperativaOk: p2 >= 100,
+        bbsPct: p3,
+        bbsOk: p3 >= 100,
+      },
     ]);
-    setNewIndicador('');
-    setNewResponsable('');
-    setNewObservaciones('');
+    setEmpName('');
+    setHabitosCsPct('100');
+    setAgendaOperativaPct('100');
+    setBbsPct('100');
+  };
+
+  const updateEmployeeField = (id, patch) => {
+    setEmployees((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, ...patch } : item))
+    );
   };
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
-              Cumplimiento WOW ({activeShift?.isGeneral ? 'General' : activeShift?.shortLabel || '1ER TURNO'})
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm flex items-center justify-between">
+          <div>
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Cumplimiento general del equipo
             </span>
-            <Award className="w-4 h-4 text-oxxoRed" />
+            <div className="text-3xl font-black text-emerald-600 mt-1">
+              {teamOverallPct}%
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              {enrichedEmployees.length} {enrichedEmployees.length === 1 ? 'empleado evaluado' : 'empleados evaluados'}
+            </p>
           </div>
-          <div className="text-3xl font-black text-emerald-600 mt-1">
-            {stats.cumplimientoGlobal}%
-          </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-            {stats.cumplidos} de {stats.total} indicadores en meta
-          </p>
+          <Award className="w-8 h-8 text-emerald-600" />
         </div>
 
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
-              Promedio de ejecución real
-            </span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm space-y-1.5 text-xs">
+          <div className="font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+            <CheckCircle2 className="w-4 h-4 text-oxxoRed" />
+            Check lists evaluados
           </div>
-          <div className="text-3xl font-black text-slate-900 dark:text-white mt-1">
-            {stats.promedioReal}%
-          </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-            Calificación promedio del turno seleccionado
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
-              Indicadores en seguimiento
-            </span>
-            <AlertCircle className="w-4 h-4 text-amber-500" />
-          </div>
-          <div className="text-3xl font-black text-amber-600 mt-1">
-            {Math.max(0, stats.total - stats.cumplidos)}
-          </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-            Requieren plan de acción inmediato
-          </p>
+          <div className="text-slate-600 dark:text-slate-300">• Habitos CS llenado diario</div>
+          <div className="text-slate-600 dark:text-slate-300">• Agenda Operativa llenado diario</div>
+          <div className="text-slate-600 dark:text-slate-300">• BBS 3 que se realizan por semana</div>
         </div>
       </div>
 
       <div className="rounded-xl overflow-hidden shadow-sm border border-slate-200 dark:border-slate-800">
         <div className="bg-oxxoRed text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-sm font-bold">
+          <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider">
             <Award className="w-4 h-4 text-oxxoYellow" />
-            <span>Cumplimiento WOW · Coordinación</span>
+            <span>Cumplimiento WOW · Check lists por empleado</span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <Filter className="w-3.5 h-3.5 text-oxxoYellow" />
-            {['Todas', 'Cajas', 'Secos', 'Refri'].map((ar) => (
-              <button
-                key={ar}
-                type="button"
-                onClick={() => setAreaFilter(ar)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                  areaFilter === ar
-                    ? 'bg-oxxoRed text-white shadow-md ring-2 ring-oxxoRed/40'
-                    : 'bg-white/15 hover:bg-white/25 text-white'
-                }`}
-              >
-                {ar}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="bg-oxxoDark text-white px-5 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-3">
-            <span>
-              Mostrando: <strong className="text-oxxoYellow">{scopedRecords.length}</strong> indicadores
-            </span>
-            {(search.trim() !== '' || areaFilter !== 'Todas') && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearch('');
-                  setAreaFilter('Todas');
-                }}
-                className="inline-flex items-center gap-1 text-amber-300 hover:text-white underline font-semibold"
-              >
-                <XCircle className="w-3.5 h-3.5" />
-                Limpiar filtros
-              </button>
-            )}
-          </div>
-
-          <div className="relative w-full sm:w-72">
+          <div className="relative w-full sm:w-64">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar indicador o responsable..."
+              placeholder="Buscar empleado..."
               className="w-full bg-white text-slate-800 rounded-md pl-8 pr-3 py-1 text-xs focus:outline-none"
             />
           </div>
@@ -258,87 +149,67 @@ export default function CumplimientoWowTab({ activeShift = null }) {
       </div>
 
       <form
-        onSubmit={handleAddRecord}
+        onSubmit={handleAddEmployee}
         className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3"
       >
-        <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
-          Registrar indicador de Cumplimiento WOW
+        <div className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-100">
+          Agregar empleado a evaluación WOW
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2.5">
-          <select
-            value={newTurno}
-            onChange={(e) => setNewTurno(e.target.value)}
-            className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 font-semibold"
-          >
-            <option value="1er Turno">1ER TURNO</option>
-            <option value="2do Turno">2DO TURNO</option>
-            <option value="3er Turno">3ER TURNO</option>
-          </select>
-
-          <select
-            value={newArea}
-            onChange={(e) => setNewArea(e.target.value)}
-            className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 font-semibold"
-          >
-            <option value="Cajas">Cajas</option>
-            <option value="Secos">Secos</option>
-            <option value="Refri">Refri</option>
-          </select>
-
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 text-xs">
           <input
             type="text"
-            value={newIndicador}
-            onChange={(e) => setNewIndicador(e.target.value)}
-            placeholder="Indicador WOW..."
-            className="lg:col-span-2 px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950"
+            value={empName}
+            onChange={(e) => setEmpName(e.target.value)}
+            placeholder="Nombre del empleado"
+            className="px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 font-semibold focus:outline-none focus:border-oxxoRed"
           />
 
-          <input
-            type="number"
-            min="0"
-            max="100"
-            step="0.1"
-            value={newMetaPct}
-            onChange={(e) => setNewMetaPct(e.target.value)}
-            placeholder="Meta %"
-            className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-right font-mono"
-          />
+          <label className="flex items-center justify-between gap-2 px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950">
+            <span className="truncate font-semibold">Habitos CS (%)</span>
+            <input
+              type="number"
+              min="0"
+              max="100"
+              step="1"
+              value={habitosCsPct}
+              onChange={(e) => setHabitosCsPct(e.target.value)}
+              className="w-16 text-right font-mono font-bold bg-transparent focus:outline-none"
+            />
+          </label>
 
-          <input
-            type="number"
-            min="0"
-            max="100"
-            step="0.1"
-            value={newRealPct}
-            onChange={(e) => setNewRealPct(e.target.value)}
-            placeholder="Real %"
-            className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-right font-mono"
-          />
+          <label className="flex items-center justify-between gap-2 px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950">
+            <span className="truncate font-semibold">Agenda Op. (%)</span>
+            <input
+              type="number"
+              min="0"
+              max="100"
+              step="1"
+              value={agendaOperativaPct}
+              onChange={(e) => setAgendaOperativaPct(e.target.value)}
+              className="w-16 text-right font-mono font-bold bg-transparent focus:outline-none"
+            />
+          </label>
+
+          <label className="flex items-center justify-between gap-2 px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950">
+            <span className="truncate font-semibold">BBS 3/sem (%)</span>
+            <input
+              type="number"
+              min="0"
+              max="100"
+              step="1"
+              value={bbsPct}
+              onChange={(e) => setBbsPct(e.target.value)}
+              className="w-16 text-right font-mono font-bold bg-transparent focus:outline-none"
+            />
+          </label>
 
           <button
             type="submit"
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition"
           >
             <Plus className="w-3.5 h-3.5" />
             Agregar
           </button>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <input
-            type="text"
-            value={newResponsable}
-            onChange={(e) => setNewResponsable(e.target.value)}
-            placeholder="Área o responsable..."
-            className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950"
-          />
-          <input
-            type="text"
-            value={newObservaciones}
-            onChange={(e) => setNewObservaciones(e.target.value)}
-            placeholder="Observaciones o plan de acción..."
-            className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950"
-          />
         </div>
       </form>
 
@@ -347,94 +218,134 @@ export default function CumplimientoWowTab({ activeShift = null }) {
           <table className="w-full text-left border-collapse text-xs">
             <thead className="bg-oxxoDark text-white">
               <tr>
-                <th className="py-2.5 px-3 font-bold">Turno</th>
-                <th className="py-2.5 px-3 font-bold">Área</th>
-                <th className="py-2.5 px-3 font-bold">Indicador WOW</th>
-                <th className="py-2.5 px-3 font-bold text-right">Meta %</th>
-                <th className="py-2.5 px-3 font-bold text-right">Real %</th>
-                <th className="py-2.5 px-3 font-bold">Responsable</th>
-                <th className="py-2.5 px-3 font-bold">Estatus</th>
-                <th className="py-2.5 px-3 font-bold">Observaciones</th>
+                <th className="py-2.5 px-3 font-bold">Empleado</th>
+                <th className="py-2.5 px-3 font-bold text-center">Habitos CS (diario)</th>
+                <th className="py-2.5 px-3 font-bold text-center">Agenda Operativa (diario)</th>
+                <th className="py-2.5 px-3 font-bold text-center">BBS (3 por semana)</th>
+                <th className="py-2.5 px-3 font-bold text-right">% Cumplimiento</th>
                 <th className="py-2.5 px-3 font-bold text-center">Acción</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-              {scopedRecords.length === 0 ? (
+              {filteredEmployees.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-8 text-center text-slate-400">
-                    Sin indicadores WOW registrados para este turno.
+                  <td colSpan={6} className="py-8 text-center text-slate-400">
+                    Agrega empleados para calcular su porcentaje de cumplimiento WOW.
                   </td>
                 </tr>
               ) : (
-                scopedRecords.map((row) => {
-                  const ok = Number(row.realPct) >= Number(row.metaPct);
-                  return (
-                    <tr key={row.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                      <td className="py-2 px-3 font-bold uppercase whitespace-nowrap">
-                        {row.turno}
-                      </td>
-                      <td className="py-2 px-3 font-semibold">{row.area}</td>
-                      <td className="py-2 px-3 font-medium text-slate-800 dark:text-slate-100">
-                        {row.indicador}
-                      </td>
-                      <td className="py-2 px-3 text-right font-mono">{row.metaPct}%</td>
-                      <td className="py-2 px-3 text-right font-mono font-bold">
+                filteredEmployees.map((emp) => (
+                  <tr key={emp.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                    <td className="py-2 px-3 font-bold text-slate-800 dark:text-slate-100">
+                      {emp.nombre}
+                    </td>
+                    <td className="py-2 px-3 text-center">
+                      <div className="inline-flex items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(emp.habitosCsOk)}
+                          onChange={(e) =>
+                            updateEmployeeField(emp.id, {
+                              habitosCsOk: e.target.checked,
+                              habitosCsPct: e.target.checked ? 100 : 0,
+                            })
+                          }
+                          className="rounded border-slate-300 text-emerald-600"
+                        />
                         <input
                           type="number"
                           min="0"
                           max="100"
-                          step="0.1"
-                          value={row.realPct}
+                          value={emp.habitosCsPct ?? 0}
                           onChange={(e) => {
                             const val = Math.max(0, Math.min(100, Number(e.target.value) || 0));
-                            setRecords((prev) =>
-                              prev.map((item) =>
-                                item.id === row.id
-                                  ? {
-                                      ...item,
-                                      realPct: val,
-                                      estatus:
-                                        val >= Number(item.metaPct)
-                                          ? 'Cumplido'
-                                          : 'En seguimiento',
-                                    }
-                                  : item
-                              )
-                            );
+                            updateEmployeeField(emp.id, {
+                              habitosCsPct: val,
+                              habitosCsOk: val >= 100,
+                            });
                           }}
-                          className="w-16 px-1.5 py-0.5 text-right border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-950"
+                          className="w-14 px-1.5 py-0.5 text-right font-mono border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-950"
                         />
-                      </td>
-                      <td className="py-2 px-3">{row.responsable}</td>
-                      <td className="py-2 px-3">
-                        <span
-                          className={`inline-block px-2 py-0.5 rounded text-[11px] font-bold ${
-                            ok
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-amber-100 text-amber-800'
-                          }`}
-                        >
-                          {ok ? 'Cumplido' : 'En seguimiento'}
-                        </span>
-                      </td>
-                      <td className="py-2 px-3 text-slate-600 dark:text-slate-300">
-                        {row.observaciones || '—'}
-                      </td>
-                      <td className="py-2 px-3 text-center">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setRecords((prev) => prev.filter((item) => item.id !== row.id))
+                        <span>%</span>
+                      </div>
+                    </td>
+                    <td className="py-2 px-3 text-center">
+                      <div className="inline-flex items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(emp.agendaOperativaOk)}
+                          onChange={(e) =>
+                            updateEmployeeField(emp.id, {
+                              agendaOperativaOk: e.target.checked,
+                              agendaOperativaPct: e.target.checked ? 100 : 0,
+                            })
                           }
-                          title="Eliminar indicador"
-                          className="p-1 text-slate-400 hover:text-red-600 rounded"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })
+                          className="rounded border-slate-300 text-emerald-600"
+                        />
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          value={emp.agendaOperativaPct ?? 0}
+                          onChange={(e) => {
+                            const val = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+                            updateEmployeeField(emp.id, {
+                              agendaOperativaPct: val,
+                              agendaOperativaOk: val >= 100,
+                            });
+                          }}
+                          className="w-14 px-1.5 py-0.5 text-right font-mono border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-950"
+                        />
+                        <span>%</span>
+                      </div>
+                    </td>
+                    <td className="py-2 px-3 text-center">
+                      <div className="inline-flex items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(emp.bbsOk)}
+                          onChange={(e) =>
+                            updateEmployeeField(emp.id, {
+                              bbsOk: e.target.checked,
+                              bbsPct: e.target.checked ? 100 : 0,
+                            })
+                          }
+                          className="rounded border-slate-300 text-emerald-600"
+                        />
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          value={emp.bbsPct ?? 0}
+                          onChange={(e) => {
+                            const val = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+                            updateEmployeeField(emp.id, {
+                              bbsPct: val,
+                              bbsOk: val >= 100,
+                            });
+                          }}
+                          className="w-14 px-1.5 py-0.5 text-right font-mono border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-950"
+                        />
+                        <span>%</span>
+                      </div>
+                    </td>
+                    <td className="py-2 px-3 text-right font-mono font-black text-emerald-600">
+                      {emp.cumplimientoPct.toFixed(1)}%
+                    </td>
+                    <td className="py-2 px-3 text-center">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEmployees((prev) => prev.filter((item) => item.id !== emp.id))
+                        }
+                        title="Eliminar empleado"
+                        className="p-1 text-slate-400 hover:text-red-600 rounded"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                ))
               )}
             </tbody>
           </table>
