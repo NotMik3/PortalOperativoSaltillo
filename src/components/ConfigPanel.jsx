@@ -135,6 +135,18 @@ export default function ConfigPanel({
   const [newRuleBlink, setNewRuleBlink] = useState(true);
   const [localShifts, setLocalShifts] = useState(shiftsConfig);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [blurColors, setBlurColors] = useState(() => {
+    try {
+      const saved = localStorage.getItem('portal_operaciones_blur_colors_v1');
+      if (saved) {
+        const p = JSON.parse(saved);
+        if (p?.c1 && p?.c2 && p?.c3) return p;
+      }
+    } catch {
+      // Ignorar
+    }
+    return { c1: '#E30613', c2: '#FBB017', c3: '#38BDF8' };
+  });
 
   const [newCedisInput, setNewCedisInput] = useState('');
   const [editingCedisIdx, setEditingCedisIdx] = useState(null);
@@ -925,6 +937,64 @@ export default function ConfigPanel({
               })}
             </div>
           </div>
+
+          {paletteId === 'oxxo-blur-animado' && (
+            <div className="space-y-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+              <span className="block text-xs font-bold text-slate-700 dark:text-slate-200">
+                Colores del tema animado Blur
+              </span>
+              <div className="grid grid-cols-3 gap-3 text-xs">
+                <label className="flex items-center justify-between gap-2 p-2 rounded-lg border border-slate-200 dark:border-slate-700">
+                  <span>Color 1</span>
+                  <input
+                    type="color"
+                    value={blurColors.c1}
+                    onChange={(e) => {
+                      const next = { ...blurColors, c1: e.target.value };
+                      setBlurColors(next);
+                      document.documentElement.style.setProperty('--blur-color-1', next.c1);
+                      try { localStorage.setItem('portal_operaciones_blur_colors_v1', JSON.stringify(next)); } catch {}
+                    }}
+                    className="w-7 h-7 cursor-pointer bg-transparent border-0"
+                  />
+                </label>
+                <label className="flex items-center justify-between gap-2 p-2 rounded-lg border border-slate-200 dark:border-slate-700">
+                  <span>Color 2</span>
+                  <input
+                    type="color"
+                    value={blurColors.c2}
+                    onChange={(e) => {
+                      const next = { ...blurColors, c2: e.target.value };
+                      setBlurColors(next);
+                      document.documentElement.style.setProperty('--blur-color-2', next.c2);
+                      try { localStorage.setItem('portal_operaciones_blur_colors_v1', JSON.stringify(next)); } catch {}
+                    }}
+                    className="w-7 h-7 cursor-pointer bg-transparent border-0"
+                  />
+                </label>
+                <label className="flex items-center justify-between gap-2 p-2 rounded-lg border border-slate-200 dark:border-slate-700">
+                  <span>Color 3</span>
+                  <input
+                    type="color"
+                    value={blurColors.c3}
+                    onChange={(e) => {
+                      const next = { ...blurColors, c3: e.target.value };
+                      setBlurColors(next);
+                      document.documentElement.style.setProperty('--blur-color-3', next.c3);
+                      try { localStorage.setItem('portal_operaciones_blur_colors_v1', JSON.stringify(next)); } catch {}
+                    }}
+                    className="w-7 h-7 cursor-pointer bg-transparent border-0"
+                  />
+                </label>
+              </div>
+            </div>
+          )}
+
+          {paletteId === 'estaciones-mexico' && (
+            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300">
+              Decoración activa de temporada y festividades oficiales de México según la fecha del calendario.
+            </div>
+          )}
         </div>
       )}
 

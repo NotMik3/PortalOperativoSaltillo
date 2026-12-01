@@ -11,6 +11,9 @@
   --color-chart-start: #E30613;
   --color-chart-end: #FBB017;
   --page-bg: #f1f5f9;
+  --blur-color-1: #E30613;
+  --blur-color-2: #FBB017;
+  --blur-color-3: #ffffff;
 }
 
 .dark {
@@ -24,7 +27,7 @@
   }
   50% {
     background-position: 100% 50%;
-    filter: hue-rotate(14deg) saturate(1.3);
+    filter: hue-rotate(12deg) saturate(1.25);
   }
   100% {
     background-position: 0% 50%;
@@ -32,17 +35,11 @@
   }
 }
 
-@keyframes mexicoSeasonsFlow {
+@keyframes mexicoFestivityFlow {
   0% {
     background-position: 0% 50%;
   }
-  25% {
-    background-position: 35% 50%;
-  }
   50% {
-    background-position: 70% 50%;
-  }
-  75% {
     background-position: 100% 50%;
   }
   100% {
@@ -106,6 +103,22 @@
   --color-chart-start: #94a3b8;
   --color-chart-end: #1e293b;
 }
+[data-palette='mono-blanco-negro'] header.bg-oxxoRed,
+[data-palette='mono-blanco-negro'] .bg-oxxoRed {
+  background-color: #f8fafc;
+  color: #0f172a !important;
+  border-bottom: 1px solid #cbd5e1;
+}
+[data-palette='mono-blanco-negro'] header.bg-oxxoRed .text-oxxoYellow {
+  color: #b91c1c !important;
+}
+[data-palette='mono-blanco-negro'] header.bg-oxxoRed .bg-black\/25 {
+  background-color: rgba(15, 23, 42, 0.1) !important;
+  color: #0f172a !important;
+}
+[data-palette='mono-blanco-negro'] header.bg-oxxoRed select {
+  color: #0f172a !important;
+}
 .dark[data-palette='mono-blanco-negro'] {
   --color-primary: #334155;
   --color-secondary: #f8fafc;
@@ -113,118 +126,177 @@
   --color-chart-start: #cbd5e1;
   --color-chart-end: #475569;
 }
+.dark[data-palette='mono-blanco-negro'] header.bg-oxxoRed,
+.dark[data-palette='mono-blanco-negro'] .bg-oxxoRed {
+  background-color: #334155;
+  color: #f8fafc !important;
+  border-bottom: 1px solid #475569;
+}
+.dark[data-palette='mono-blanco-negro'] header.bg-oxxoRed .text-oxxoYellow {
+  color: #fde047 !important;
+}
+.dark[data-palette='mono-blanco-negro'] header.bg-oxxoRed select {
+  color: #f8fafc !important;
+}
 
-/* 5. Animado Blur OXXO */
+/* 5. Animado Blur personalizable */
 [data-palette='oxxo-blur-animado'] {
-  --color-primary: #E30613;
-  --color-secondary: #FBB017;
-  --color-dark: #271519;
-  --color-chart-start: #E30613;
-  --color-chart-end: #FBB017;
-  --page-bg: #fdf4f5;
+  --color-primary: var(--blur-color-1);
+  --color-secondary: var(--blur-color-2);
+  --color-dark: #1e1b2e;
+  --color-chart-start: var(--blur-color-1);
+  --color-chart-end: var(--blur-color-2);
+  --page-bg: #f8fafc;
 }
 [data-palette='oxxo-blur-animado'] body,
 [data-palette='oxxo-blur-animado'] {
   background-image:
-    radial-gradient(circle at 15% 20%, rgba(227, 6, 19, 0.24), transparent 45%),
-    radial-gradient(circle at 85% 25%, rgba(251, 176, 23, 0.28), transparent 45%),
-    radial-gradient(circle at 50% 85%, rgba(227, 6, 19, 0.18), transparent 50%),
-    linear-gradient(125deg, rgba(227, 6, 19, 0.14), rgba(251, 176, 23, 0.18), rgba(255, 255, 255, 0.85));
+    radial-gradient(circle at 15% 20%, color-mix(in srgb, var(--blur-color-1) 30%, transparent), transparent 45%),
+    radial-gradient(circle at 85% 25%, color-mix(in srgb, var(--blur-color-2) 32%, transparent), transparent 45%),
+    radial-gradient(circle at 50% 85%, color-mix(in srgb, var(--blur-color-3) 35%, transparent), transparent 50%),
+    linear-gradient(125deg, color-mix(in srgb, var(--blur-color-1) 14%, transparent), color-mix(in srgb, var(--blur-color-2) 16%, transparent), rgba(255, 255, 255, 0.88));
   background-size: 180% 180%;
   animation: oxxoBlurShift 10s ease-in-out infinite;
 }
 [data-palette='oxxo-blur-animado'] header.bg-oxxoRed,
 [data-palette='oxxo-blur-animado'] .bg-oxxoRed {
-  background-image: linear-gradient(115deg, #E30613 0%, #B5040E 48%, #FBB017 100%);
+  background-image: linear-gradient(115deg, var(--blur-color-1) 0%, var(--blur-color-2) 60%, var(--blur-color-3) 100%);
   background-size: 200% 200%;
   animation: oxxoBlurShift 8s ease-in-out infinite;
   backdrop-filter: blur(12px);
 }
 .dark[data-palette='oxxo-blur-animado'] {
-  --color-primary: #C80511;
-  --color-secondary: #FBB017;
-  --color-dark: #191318;
-  --color-chart-start: #EF4444;
-  --color-chart-end: #FBB017;
-  --page-bg: #0c090e;
+  --color-dark: #141824;
+  --page-bg: #080b12;
 }
 .dark[data-palette='oxxo-blur-animado'] body,
 .dark[data-palette='oxxo-blur-animado'] {
   background-image:
-    radial-gradient(circle at 20% 20%, rgba(227, 6, 19, 0.24), transparent 45%),
-    radial-gradient(circle at 80% 30%, rgba(251, 176, 23, 0.2), transparent 45%),
-    linear-gradient(130deg, #140b0e, #1a1410, #0d0f17);
+    radial-gradient(circle at 20% 20%, color-mix(in srgb, var(--blur-color-1) 24%, transparent), transparent 45%),
+    radial-gradient(circle at 80% 30%, color-mix(in srgb, var(--blur-color-2) 22%, transparent), transparent 45%),
+    linear-gradient(130deg, #0b0f19, #111622, #090d16);
   background-size: 180% 180%;
   animation: oxxoBlurShift 11s ease-in-out infinite;
 }
 
-/* 6. Estaciones del año oficiales de México (Primavera, Verano, Otoño, Invierno) */
+/* 6. Estaciones y festividades oficiales de México (decoración de toda la página) */
 [data-palette='estaciones-mexico'] {
   --color-primary: #15803D;
-  --color-secondary: #EA580C;
+  --color-secondary: #FBBF24;
   --color-dark: #1E293B;
   --color-chart-start: #16A34A;
-  --color-chart-end: #F59E0B;
+  --color-chart-end: #E11D48;
+  --page-bg: #f3f7f4;
+}
+[data-palette='estaciones-mexico'][data-mexico-festivity='navidad'] {
+  --color-primary: #15803D;
+  --color-secondary: #FACC15;
+  --color-chart-start: #DC2626;
+  --color-chart-end: #16A34A;
+  --page-bg: #f4f8f5;
+}
+[data-palette='estaciones-mexico'][data-mexico-festivity='muertos'] {
+  --color-primary: #C2410C;
+  --color-secondary: #FACC15;
+  --color-chart-start: #EA580C;
+  --color-chart-end: #9333EA;
+  --page-bg: #fff8f1;
+}
+[data-palette='estaciones-mexico'][data-mexico-festivity='patrias'] {
+  --color-primary: #15803D;
+  --color-secondary: #FACC15;
+  --color-chart-start: #15803D;
+  --color-chart-end: #DC2626;
   --page-bg: #f4f7f5;
 }
+[data-palette='estaciones-mexico'][data-mexico-festivity='primavera'] {
+  --color-primary: #059669;
+  --color-secondary: #FDE047;
+  --color-chart-start: #10B981;
+  --color-chart-end: #EC4899;
+  --page-bg: #f3fbf7;
+}
+[data-palette='estaciones-mexico'][data-mexico-festivity='verano'] {
+  --color-primary: #0284C7;
+  --color-secondary: #FACC15;
+  --color-chart-start: #0284C7;
+  --color-chart-end: #F59E0B;
+  --page-bg: #f1f8fc;
+}
+
 [data-palette='estaciones-mexico'] body,
 [data-palette='estaciones-mexico'] {
   background-image:
-    radial-gradient(circle at 12% 18%, rgba(236, 72, 153, 0.16), transparent 42%),
-    radial-gradient(circle at 88% 20%, rgba(14, 165, 233, 0.16), transparent 42%),
-    radial-gradient(circle at 82% 82%, rgba(234, 88, 12, 0.16), transparent 45%),
-    radial-gradient(circle at 18% 84%, rgba(56, 189, 248, 0.16), transparent 45%),
-    linear-gradient(120deg, rgba(34, 197, 94, 0.10), rgba(14, 165, 233, 0.10), rgba(245, 158, 11, 0.12), rgba(186, 230, 253, 0.14));
-  background-size: 220% 220%;
-  animation: mexicoSeasonsFlow 14s ease-in-out infinite;
+    radial-gradient(circle at 12% 16%, rgba(220, 38, 38, 0.16), transparent 44%),
+    radial-gradient(circle at 88% 20%, rgba(22, 163, 74, 0.16), transparent 44%),
+    radial-gradient(circle at 50% 85%, rgba(250, 204, 21, 0.18), transparent 48%),
+    linear-gradient(125deg, rgba(22, 163, 74, 0.09), rgba(255, 255, 255, 0.9), rgba(220, 38, 38, 0.09));
+  background-size: 200% 200%;
+  animation: mexicoFestivityFlow 12s ease-in-out infinite;
 }
 [data-palette='estaciones-mexico'] header.bg-oxxoRed,
 [data-palette='estaciones-mexico'] .bg-oxxoRed {
-  background-image: linear-gradient(95deg, #15803D 0%, #0284C7 35%, #D97706 70%, #0369A1 100%);
-  background-size: 220% 220%;
-  animation: mexicoSeasonsFlow 12s ease-in-out infinite;
+  background-image: linear-gradient(95deg, #15803D 0%, #B91C1C 55%, #166534 100%);
+  background-size: 200% 200%;
+  animation: mexicoFestivityFlow 10s ease-in-out infinite;
 }
 .dark[data-palette='estaciones-mexico'] {
-  --color-primary: #166534;
-  --color-secondary: #D97706;
   --color-dark: #111827;
-  --color-chart-start: #22C55E;
-  --color-chart-end: #F59E0B;
-  --page-bg: #090d14;
+  --page-bg: #080e14;
 }
 .dark[data-palette='estaciones-mexico'] body,
 .dark[data-palette='estaciones-mexico'] {
   background-image:
-    radial-gradient(circle at 15% 20%, rgba(34, 197, 94, 0.16), transparent 42%),
-    radial-gradient(circle at 85% 25%, rgba(14, 165, 233, 0.16), transparent 42%),
-    radial-gradient(circle at 80% 80%, rgba(217, 119, 6, 0.16), transparent 45%),
-    linear-gradient(130deg, #091310, #0b1320, #15100b);
+    radial-gradient(circle at 15% 20%, rgba(22, 163, 74, 0.18), transparent 45%),
+    radial-gradient(circle at 85% 25%, rgba(220, 38, 38, 0.18), transparent 45%),
+    linear-gradient(130deg, #07120e, #0d1320, #160a0d);
   background-size: 200% 200%;
-  animation: mexicoSeasonsFlow 14s ease-in-out infinite;
+  animation: mexicoFestivityFlow 12s ease-in-out infinite;
 }
 
-/* Adaptación uniforme en modo oscuro para todas las pestañas y superficies */
+/* Legibilidad garantizada de textos en modo claro y modo oscuro */
+body {
+  color: #0f172a;
+}
+.dark body,
+.dark {
+  color: #f8fafc;
+}
 .dark .bg-white {
   background-color: #111622 !important;
+  color: #f8fafc !important;
 }
 .dark .bg-slate-50,
 .dark .bg-slate-50\/70,
 .dark .bg-slate-50\/50 {
   background-color: #0d121c !important;
+  color: #f8fafc !important;
 }
 .dark .bg-slate-100 {
   background-color: #151c2b !important;
+  color: #f8fafc !important;
 }
 .dark .border-slate-200 {
   border-color: #242e42 !important;
 }
 .dark .text-slate-800,
 .dark .text-slate-900 {
-  color: #f1f5f9 !important;
+  color: #f8fafc !important;
 }
 .dark .text-slate-600,
 .dark .text-slate-700 {
   color: #cbd5e1 !important;
+}
+.dark input,
+.dark select,
+.dark textarea {
+  color: #f8fafc;
+}
+.dark input.bg-white,
+.dark select.bg-white,
+.dark textarea.bg-white {
+  background-color: #0b101b !important;
+  color: #f8fafc !important;
 }
 
 /* Barra de gráficas coherente con el tema activo con efecto difuminado */

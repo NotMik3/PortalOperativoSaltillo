@@ -392,7 +392,27 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-palette', paletteId);
+    const now = new Date();
+    const mo = now.getMonth() + 1;
+    const festivity =
+      mo === 12 || mo === 1
+        ? 'navidad'
+        : mo === 11
+        ? 'muertos'
+        : mo === 9
+        ? 'patrias'
+        : mo >= 3 && mo <= 5
+        ? 'primavera'
+        : 'verano';
+    document.documentElement.setAttribute('data-mexico-festivity', festivity);
     try {
+      const savedBlur = localStorage.getItem('portal_operaciones_blur_colors_v1');
+      if (savedBlur) {
+        const bc = JSON.parse(savedBlur);
+        if (bc?.c1) document.documentElement.style.setProperty('--blur-color-1', bc.c1);
+        if (bc?.c2) document.documentElement.style.setProperty('--blur-color-2', bc.c2);
+        if (bc?.c3) document.documentElement.style.setProperty('--blur-color-3', bc.c3);
+      }
       localStorage.setItem(PALETTE_STORAGE_KEY, paletteId);
     } catch {
       // Ignorar
@@ -1498,11 +1518,18 @@ export default function App() {
       <header className="bg-oxxoRed text-white shadow-md transition-colors">
         <div className="w-full px-4 md:px-6 py-3 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
-            <img
-              src="/logo-oxxo.png"
-              alt="Logo OXXO"
-              className="h-10 w-auto rounded shadow-sm bg-white p-0.5"
-            />
+            <button
+              type="button"
+              onClick={() => setSidebarTab('dashboard')}
+              title="Ir al Dashboard"
+              className="cursor-pointer focus:outline-none"
+            >
+              <img
+                src="/logo-oxxo.png"
+                alt="Logo OXXO"
+                className="h-10 w-auto rounded shadow-sm bg-white p-0.5"
+              />
+            </button>
             <div>
               <div className="text-xs font-bold text-oxxoYellow">
                 {currentTabTitle}
