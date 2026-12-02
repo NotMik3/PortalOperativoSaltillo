@@ -1,6 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
-  Settings,
   Save,
   RotateCcw,
   CheckCircle2,
@@ -21,13 +20,43 @@ import {
   TrendingUp,
   Factory,
   Sliders,
+  Download,
+  Upload,
+  Sparkles,
+  Eye,
+  Monitor,
 } from 'lucide-react';
 import { DEFAULT_COMMENTS_CATALOG } from '../utils/lneProcessor';
 import { DEFAULT_STORES_COMMENTS_CATALOG } from '../utils/storesProcessor';
 import { DEFAULT_SHIFTS_CONFIG } from '../utils/shiftUtils';
 import { DEFAULT_WOW_CONFIG } from './CumplimientoWowTab';
+import { FESTIVITY_OPTIONS } from './FestivityOverlay';
 
 export const DEFAULT_CEDIS_LIST = ['Saltillo'];
+
+export const DEFAULT_DASHBOARD_CARDS = {
+  avance: true,
+  surtidores: true,
+  faltante: true,
+  cerradas: true,
+  aperturas: true,
+  wow: true,
+  gestion: true,
+  cerveza: true,
+  topFne: true,
+};
+
+export const DEFAULT_PERSONALIZATION = {
+  density: 'normal', // 'compact' | 'normal' | 'wide'
+  globalBlink: true,
+  alertStyle: 'card', // 'card' | 'soft' | 'contrast'
+  numberLocale: 'es-MX', // 'es-MX' | 'en-US'
+  timeFormat: '24h', // '24h' | '12h'
+  rgbSpeedSec: 6,
+  festivityId: 'auto',
+  festivityEmojis: true,
+  dashboardCards: DEFAULT_DASHBOARD_CARDS,
+};
 
 export const COLOR_PALETTES = [
   {
@@ -60,17 +89,24 @@ export const COLOR_PALETTES = [
   },
   {
     id: 'oxxo-blur-animado',
-    name: 'Animado Blur OXXO',
+    name: 'Animado Blur Personalizado',
     swatchA: '#E30613',
     swatchB: '#FBB017',
-    swatchC: '#FFE4E6',
+    swatchC: '#38BDF8',
+  },
+  {
+    id: 'full-rgb-led',
+    name: 'Full RGB · Luces LED Animadas',
+    swatchA: '#FF004C',
+    swatchB: '#00E676',
+    swatchC: '#00B0FF',
   },
   {
     id: 'estaciones-mexico',
-    name: 'Estaciones del Año Oficiales de México',
+    name: 'Festividades (Con lluvia de emojis en movimiento)',
     swatchA: '#16A34A',
-    swatchB: '#0284C7',
-    swatchC: '#EA580C',
+    swatchB: '#EA580C',
+    swatchC: '#FACC15',
   },
 ];
 
@@ -85,7 +121,7 @@ const CONFIG_GROUPS = [
     groupLabel: 'General del Portal',
     items: [
       { id: 'cedis', label: 'CEDIS', desc: 'Sucursales y centro activo', icon: Building2 },
-      { id: 'apariencia', label: 'Personalización', desc: 'Tema oscuro, claro y paletas', icon: Palette },
+      { id: 'apariencia', label: 'Personalización', desc: 'Temas RGB, festividades, proyector y respaldo', icon: Palette },
       { id: 'turnos', label: 'Rol de turnos', desc: 'Horarios y detección de turno', icon: Clock },
     ],
   },
@@ -103,6 +139,18 @@ const CONFIG_GROUPS = [
 
 const ALL_CONFIG_TABS = CONFIG_GROUPS.flatMap((g) => g.items);
 
+const DASHBOARD_CARD_LABELS = [
+  { key: 'avance', label: 'Avance de producción (Cajas / Piezas / Refri)' },
+  { key: 'surtidores', label: 'Surtidores por área (Pase de lista)' },
+  { key: 'faltante', label: 'Faltante operativo y Tops' },
+  { key: 'cerradas', label: 'Tiendas cerradas' },
+  { key: 'aperturas', label: 'Aperturas pendientes' },
+  { key: 'wow', label: 'Indicador Cumplimiento WOW' },
+  { key: 'gestion', label: 'Indicador Gestión Operativa' },
+  { key: 'cerveza', label: 'Tiendas SAL sin cerveza' },
+  { key: 'topFne', label: 'Tiendas TOP FNE' },
+];
+
 export default function ConfigPanel({
   config,
   onSaveConfig,
@@ -117,10 +165,10 @@ export default function ConfigPanel({
   onUpdateShiftsConfig,
   darkMode = false,
   onToggleDarkMode,
-  translucentMode = false,
-  onToggleTranslucentMode,
   paletteId = 'oxxo-clasico',
   onChangePalette,
+  personalization = DEFAULT_PERSONALIZATION,
+  onUpdatePersonalization,
   initialSection = 'cedis',
   onUpdateConfigState,
 }) {
@@ -128,6 +176,7 @@ export default function ConfigPanel({
     ? initialSection
     : 'cedis';
 
+  const importInputRef = useRef(null);
   const [activeConfigTab, setActiveConfigTab] = useState(validInitial);
   const [piezasText, setPiezasText] = useState('');
   const [refriText, setRefriText] = useState('');
@@ -149,7 +198,7 @@ export default function ConfigPanel({
   const [newRuleColor, setNewRuleColor] = useState('amber');
   const [newRuleBlink, setNewRuleBlink] = useState(true);
   const [localShifts, setLocalShifts] = useState(shiftsConfig);
-  const [savedNotice, setSavedNotice] = useState(false);
+  const [savedNotice, setSavedNotice] = useState('');
 
   // WOW config local state
   const [wowHabitosRule, setWowHabitosRule] = useState(
@@ -191,6 +240,24 @@ export default function ConfigPanel({
   const [newCedisInput, setNewCedisInput] = useState('');
   const [editingCedisIdx, setEditingCedisIdx] = useState(null);
   const [editingCedisValue, setEditingCedisValue] = useState('');
+
+  const pState = {
+    ...DEFAULT_PERSONALIZATION,
+    ...(personalization || {}),
+    dashboardCards: {
+      ...DEFAULT_DASHBOARD_CARDS,
+      ...(personalization?.dashboardCards || {}),
+    },
+  };
+
+  const patchPersonalization = (patch) => {
+    if (!onUpdatePersonalization) return;
+    onUpdatePersonalization((prev) => ({
+      ...DEFAULT_PERSONALIZATION,
+      ...(prev || {}),
+      ...patch,
+    }));
+  };
 
   useEffect(() => {
     if (ALL_CONFIG_TABS.some((t) => t.id === initialSection)) {
@@ -242,6 +309,11 @@ export default function ConfigPanel({
     setLocalShifts((prev) =>
       prev.map((s, i) => (i === idx ? { ...s, [field]: val } : s))
     );
+  };
+
+  const triggerNotice = (text) => {
+    setSavedNotice(text);
+    setTimeout(() => setSavedNotice(''), 2800);
   };
 
   const handleSave = (e) => {
@@ -300,8 +372,76 @@ export default function ConfigPanel({
     if (onUpdateShiftsConfig) {
       onUpdateShiftsConfig(localShifts);
     }
-    setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 2500);
+    triggerNotice('Cambios guardados');
+  };
+
+  const handleExportSettingsJson = () => {
+    const backup = {
+      exportedAt: new Date().toISOString(),
+      cedisName,
+      cedisList,
+      darkMode,
+      paletteId,
+      blurColors,
+      personalization: pState,
+      avanceRules: localAvanceRules,
+      shiftsConfig: localShifts,
+      config,
+    };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Respaldo_Config_Portal_${String(cedisName || 'CEDIS').replace(/\s+/g, '_')}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    triggerNotice('Respaldo JSON descargado');
+  };
+
+  const handleImportSettingsJson = async (file) => {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      if (parsed.cedisList && Array.isArray(parsed.cedisList) && onUpdateCedisList) {
+        onUpdateCedisList(parsed.cedisList);
+      }
+      if (parsed.cedisName && onChangeCedis) {
+        onChangeCedis(parsed.cedisName);
+      }
+      if (typeof parsed.darkMode === 'boolean' && onToggleDarkMode) {
+        onToggleDarkMode(parsed.darkMode);
+      }
+      if (parsed.paletteId && onChangePalette) {
+        onChangePalette(parsed.paletteId);
+      }
+      if (parsed.blurColors) {
+        setBlurColors(parsed.blurColors);
+        try {
+          localStorage.setItem('portal_operaciones_blur_colors_v1', JSON.stringify(parsed.blurColors));
+        } catch {}
+      }
+      if (parsed.personalization && onUpdatePersonalization) {
+        onUpdatePersonalization({
+          ...DEFAULT_PERSONALIZATION,
+          ...parsed.personalization,
+        });
+      }
+      if (Array.isArray(parsed.avanceRules) && onUpdateAvanceRules) {
+        setLocalAvanceRules(parsed.avanceRules);
+        onUpdateAvanceRules(parsed.avanceRules);
+      }
+      if (Array.isArray(parsed.shiftsConfig) && onUpdateShiftsConfig) {
+        setLocalShifts(parsed.shiftsConfig);
+        onUpdateShiftsConfig(parsed.shiftsConfig);
+      }
+      if (parsed.config && onSaveConfig) {
+        onSaveConfig(parsed.config);
+      }
+      triggerNotice('Configuración restaurada desde respaldo');
+    } catch {
+      triggerNotice('Error al leer el archivo de respaldo');
+    }
   };
 
   const handleAddCedis = () => {
@@ -359,8 +499,21 @@ export default function ConfigPanel({
       onSubmit={handleSave}
       className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden transition-colors"
     >
+      <input
+        ref={importInputRef}
+        type="file"
+        accept=".json"
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files?.[0]) {
+            handleImportSettingsJson(e.target.files[0]);
+            e.target.value = '';
+          }
+        }}
+      />
+
       {/* Barra superior estilo Panel de Configuración */}
-      <div className="bg-slate-900 dark:bg-slate-950 text-white px-6 py-4 flex flex-wrap items-center justify-between gap-4 border-b border-slate-800">
+      <div className="bg-slate-900 dark:bg-slate-950 text-white px-5 py-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-800">
         <div className="flex items-center gap-3">
           <div className="p-2.5 rounded-xl bg-oxxoRed text-white shadow-sm">
             <Sliders className="w-5 h-5" />
@@ -375,7 +528,7 @@ export default function ConfigPanel({
               </span>
             </div>
             <p className="text-xs text-slate-400">
-              Administra preferencias generales, reglas de Cumplimiento WOW y parámetros operativos.
+              Administra preferencias generales, temas Full RGB LED, festividades animadas y módulos.
             </p>
           </div>
         </div>
@@ -384,7 +537,7 @@ export default function ConfigPanel({
           {savedNotice && (
             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-300 bg-emerald-950/90 border border-emerald-700 px-3 py-2 rounded-lg">
               <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-              Cambios guardados
+              {savedNotice}
             </span>
           )}
           <button
@@ -595,11 +748,379 @@ export default function ConfigPanel({
             </div>
           )}
 
-          {/* 2. Cumplimiento WOW (Configurable) */}
+          {/* 2. Personalización completa */}
+          {activeConfigTab === 'apariencia' && (
+            <div className="max-w-4xl space-y-5">
+              {/* Bloque A: Tema Claro / Oscuro + Densidad / Modo Proyector */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950 p-4 space-y-3">
+                  <div>
+                    <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                      Modo de interfaz
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Alterna entre tema claro y tema oscuro.
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onToggleDarkMode && onToggleDarkMode(false)}
+                      className={`flex-1 inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-bold border transition ${
+                        !darkMode
+                          ? 'bg-oxxoYellow text-slate-900 border-oxxoYellow shadow-sm'
+                          : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+                      }`}
+                    >
+                      <Sun className="w-4 h-4" />
+                      Claro
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onToggleDarkMode && onToggleDarkMode(true)}
+                      className={`flex-1 inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-bold border transition ${
+                        darkMode
+                          ? 'bg-oxxoRed text-white border-oxxoRed shadow-sm'
+                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                      }`}
+                    >
+                      <Moon className="w-4 h-4" />
+                      Oscuro
+                    </button>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950 p-4 space-y-3">
+                  <div className="flex items-center gap-1.5">
+                    <Monitor className="w-4 h-4 text-oxxoRed" />
+                    <div>
+                      <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                        Densidad y Modo Proyector
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Ajusta espacios y tamaño de texto para pantalla o celular.
+                      </div>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5 text-xs">
+                    {[
+                      { id: 'compact', label: 'Proyector' },
+                      { id: 'normal', label: 'Normal' },
+                      { id: 'wide', label: 'Amplia' },
+                    ].map((dOpt) => (
+                      <button
+                        key={dOpt.id}
+                        type="button"
+                        onClick={() => patchPersonalization({ density: dOpt.id })}
+                        className={`py-2 px-2 rounded-lg font-bold border transition ${
+                          pState.density === dOpt.id
+                            ? 'bg-oxxoRed text-white border-oxxoRed shadow-sm'
+                            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'
+                        }`}
+                      >
+                        {dOpt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Bloque B: Paletas de color, Full RGB Luces LED y Festividades */}
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/60 p-4 space-y-3">
+                <span className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                  Paletas de color y temas animados
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {COLOR_PALETTES.map((pal) => {
+                    const active = paletteId === pal.id;
+                    return (
+                      <button
+                        key={pal.id}
+                        type="button"
+                        onClick={() => onChangePalette && onChangePalette(pal.id)}
+                        className={`flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl border text-left text-xs transition ${
+                          active
+                            ? 'border-oxxoRed bg-red-50/70 dark:bg-red-950/30 font-bold text-slate-900 dark:text-white shadow-sm'
+                            : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-slate-300'
+                        }`}
+                      >
+                        <span className="truncate">{pal.name}</span>
+                        <span className="inline-flex items-center gap-1 shrink-0">
+                          <span
+                            className="w-4 h-4 rounded-full border border-slate-400/50"
+                            style={{ backgroundColor: pal.swatchA }}
+                          />
+                          <span
+                            className="w-4 h-4 rounded-full border border-slate-400/50"
+                            style={{ backgroundColor: pal.swatchB }}
+                          />
+                          <span
+                            className="w-4 h-4 rounded-full border border-slate-400/50"
+                            style={{ backgroundColor: pal.swatchC }}
+                          />
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Controles específicos si elige Full RGB Luces LED */}
+                {paletteId === 'full-rgb-led' && (
+                  <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-fuchsia-500 animate-spin" />
+                      <div>
+                        <div className="font-extrabold text-slate-800 dark:text-slate-100">
+                          Velocidad de transición Full RGB LED
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Ciclo continuo de luces neón RGB en barras, encabezados y bordes.
+                        </div>
+                      </div>
+                    </div>
+                    <select
+                      value={String(pState.rgbSpeedSec || 6)}
+                      onChange={(e) =>
+                        patchPersonalization({ rgbSpeedSec: Number(e.target.value) || 6 })
+                      }
+                      className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold"
+                    >
+                      <option value="3">Rápido (3s)</option>
+                      <option value="6">Normal (6s)</option>
+                      <option value="12">Suave (12s)</option>
+                    </select>
+                  </div>
+                )}
+
+                {/* Controles específicos si elige Animado Blur */}
+                {paletteId === 'oxxo-blur-animado' && (
+                  <div className="space-y-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+                    <span className="block text-xs font-bold text-slate-700 dark:text-slate-200">
+                      Colores del tema animado Blur
+                    </span>
+                    <div className="grid grid-cols-3 gap-3 text-xs">
+                      <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                        <span>Color 1</span>
+                        <input
+                          type="color"
+                          value={blurColors.c1}
+                          onChange={(e) => {
+                            const next = { ...blurColors, c1: e.target.value };
+                            setBlurColors(next);
+                            document.documentElement.style.setProperty('--blur-color-1', next.c1);
+                            try { localStorage.setItem('portal_operaciones_blur_colors_v1', JSON.stringify(next)); } catch {}
+                          }}
+                          className="w-7 h-7 cursor-pointer bg-transparent border-0"
+                        />
+                      </label>
+                      <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                        <span>Color 2</span>
+                        <input
+                          type="color"
+                          value={blurColors.c2}
+                          onChange={(e) => {
+                            const next = { ...blurColors, c2: e.target.value };
+                            setBlurColors(next);
+                            document.documentElement.style.setProperty('--blur-color-2', next.c2);
+                            try { localStorage.setItem('portal_operaciones_blur_colors_v1', JSON.stringify(next)); } catch {}
+                          }}
+                          className="w-7 h-7 cursor-pointer bg-transparent border-0"
+                        />
+                      </label>
+                      <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                        <span>Color 3</span>
+                        <input
+                          type="color"
+                          value={blurColors.c3}
+                          onChange={(e) => {
+                            const next = { ...blurColors, c3: e.target.value };
+                            setBlurColors(next);
+                            document.documentElement.style.setProperty('--blur-color-3', next.c3);
+                            try { localStorage.setItem('portal_operaciones_blur_colors_v1', JSON.stringify(next)); } catch {}
+                          }}
+                          className="w-7 h-7 cursor-pointer bg-transparent border-0"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                )}
+
+                {/* Controles específicos si elige Festividades */}
+                {paletteId === 'estaciones-mexico' && (
+                  <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <div className="font-extrabold text-slate-800 dark:text-slate-100">
+                          Festividad activa
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Elige una festividad específica o déjala en Automática según la fecha.
+                        </div>
+                      </div>
+                      <select
+                        value={pState.festivityId || 'auto'}
+                        onChange={(e) => patchPersonalization({ festivityId: e.target.value })}
+                        className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold"
+                      >
+                        {FESTIVITY_OPTIONS.map((fOpt) => (
+                          <option key={fOpt.id} value={fOpt.id}>
+                            {fOpt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <label className="flex items-center justify-between gap-3 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 font-bold">
+                      <span>Lluvia de emojis animados cayendo por la pantalla</span>
+                      <input
+                        type="checkbox"
+                        checked={pState.festivityEmojis !== false}
+                        onChange={(e) => patchPersonalization({ festivityEmojis: e.target.checked })}
+                        className="rounded border-slate-300 text-oxxoRed focus:ring-oxxoRed"
+                      />
+                    </label>
+                  </div>
+                )}
+              </div>
+
+              {/* Bloque C: Alertas, parpadeo y formatos de fecha/hora/números */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950 p-4 space-y-3">
+                  <div className="font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                    Alertas y efectos visuales
+                  </div>
+
+                  <label className="flex items-center justify-between gap-3 font-bold text-slate-700 dark:text-slate-200">
+                    <span>Parpadeo en alertas críticas</span>
+                    <input
+                      type="checkbox"
+                      checked={pState.globalBlink !== false}
+                      onChange={(e) => patchPersonalization({ globalBlink: e.target.checked })}
+                      className="rounded border-slate-300 text-oxxoRed focus:ring-oxxoRed"
+                    />
+                  </label>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-slate-600 dark:text-slate-300">
+                      Estilo de resaltado:
+                    </span>
+                    <select
+                      value={pState.alertStyle || 'card'}
+                      onChange={(e) => patchPersonalization({ alertStyle: e.target.value })}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold"
+                    >
+                      <option value="card">Tarjeta + Borde</option>
+                      <option value="contrast">Alto contraste subrayado</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950 p-4 space-y-3">
+                  <div className="font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                    Formato de números y hora
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-slate-600 dark:text-slate-300">
+                      Separador numérico:
+                    </span>
+                    <select
+                      value={pState.numberLocale || 'es-MX'}
+                      onChange={(e) => patchPersonalization({ numberLocale: e.target.value })}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold"
+                    >
+                      <option value="es-MX">1,250 (México)</option>
+                      <option value="de-DE">1.250 (Punto)</option>
+                    </select>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-slate-600 dark:text-slate-300">
+                      Formato de reloj:
+                    </span>
+                    <select
+                      value={pState.timeFormat || '24h'}
+                      onChange={(e) => patchPersonalization({ timeFormat: e.target.value })}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold"
+                    >
+                      <option value="24h">24 horas (14:30)</option>
+                      <option value="12h">12 horas (2:30 p. m.)</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              {/* Bloque D: Mostrar / ocultar tarjetas del Dashboard */}
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950 p-4 space-y-3 text-xs">
+                <div className="flex items-center gap-2 font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                  <Eye className="w-4 h-4 text-oxxoRed" />
+                  <span>Tarjetas visibles en el Dashboard</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {DASHBOARD_CARD_LABELS.map((cItem) => {
+                    const checked = pState.dashboardCards?.[cItem.key] !== false;
+                    return (
+                      <label
+                        key={cItem.key}
+                        className="cursor-pointer flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 font-semibold"
+                      >
+                        <span className="truncate">{cItem.label}</span>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) =>
+                            patchPersonalization({
+                              dashboardCards: {
+                                ...pState.dashboardCards,
+                                [cItem.key]: e.target.checked,
+                              },
+                            })
+                          }
+                          className="rounded border-slate-300 text-oxxoRed focus:ring-oxxoRed"
+                        />
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Bloque E: Exportar / Importar respaldo de configuración */}
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950 p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div>
+                  <div className="font-extrabold text-slate-800 dark:text-slate-100">
+                    Respaldo de ajustes y catálogos (JSON)
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Exporta o importa tus paletas, reglas, horarios y comentarios en otro equipo.
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleExportSettingsJson}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Exportar ajustes
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => importInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg font-bold bg-slate-800 hover:bg-slate-700 text-white transition"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    Importar ajustes
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 3. Cumplimiento WOW (Configurable) */}
           {activeConfigTab === 'wow' && (
             <div className="max-w-3xl space-y-4">
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 p-4 space-y-3">
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
                       Frecuencia de Hábitos CS (Check diario)
@@ -622,7 +1143,7 @@ export default function ConfigPanel({
               </div>
 
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 p-4 space-y-3">
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
                       Frecuencia de Agenda Operativa (Check diario)
@@ -665,7 +1186,7 @@ export default function ConfigPanel({
             </div>
           )}
 
-          {/* 3. Avance de producción */}
+          {/* 4. Avance de producción */}
           {activeConfigTab === 'avance' && (
             <div className="max-w-3xl space-y-4">
               <div className="flex flex-wrap items-center gap-2 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950">
@@ -831,7 +1352,7 @@ export default function ConfigPanel({
             </div>
           )}
 
-          {/* 4. Faltante operativo */}
+          {/* 5. Faltante operativo */}
           {activeConfigTab === 'faltante' && (
             <div className="space-y-5">
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -991,141 +1512,6 @@ export default function ConfigPanel({
                   </select>
                 </div>
               </div>
-            </div>
-          )}
-
-          {/* 5. Personalización */}
-          {activeConfigTab === 'apariencia' && (
-            <div className="max-w-2xl space-y-4">
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950 p-4 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
-                    Modo de interfaz
-                  </div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Alterna entre tema claro y tema oscuro.
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onToggleDarkMode && onToggleDarkMode(false)}
-                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold border transition ${
-                      !darkMode
-                        ? 'bg-oxxoYellow text-slate-900 border-oxxoYellow shadow-sm'
-                        : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
-                    }`}
-                  >
-                    <Sun className="w-4 h-4" />
-                    Claro
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onToggleDarkMode && onToggleDarkMode(true)}
-                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold border transition ${
-                      darkMode
-                        ? 'bg-oxxoRed text-white border-oxxoRed shadow-sm'
-                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
-                    }`}
-                  >
-                    <Moon className="w-4 h-4" />
-                    Oscuro
-                  </button>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <span className="block text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                  Paletas de color y monocromáticas
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {COLOR_PALETTES.map((pal) => {
-                    const active = paletteId === pal.id;
-                    return (
-                      <button
-                        key={pal.id}
-                        type="button"
-                        onClick={() => onChangePalette && onChangePalette(pal.id)}
-                        className={`flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl border text-left text-xs transition ${
-                          active
-                            ? 'border-oxxoRed bg-red-50/70 dark:bg-red-950/30 font-bold text-slate-900 dark:text-white shadow-sm'
-                            : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-slate-300'
-                        }`}
-                      >
-                        <span className="truncate">{pal.name}</span>
-                        <span className="inline-flex items-center gap-1 shrink-0">
-                          <span
-                            className="w-4 h-4 rounded-full border border-slate-400/50"
-                            style={{ backgroundColor: pal.swatchA }}
-                          />
-                          <span
-                            className="w-4 h-4 rounded-full border border-slate-400/50"
-                            style={{ backgroundColor: pal.swatchB }}
-                          />
-                          <span
-                            className="w-4 h-4 rounded-full border border-slate-400/50"
-                            style={{ backgroundColor: pal.swatchC }}
-                          />
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {paletteId === 'oxxo-blur-animado' && (
-                <div className="space-y-2 pt-3 border-t border-slate-200 dark:border-slate-800">
-                  <span className="block text-xs font-bold text-slate-700 dark:text-slate-200">
-                    Colores del tema animado Blur
-                  </span>
-                  <div className="grid grid-cols-3 gap-3 text-xs">
-                    <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
-                      <span>Color 1</span>
-                      <input
-                        type="color"
-                        value={blurColors.c1}
-                        onChange={(e) => {
-                          const next = { ...blurColors, c1: e.target.value };
-                          setBlurColors(next);
-                          document.documentElement.style.setProperty('--blur-color-1', next.c1);
-                          try { localStorage.setItem('portal_operaciones_blur_colors_v1', JSON.stringify(next)); } catch {}
-                        }}
-                        className="w-7 h-7 cursor-pointer bg-transparent border-0"
-                      />
-                    </label>
-                    <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
-                      <span>Color 2</span>
-                      <input
-                        type="color"
-                        value={blurColors.c2}
-                        onChange={(e) => {
-                          const next = { ...blurColors, c2: e.target.value };
-                          setBlurColors(next);
-                          document.documentElement.style.setProperty('--blur-color-2', next.c2);
-                          try { localStorage.setItem('portal_operaciones_blur_colors_v1', JSON.stringify(next)); } catch {}
-                        }}
-                        className="w-7 h-7 cursor-pointer bg-transparent border-0"
-                      />
-                    </label>
-                    <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
-                      <span>Color 3</span>
-                      <input
-                        type="color"
-                        value={blurColors.c3}
-                        onChange={(e) => {
-                          const next = { ...blurColors, c3: e.target.value };
-                          setBlurColors(next);
-                          document.documentElement.style.setProperty('--blur-color-3', next.c3);
-                          try { localStorage.setItem('portal_operaciones_blur_colors_v1', JSON.stringify(next)); } catch {}
-                        }}
-                        className="w-7 h-7 cursor-pointer bg-transparent border-0"
-                      />
-                    </label>
-                  </div>
-                </div>
-              )}
             </div>
           )}
 

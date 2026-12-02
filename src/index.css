@@ -322,3 +322,141 @@ body {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+
+/* === FULL RGB LED MODE === */
+@keyframes fullRgbLedCycle {
+  0% {
+    --color-primary: #ff0040;
+    --color-secondary: #00f0ff;
+    --color-chart-start: #ff0040;
+    --color-chart-end: #00f0ff;
+    filter: hue-rotate(0deg) saturate(1.25);
+  }
+  33% {
+    --color-primary: #00ff66;
+    --color-secondary: #ffea00;
+    --color-chart-start: #00ff66;
+    --color-chart-end: #ffea00;
+    filter: hue-rotate(120deg) saturate(1.3);
+  }
+  66% {
+    --color-primary: #2979ff;
+    --color-secondary: #ff00e6;
+    --color-chart-start: #2979ff;
+    --color-chart-end: #ff00e6;
+    filter: hue-rotate(240deg) saturate(1.3);
+  }
+  100% {
+    --color-primary: #ff0040;
+    --color-secondary: #00f0ff;
+    --color-chart-start: #ff0040;
+    --color-chart-end: #00f0ff;
+    filter: hue-rotate(360deg) saturate(1.25);
+  }
+}
+
+@keyframes rgbBorderFlow {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+[data-palette='full-rgb-led'] {
+  --color-primary: #ff0055;
+  --color-secondary: #00e5ff;
+  --color-dark: #090d16;
+  --color-chart-start: #ff0055;
+  --color-chart-end: #00e5ff;
+}
+
+[data-palette='full-rgb-led'] header.bg-oxxoRed,
+[data-palette='full-rgb-led'] .bg-oxxoRed {
+  background-image: linear-gradient(90deg, #ff004c, #ff8800, #ffee00, #00e676, #00b0ff, #7c4dff, #ff004c);
+  background-size: 300% 300%;
+  animation: rgbBorderFlow var(--rgb-speed, 6s) linear infinite;
+  box-shadow: 0 0 18px rgba(255, 0, 128, 0.35), 0 0 28px rgba(0, 229, 255, 0.25);
+}
+
+[data-palette='full-rgb-led'] .theme-gradient-bar,
+[data-palette='full-rgb-led'] .theme-gradient-bar-alt {
+  background-image: linear-gradient(90deg, #ff004c, #ffea00, #00e676, #00b0ff, #d500f9, #ff004c);
+  background-size: 250% 250%;
+  animation: rgbBorderFlow var(--rgb-speed, 6s) linear infinite;
+}
+
+[data-palette='full-rgb-led'] main .rounded-xl {
+  position: relative;
+  border-color: rgba(255, 0, 140, 0.45) !important;
+  box-shadow: 0 0 12px rgba(255, 0, 128, 0.14), 0 0 16px rgba(0, 229, 255, 0.14);
+}
+
+/* === FESTIVIDADES: LLUVIA DE EMOJIS EN MOVIMIENTO === */
+@keyframes emojiFallRain {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(0deg) scale(0.95);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.92;
+  }
+  50% {
+    transform: translate3d(var(--drift-x, 24px), 50vh, 0) rotate(180deg) scale(1.05);
+  }
+  90% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(calc(var(--drift-x, 24px) * -0.6), 108vh, 0) rotate(360deg) scale(0.95);
+    opacity: 0;
+  }
+}
+
+.festivity-emoji-drop {
+  position: fixed;
+  top: -40px;
+  display: inline-block;
+  will-change: transform, opacity;
+  animation-name: emojiFallRain;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.2));
+}
+
+[data-palette='estaciones-mexico'][data-mexico-festivity='valentin'] {
+  --color-primary: #E11D48;
+  --color-secondary: #F472B6;
+  --color-chart-start: #E11D48;
+  --color-chart-end: #F43F5E;
+}
+[data-palette='estaciones-mexico'][data-mexico-festivity='halloween'] {
+  --color-primary: #EA580C;
+  --color-secondary: #A855F7;
+  --color-chart-start: #EA580C;
+  --color-chart-end: #7E22CE;
+}
+
+/* === DENSIDAD Y MODO PROYECTOR === */
+[data-density='compact'] main {
+  padding-top: 0.4rem !important;
+  padding-bottom: 0.4rem !important;
+  font-size: 0.92em;
+}
+[data-density='compact'] .rounded-xl {
+  padding: 0.55rem !important;
+}
+[data-density='wide'] main {
+  font-size: 1.06em;
+}
+
+/* === CONTROL GLOBAL DE PARPADEO === */
+[data-blink='off'] .animate-pulse,
+[data-blink='off'] .animate-ping {
+  animation: none !important;
+}
+
+/* === ESTILO DE RESALTADO DE ALERTAS === */
+[data-alert-style='contrast'] .animate-pulse {
+  font-weight: 900 !important;
+  text-decoration: underline;
+}

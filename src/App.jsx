@@ -33,7 +33,12 @@ import {
   supportsFileSystemAccess,
 } from './utils/fileHandleStore';
 import FileUploader from './components/FileUploader';
-import ConfigPanel, { DEFAULT_CEDIS_LIST, DEFAULT_AVANCE_RULES } from './components/ConfigPanel';
+import ConfigPanel, {
+  DEFAULT_CEDIS_LIST,
+  DEFAULT_AVANCE_RULES,
+  DEFAULT_PERSONALIZATION,
+} from './components/ConfigPanel';
+import FestivityOverlay, { resolveFestivityId } from './components/FestivityOverlay';
 import ReportTable from './components/ReportTable';
 import HistoryPanel from './components/HistoryPanel';
 import StoresTab from './components/StoresTab';
@@ -140,6 +145,24 @@ export default function App() {
       return localStorage.getItem(PALETTE_STORAGE_KEY) || 'oxxo-clasico';
     } catch {
       return 'oxxo-clasico';
+    }
+  });
+
+  const [personalization, setPersonalization] = useState(() => {
+    try {
+      const saved = localStorage.getItem('portal_operaciones_personalization_v1');
+      if (!saved) return DEFAULT_PERSONALIZATION;
+      const parsed = JSON.parse(saved);
+      return {
+        ...DEFAULT_PERSONALIZATION,
+        ...(parsed || {}),
+        dashboardCards: {
+          ...DEFAULT_PERSONALIZATION.dashboardCards,
+          ...(parsed?.dashboardCards || {}),
+        },
+      };
+    } catch {
+      return DEFAULT_PERSONALIZATION;
     }
   });
 
@@ -396,33 +419,28 @@ export default function App() {
   }, [translucentMode]);
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-palette', paletteId);
-    const now = new Date();
-    const mo = now.getMonth() + 1;
-    const festivity =
-      mo === 12 || mo === 1
-        ? 'navidad'
-        : mo === 11
-        ? 'muertos'
-        : mo === 9
-        ? 'patrias'
-        : mo >= 3 && mo <= 5
-        ? 'primavera'
-        : 'verano';
-    document.documentElement.setAttribute('data-mexico-festivity', festivity);
+    const root = document.documentElement;
+    root.setAttribute('data-palette', paletteId);
+    const festivity = resolveFestivityId(personalization?.festivityId || 'auto');
+    root.setAttribute('data-mexico-festivity', festivity);
+    root.setAttribute('data-density', personalization?.density || 'normal');
+    root.setAttribute('data-blink', personalization?.globalBlink === false ? 'off' : 'on');
+    root.setAttribute('data-alert-style', personalization?.alertStyle || 'card');
+    root.style.setProperty('--rgb-speed', `${Number(personalization?.rgbSpeedSec) || 6}s`);
     try {
       const savedBlur = localStorage.getItem('portal_operaciones_blur_colors_v1');
       if (savedBlur) {
         const bc = JSON.parse(savedBlur);
-        if (bc?.c1) document.documentElement.style.setProperty('--blur-color-1', bc.c1);
-        if (bc?.c2) document.documentElement.style.setProperty('--blur-color-2', bc.c2);
-        if (bc?.c3) document.documentElement.style.setProperty('--blur-color-3', bc.c3);
+        if (bc?.c1) root.style.setProperty('--blur-color-1', bc.c1);
+        if (bc?.c2) root.style.setProperty('--blur-color-2', bc.c2);
+        if (bc?.c3) root.style.setProperty('--blur-color-3', bc.c3);
       }
       localStorage.setItem(PALETTE_STORAGE_KEY, paletteId);
+      localStorage.setItem('portal_operaciones_personalization_v1', JSON.stringify(personalization));
     } catch {
       // Ignorar
     }
-  }, [paletteId]);
+  }, [paletteId, personalization]);
 
   useEffect(() => {
     try {
@@ -578,9 +596,11 @@ export default function App() {
     if (!isoStr) return 'Sin actualización registrada';
     const d = new Date(isoStr);
     if (Number.isNaN(d.getTime())) return 'Sin actualización registrada';
+    const is12h = personalization?.timeFormat === '12h';
     return `Act.: ${d.toLocaleString('es-MX', {
       dateStyle: 'short',
       timeStyle: 'short',
+      hour12: is12h,
     })}`;
   };
 
@@ -1573,6 +1593,10 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col overflow-x-hidden bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors">
+      <FestivityOverlay
+        active={paletteId === 'estaciones-mexico' && personalization?.festivityEmojis !== false}
+        festivityId={personalization?.festivityId || 'auto'}
+      />
       <input
         ref={lneFileInputRef}
         type="file"
@@ -2062,11 +2086,21 @@ export default function App() {
         {/* Contenido principal */}
         <main className="flex-1 max-w-full w-full mx-auto px-3 md:px-4 py-2.5 space-y-3">
           {/* Vista 1: DASHBOARD */}
-          {sidebarTab === 'dashboard' && (
+          {sidebarTab === 'dashboard' && (() => {
+            const dc = {
+              ...DEFAULT_PERSONALIZATION.dashboardCards,
+              ...(personalization?.dashboardCards || {}),
+            };
+            const showCol1 = dc.avance || dc.surtidores;
+            const showCol2 = dc.faltante;
+            const showCol3 = dc.cerradas || dc.aperturas || dc.wow || dc.gestion || dc.cerveza || dc.topFne;
+            return (
             <section className="space-y-2.5">
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-3 items-stretch xl:[grid-auto-rows:minmax(0,1fr)]">
                 {/* Columna 1 (3 cols): Avance de producción + Surtidores por área */}
+                {showCol1 && (
                 <div className="xl:col-span-3 flex flex-col gap-3 h-full">
+                  {dc.avance && (
                   <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-2.5 flex flex-col justify-between space-y-1.5">
                     <div className="grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-1 gap-2.5 flex-1">
                       {dashboardAreaBreakdown.map((ar) => {
@@ -2233,7 +2267,10 @@ export default function App() {
                     </div>
                   </div>
 
+                  )}
+
                   {/* Surtidores por área extendido uniformemente */}
+                  {dc.surtidores && (
                   <div className="flex-1 flex flex-col justify-between space-y-2 bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-2.5">
                     <div className="space-y-2.5 flex-1 flex flex-col justify-between">
                       <div
@@ -2322,7 +2359,12 @@ export default function App() {
                   </div>
                 </div>
 
+                  )}
+                </div>
+                )}
+
                 {/* Columna 2 (3 cols): Faltante operativo */}
+                {showCol2 && (
                 <div className="xl:col-span-3 flex flex-col h-full">
                   <div
                     onClick={() => setSidebarTab('faltante')}
@@ -2530,10 +2572,16 @@ export default function App() {
                   </div>
                 </div>
 
+                </div>
+                )}
+
                 {/* Columna 3 (6 cols): Distribución uniforme en rejilla adaptable sin huecos */}
+                {showCol3 && (
                 <div className="xl:col-span-6 flex flex-col justify-between gap-3 h-full">
+                  {(dc.cerradas || dc.aperturas) && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1 sm:[grid-auto-rows:minmax(0,1fr)]">
                     {/* Tiendas cerradas */}
+                    {dc.cerradas && (
                     <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-2.5 flex flex-col justify-between space-y-1.5 h-full">
                       <div
                         onClick={() => setSidebarTab('tiendas')}
@@ -2594,7 +2642,10 @@ export default function App() {
                       )}
                     </div>
 
+                    )}
+
                     {/* Aperturas pendientes */}
+                    {dc.aperturas && (
                     <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-2.5 flex flex-col justify-between space-y-1.5 h-full">
                       <div
                         onClick={() => setSidebarTab('tiendas')}
@@ -2701,6 +2752,10 @@ export default function App() {
                     </div>
                   </div>
 
+                    )}
+                  </div>
+                  )}
+
                   {/* Indicadores Cumplimiento WOW y Gestion Operativa integrados sin espacios */}
                   {(() => {
                     let wowTeamPct = '0.0';
@@ -2752,8 +2807,10 @@ export default function App() {
                       }
                     } catch {}
 
+                    if (!dc.wow && !dc.gestion) return null;
                     return (
                       <div className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white/85 dark:bg-slate-900/75 shadow-sm overflow-hidden grid grid-cols-1 divide-y divide-slate-200/80 dark:divide-slate-800/80">
+                        {dc.wow && (
                         <div
                           onClick={() => setSidebarTab('wow')}
                           className="cursor-pointer px-4 py-3 flex flex-wrap items-center justify-between gap-2 hover:bg-slate-50/90 dark:hover:bg-slate-800/50 transition"
@@ -2787,6 +2844,9 @@ export default function App() {
                           </div>
                         </div>
 
+                        )}
+
+                        {dc.gestion && (
                         <div
                           onClick={() => setSidebarTab('gestion_operativa')}
                           className="cursor-pointer px-4 py-3 flex flex-wrap items-center justify-between gap-2 hover:bg-slate-50/90 dark:hover:bg-slate-800/50 transition"
@@ -2809,13 +2869,16 @@ export default function App() {
                             </span>
                           </div>
                         </div>
+                        )}
                       </div>
                     );
                   })()}
 
                   {/* Debajo de Tiendas cerradas y Aperturas: Tiendas SAL sin cerveza y Tiendas TOP FNE simétricos */}
+                  {(dc.cerveza || dc.topFne) && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1 sm:[grid-auto-rows:minmax(0,1fr)]">
                     {/* Tiendas SAL sin cerveza */}
+                    {dc.cerveza && (
                     <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-2.5 flex flex-col justify-between space-y-1.5 h-full">
                       <div
                         onClick={() => setSidebarTab('tiendas')}
@@ -2863,7 +2926,10 @@ export default function App() {
                       </div>
                     </div>
 
+                    )}
+
                     {/* Tiendas TOP FNE */}
+                    {dc.topFne && (
                     <div className="bg-white/60 dark:bg-slate-900/50 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-2.5 flex flex-col justify-between space-y-1.5 h-full">
                       <div
                         onClick={() => setSidebarTab('tiendas')}
@@ -2910,11 +2976,15 @@ export default function App() {
                         )}
                       </div>
                     </div>
+                    )}
                   </div>
+                  )}
                 </div>
+                )}
               </div>
             </section>
-          )}
+            );
+          })()}
 
           {/* Vista 2: FALTANTE OPERATIVO */}
           {sidebarTab === 'faltante' && (
@@ -3174,6 +3244,8 @@ export default function App() {
               onToggleTranslucentMode={setTranslucentMode}
               paletteId={paletteId}
               onChangePalette={setPaletteId}
+              personalization={personalization}
+              onUpdatePersonalization={setPersonalization}
               initialSection={configInitialSection}
             />
           )}
