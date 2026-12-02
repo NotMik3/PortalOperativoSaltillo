@@ -489,6 +489,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    return () => {
       if (collapseTimeoutRef.current) {
         clearTimeout(collapseTimeoutRef.current);
       }
