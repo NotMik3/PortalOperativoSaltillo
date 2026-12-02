@@ -462,7 +462,8 @@ function buildAoaFromPositionedItems(pagesItems) {
 async function extractTextFromPdfBuffer(arrayBuffer) {
   let pagesItems = [];
   try {
-    const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const pdfjsSpec = 'pdfjs-dist/legacy/build/pdf.mjs';
+    const pdfjsLib = await import(/* @vite-ignore */ pdfjsSpec);
     if (pdfjsLib.GlobalWorkerOptions && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
       pdfjsLib.GlobalWorkerOptions.workerSrc = '';
     }
