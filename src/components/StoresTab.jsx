@@ -45,6 +45,7 @@ export default function StoresTab({
   onFileLoaded,
   onPickWithHandle,
   onRefreshFromDisk,
+  onClearExcel,
   error = '',
   fileName = '',
 }) {
@@ -380,6 +381,18 @@ export default function StoresTab({
                   <RefreshCw className="w-3.5 h-3.5" />
                   Cambiar Excel
                 </button>
+
+                {onClearExcel && hasExcelData && (
+                  <button
+                    type="button"
+                    onClick={onClearExcel}
+                    title="Reiniciar o quitar el Excel cargado"
+                    className="inline-flex items-center gap-1.5 bg-black/25 hover:bg-black/40 text-white text-xs font-bold px-3 py-2 rounded-lg transition"
+                  >
+                    <XCircle className="w-3.5 h-3.5" />
+                    Quitar Excel
+                  </button>
+                )}
 
                 <button
                   type="button"

@@ -523,6 +523,22 @@ export default function TendenciaProductividadTab({ productivityConfig = {} }) {
               <FileSpreadsheet className="w-3.5 h-3.5" />
               Subir Excel del día
             </button>
+
+            {dailyUploads.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeDayEntry) {
+                    handleDeleteDay(activeDayEntry.id);
+                  }
+                }}
+                title="Quitar el Excel del día seleccionado"
+                className="inline-flex items-center gap-1.5 bg-black/25 hover:bg-black/40 text-white text-xs font-bold px-3 py-2 rounded-lg transition"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Quitar Excel
+              </button>
+            )}
           </div>
         </div>
 

@@ -38,6 +38,7 @@ export default function ReportTable({
   counts = { piezas: 0, refri: 0, cajas: 0 },
   onReloadExcelClick,
   onRefreshFromDiskClick,
+  onClearExcelClick,
   onExportExcelClick,
   isGeneralShift = false,
 }) {
@@ -504,6 +505,18 @@ export default function ReportTable({
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 Cambiar Excel
+              </button>
+            )}
+
+            {onClearExcelClick && (
+              <button
+                type="button"
+                onClick={onClearExcelClick}
+                title="Reiniciar o quitar el Excel cargado"
+                className="inline-flex items-center gap-1.5 bg-black/25 hover:bg-black/40 text-white text-xs font-bold px-3 py-2 rounded-lg transition"
+              >
+                <XCircle className="w-3.5 h-3.5" />
+                Quitar Excel
               </button>
             )}
 

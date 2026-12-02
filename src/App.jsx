@@ -29,6 +29,7 @@ import {
 import {
   pickExcelWithHandle,
   readFileFromSavedHandle,
+  removeFileHandle,
   supportsFileSystemAccess,
 } from './utils/fileHandleStore';
 import FileUploader from './components/FileUploader';
@@ -974,6 +975,40 @@ export default function App() {
     if (activeHistoryId === id) {
       setActiveHistoryId(null);
     }
+  };
+
+  const handleClearLneExcel = async () => {
+    await removeFileHandle('lne_excel');
+    setBaseRecords(null);
+    setFileName('');
+    setReports(null);
+    setActiveHistoryId(null);
+    setLneUpdatedAt('');
+    setError('');
+    showTempRefreshNotice('Archivo Excel de Faltante operativo quitado');
+  };
+
+  const handleClearProductionExcel = async () => {
+    await removeFileHandle('production_excel');
+    setProductionData(null);
+    setProductionFileName('');
+    setProductionUpdatedAt('');
+    setProductionError('');
+    try {
+      localStorage.removeItem(PRODUCTION_STORAGE_KEY);
+    } catch {}
+    showTempRefreshNotice('Archivo Excel de Avance de producción quitado');
+  };
+
+  const handleClearStoresExcel = async () => {
+    await removeFileHandle('stores_excel');
+    setStoresData({ closedStores: [], openingsStores: [], sourceFile: '' });
+    setStoresUpdatedAt('');
+    setStoresError('');
+    try {
+      localStorage.removeItem(STORES_STORAGE_KEY);
+    } catch {}
+    showTempRefreshNotice('Archivo Excel de Tiendas quitado');
   };
 
   const handleClearHistory = () => {
@@ -1938,8 +1973,8 @@ export default function App() {
             </div>
           </div>
 
-          {/* Botón Configuración abajo en la barra lateral */}
-          <div className="w-full pt-4 border-t border-slate-200 dark:border-slate-800">
+          {/* Botón Configuración siempre visible en la barra lateral */}
+          <div className="w-full pt-3 mt-2 border-t border-slate-200 dark:border-slate-800 sticky bottom-2 bg-slate-100 dark:bg-slate-950">
             <button
               type="button"
               onClick={() => {
@@ -1947,6 +1982,8 @@ export default function App() {
                   produccion: 'avance',
                   tiendas: 'tiendas',
                   faltante: 'faltante',
+                  wow: 'wow',
+                  tendencia_productividad: 'productividad',
                 };
                 setConfigInitialSection(sectionMap[sidebarTab] || 'cedis');
                 setSidebarTab('config');
@@ -1954,19 +1991,23 @@ export default function App() {
               }}
               title="Configuración"
               className={`w-full flex items-center ${
-                sidebarExpanded ? 'gap-3 px-3' : 'justify-center px-0'
-              } py-2.5 rounded-lg text-xs font-bold transition ${
+                sidebarExpanded ? 'gap-3 px-3' : 'flex-col justify-center gap-0.5 px-1'
+              } py-2.5 rounded-lg text-xs font-extrabold transition border ${
                 sidebarTab === 'config'
-                  ? 'bg-oxxoYellow text-slate-900 shadow-sm'
-                  : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
+                  ? 'bg-oxxoRed text-white border-oxxoRed shadow-md'
+                  : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border-slate-200 dark:border-slate-800 hover:border-oxxoRed'
               }`}
             >
               <Settings
                 className={`w-4 h-4 shrink-0 ${
-                  sidebarTab === 'config' ? 'text-slate-900' : 'text-oxxoRed'
+                  sidebarTab === 'config' ? 'text-oxxoYellow' : 'text-oxxoRed'
                 }`}
               />
-              {sidebarExpanded && <span className="truncate">Configuración</span>}
+              {sidebarExpanded ? (
+                <span className="truncate">Configuración</span>
+              ) : (
+                <span className="text-[9px] leading-none font-extrabold tracking-tight">Config</span>
+              )}
             </button>
           </div>
         </aside>
@@ -2861,6 +2902,7 @@ export default function App() {
                   }}
                   onReloadExcelClick={handleSelectLneExcelWithHandle}
                   onRefreshFromDiskClick={handleRefreshLneFromDisk}
+                  onClearExcelClick={handleClearLneExcel}
                   onExportExcelClick={() =>
                     exportLneWorkbook(effectiveReports, activeShift.label)
                   }
@@ -2887,6 +2929,7 @@ export default function App() {
                   }}
                   onReloadExcelClick={handleSelectLneExcelWithHandle}
                   onRefreshFromDiskClick={handleRefreshLneFromDisk}
+                  onClearExcelClick={handleClearLneExcel}
                   onExportExcelClick={() =>
                     exportLneWorkbook(effectiveReports, activeShift.label)
                   }
@@ -2913,6 +2956,7 @@ export default function App() {
                   }}
                   onReloadExcelClick={handleSelectLneExcelWithHandle}
                   onRefreshFromDiskClick={handleRefreshLneFromDisk}
+                  onClearExcelClick={handleClearLneExcel}
                   onExportExcelClick={() =>
                     exportLneWorkbook(effectiveReports, activeShift.label)
                   }
@@ -2953,6 +2997,7 @@ export default function App() {
               onFileLoaded={handleStoresFileLoaded}
               onPickWithHandle={handleSelectStoresExcelWithHandle}
               onRefreshFromDisk={handleRefreshStoresFromDisk}
+              onClearExcel={handleClearStoresExcel}
               error={storesError}
               fileName={storesData.sourceFile}
             />
@@ -2968,6 +3013,7 @@ export default function App() {
               onFileLoaded={handleProductionFileLoaded}
               onPickWithHandle={handleSelectProductionExcelWithHandle}
               onRefreshFromDisk={handleRefreshProductionFromDisk}
+              onClearExcel={handleClearProductionExcel}
               error={productionError}
               fileName={productionFileName}
             />
@@ -3028,7 +3074,7 @@ export default function App() {
 
           {/* Vista: Cumplimiento WOW */}
           {sidebarTab === 'wow' && (
-            <CumplimientoWowTab activeShift={activeShift} />
+            <CumplimientoWowTab activeShift={activeShift} wowConfig={config.wowConfig} />
           )}
 
           {/* Vista: Gestión operativa (en blanco) */}
