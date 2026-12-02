@@ -460,39 +460,7 @@ function buildAoaFromPositionedItems(pagesItems) {
 }
 
 async function extractTextFromPdfBuffer(arrayBuffer) {
-  let pagesItems = [];
-  try {
-    const pdfjsSpec = 'pdfjs-dist/legacy/build/pdf.mjs';
-    const pdfjsLib = await import(/* @vite-ignore */ pdfjsSpec);
-    if (pdfjsLib.GlobalWorkerOptions && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
-      pdfjsLib.GlobalWorkerOptions.workerSrc = '';
-    }
-    const loadingTask = pdfjsLib.getDocument({
-      data: new Uint8Array(arrayBuffer),
-      disableWorker: true,
-      useWorkerFetch: false,
-      isEvalSupported: false,
-    });
-    const pdf = await loadingTask.promise;
-    for (let p = 1; p <= pdf.numPages; p++) {
-      const page = await pdf.getPage(p);
-      const content = await page.getTextContent();
-      const items = (content.items || []).map((item) => ({
-        x: item.transform?.[4] ?? 0,
-        y: item.transform?.[5] ?? 0,
-        width: item.width ?? 0,
-        str: item.str || '',
-      }));
-      if (items.length > 0) pagesItems.push(items);
-    }
-  } catch {
-    pagesItems = [];
-  }
-
-  if (pagesItems.length === 0) {
-    pagesItems = await extractPdfContentStreamsText(arrayBuffer);
-  }
-
+  const pagesItems = await extractPdfContentStreamsText(arrayBuffer);
   const structured = buildAoaFromPositionedItems(pagesItems);
   if (structured && structured.length > 1) {
     return structured;
