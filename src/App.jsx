@@ -2570,7 +2570,6 @@ export default function App() {
                   </div>
                 </div>
 
-                </div>
                 )}
 
                 {/* Columna 3 (6 cols): Distribución uniforme en rejilla adaptable sin huecos */}
@@ -2748,7 +2747,6 @@ export default function App() {
                         </div>
                       )}
                     </div>
-                  </div>
 
                     )}
                   </div>
