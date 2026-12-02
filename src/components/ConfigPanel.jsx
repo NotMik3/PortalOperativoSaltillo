@@ -29,92 +29,15 @@ import {
 import { DEFAULT_COMMENTS_CATALOG } from '../utils/lneProcessor';
 import { DEFAULT_STORES_COMMENTS_CATALOG } from '../utils/storesProcessor';
 import { DEFAULT_SHIFTS_CONFIG } from '../utils/shiftUtils';
-import { DEFAULT_WOW_CONFIG } from './CumplimientoWowTab';
+import { DEFAULT_WOW_CONFIG } from '../config/defaults';
 import { FESTIVITY_OPTIONS } from './FestivityOverlay';
+import { DEFAULT_CEDIS_LIST, DEFAULT_DASHBOARD_CARDS, DEFAULT_PERSONALIZATION, COLOR_PALETTES, DEFAULT_AVANCE_RULES } from '../config/defaults';
+export { DEFAULT_CEDIS_LIST, DEFAULT_DASHBOARD_CARDS, DEFAULT_PERSONALIZATION, COLOR_PALETTES, DEFAULT_AVANCE_RULES };
 
-export const DEFAULT_CEDIS_LIST = ['Saltillo'];
 
-export const DEFAULT_DASHBOARD_CARDS = {
-  avance: true,
-  surtidores: true,
-  faltante: true,
-  cerradas: true,
-  aperturas: true,
-  wow: true,
-  gestion: true,
-  cerveza: true,
-  topFne: true,
-};
 
-export const DEFAULT_PERSONALIZATION = {
-  density: 'normal', // 'compact' | 'normal' | 'wide'
-  globalBlink: true,
-  alertStyle: 'card', // 'card' | 'soft' | 'contrast'
-  numberLocale: 'es-MX', // 'es-MX' | 'en-US'
-  timeFormat: '24h', // '24h' | '12h'
-  rgbSpeedSec: 6,
-  festivityId: 'auto',
-  festivityEmojis: true,
-  dashboardCards: DEFAULT_DASHBOARD_CARDS,
-};
 
-export const COLOR_PALETTES = [
-  {
-    id: 'oxxo-clasico',
-    name: 'OXXO Clásico',
-    swatchA: '#E30613',
-    swatchB: '#FBB017',
-    swatchC: '#FFFFFF',
-  },
-  {
-    id: 'carmesi-intenso',
-    name: 'Carmesí Intenso',
-    swatchA: '#B5040E',
-    swatchB: '#FBB017',
-    swatchC: '#FFFFFF',
-  },
-  {
-    id: 'mono-negro-blanco',
-    name: 'Monocromático N/B',
-    swatchA: '#0F172A',
-    swatchB: '#64748B',
-    swatchC: '#E2E8F0',
-  },
-  {
-    id: 'mono-blanco-negro',
-    name: 'Monocromático B/N',
-    swatchA: '#F8FAFC',
-    swatchB: '#94A3B8',
-    swatchC: '#1E293B',
-  },
-  {
-    id: 'oxxo-blur-animado',
-    name: 'Animado Blur Personalizado',
-    swatchA: '#E30613',
-    swatchB: '#FBB017',
-    swatchC: '#38BDF8',
-  },
-  {
-    id: 'full-rgb-led',
-    name: 'Full RGB · Luces LED Animadas',
-    swatchA: '#FF004C',
-    swatchB: '#00E676',
-    swatchC: '#00B0FF',
-  },
-  {
-    id: 'estaciones-mexico',
-    name: 'Festividades (Con lluvia de emojis en movimiento)',
-    swatchA: '#16A34A',
-    swatchB: '#EA580C',
-    swatchC: '#FACC15',
-  },
-];
 
-export const DEFAULT_AVANCE_RULES = [
-  { id: 'a1', area: 'TODAS', maxRemainingPct: 30, color: 'emerald', blink: true },
-  { id: 'a2', area: 'TODAS', maxRemainingPct: 70, color: 'amber', blink: true },
-  { id: 'a3', area: 'TODAS', maxRemainingPct: 100, color: 'red', blink: true },
-];
 
 const CONFIG_GROUPS = [
   {

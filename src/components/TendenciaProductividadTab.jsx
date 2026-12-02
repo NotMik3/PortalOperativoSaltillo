@@ -10,10 +10,9 @@ import {
   BarChart3,
   AlertCircle,
 } from 'lucide-react';
+import { useSyncedState } from '../data/useSyncedState';
+import { KEYS, opts } from '../data/storageKeys';
 
-const STORAGE_KEY = 'portal_operaciones_tendencia_productividad_v1';
-const OBS_STORAGE_KEY = 'portal_operaciones_prod_observaciones_v1';
-const OBS_VIS_STORAGE_KEY = 'portal_operaciones_prod_obs_visible_v1';
 
 function parseNum(val) {
   if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
@@ -199,6 +198,9 @@ function parseDailyProductivityWorkbook(workbook, selectedDate) {
   };
 }
 
+const EMPTY_UPLOADS = [];
+const EMPTY_OBS = {};
+
 export default function TendenciaProductividadTab({ productivityConfig = {} }) {
   const inputRef = useRef(null);
   const [dragging, setDragging] = useState(false);
@@ -210,43 +212,29 @@ export default function TendenciaProductividadTab({ productivityConfig = {} }) {
   });
   const [error, setError] = useState('');
 
-  const [dailyUploads, setDailyUploads] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (!saved) return [];
-      const parsed = JSON.parse(saved);
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
+  const [dailyUploads, setDailyUploads] = useSyncedState(KEYS.productivityUploads.key, EMPTY_UPLOADS, {
+    ...opts(KEYS.productivityUploads),
+    normalize: (v) => (Array.isArray(v) ? v : EMPTY_UPLOADS),
   });
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(dailyUploads));
-    } catch {
-      // Ignorar
-    }
-  }, [dailyUploads]);
 
   const [selectedDayId, setSelectedDayId] = useState(() => dailyUploads[0]?.id || '');
   const [selectedPickerId, setSelectedPickerId] = useState('');
-  const [customObservations, setCustomObservations] = useState(() => {
-    try {
-      const saved = localStorage.getItem(OBS_STORAGE_KEY);
-      return saved ? JSON.parse(saved) : {};
-    } catch {
-      return {};
+
+  // Si llegan cargas desde otro dispositivo (o se borra la seleccionada), elegir una válida
+  useEffect(() => {
+    if (dailyUploads.length > 0 && !dailyUploads.some((d) => d.id === selectedDayId)) {
+      setSelectedDayId(dailyUploads[0].id);
     }
+  }, [dailyUploads, selectedDayId]);
+  const [customObservations, setCustomObservations] = useSyncedState(KEYS.productivityObs.key, EMPTY_OBS, {
+    ...opts(KEYS.productivityObs),
+    normalize: (v) => (v && typeof v === 'object' ? v : EMPTY_OBS),
   });
 
-  const [obsVisibleLocal, setObsVisibleLocal] = useState(() => {
-    try {
-      const saved = localStorage.getItem(OBS_VIS_STORAGE_KEY);
-      return saved === null ? true : JSON.parse(saved);
-    } catch {
-      return true;
-    }
+  // Visibilidad de observaciones: preferencia de este dispositivo (la gobierna también Configuración)
+  const [obsVisibleLocal, setObsVisibleLocal] = useSyncedState(KEYS.prodObsVisible.key, true, {
+    ...opts(KEYS.prodObsVisible),
+    normalize: (v) => Boolean(v),
   });
 
   useEffect(() => {
@@ -254,18 +242,6 @@ export default function TendenciaProductividadTab({ productivityConfig = {} }) {
       setObsVisibleLocal(productivityConfig.showObservaciones);
     }
   }, [productivityConfig?.showObservaciones]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(OBS_STORAGE_KEY, JSON.stringify(customObservations));
-    } catch {}
-  }, [customObservations]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(OBS_VIS_STORAGE_KEY, JSON.stringify(obsVisibleLocal));
-    } catch {}
-  }, [obsVisibleLocal]);
 
 
   useEffect(() => {

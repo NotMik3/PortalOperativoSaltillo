@@ -1,21 +1,71 @@
-# Lineas eliminadas | CEDIS SALTILLO
+# Portal Operaciones · CEDIS Saltillo
 
-Aplicación web en React + Vite + Tailwind CSS + SheetJS (`xlsx`) para procesar reportes de líneas eliminadas / próximos a cero (`CancelacionPiezas` y `Config`).
+Dashboard operativo (faltante, tiendas, producción, plantillas, WOW, productividad). Sin inicio de sesión:
+pensado para un entorno controlado donde todo el equipo ve y edita lo mismo.
 
-## Funciones incluidas
-- **Detección automática de turno** (por hora del reporte o reloj en tiempo real):
-  - 1er turno: `06:30 a 13:30`
-  - 2do turno: `13:30 a 22:30`
-  - 3er turno: `22:30 a 06:30`
-- **Ordenamiento y filtros por columna** en los encabezados de cada tabla.
-- **Catálogo homologado de comentarios** configurable + **asignación masiva** a filas seleccionadas.
-- **Gráfica visual y resumen en tiempo real** junto a la tabla según el comentario asignado.
-- **Histórico automático** de archivos Excel cargados en el navegador (`localStorage`), permitiendo recargar sesiones anteriores, continuar editando comentarios o eliminar registros.
-- **Exportación a Excel (`.xlsx`)** con pestañas `LNE PIEZAS`, `LNE REFRI` (con regla `UDA5`) y `LNE CAJAS`.
+## Cómo funciona el guardado
 
-## Instalación local
+- Cada dispositivo guarda una copia local (como antes) **y**, si hay servidor, sincroniza los datos compartidos.
+- Cualquier cambio se envía en ~0.6 s y los demás dispositivos lo reciben en unos 5 s, sin recargar.
+- Si se cae la conexión, la app sigue funcionando y envía los cambios al reconectar.
+- Preferencias personales (modo oscuro, paleta, colores de fondo) **no** se comparten.
+  Qué se comparte y qué no se decide en `src/data/storageKeys.js` (`shared: true/false`).
+- Indicador en el encabezado: **Local** (sin servidor) · **Sincronizado** · **Guardando…** · **Sin conexión**.
+
+## Opción A · Demo en la nube (Vercel + Upstash Redis)
+
+1. Sube el repo a GitHub e impórtalo en Vercel (Framework: Vite; no hay que cambiar nada más).
+2. En Vercel: **Storage → Create / Marketplace → Upstash Redis** y conéctalo al proyecto.
+   Esto crea solas las variables `KV_REST_API_URL` y `KV_REST_API_TOKEN`.
+3. **Redeploy**. Abre la URL: el encabezado debe decir **Sincronizado**.
+4. Comparte la URL (o un QR) con los asistentes. El primer dispositivo que abra la app con datos
+   guardados los sube a la nube; los demás los reciben.
+
+> Antes de la presentación: abre la URL en dos dispositivos y cambia algo para comprobar que viaja.
+> Ojo con los límites del plan gratuito de Upstash (comandos por día/mes): cada dispositivo consulta
+> cambios cada 5 s (ajustable con `VITE_SYNC_INTERVAL_MS`). Con muchos asistentes conviene subirlo a 8000–10000.
+> Cualquiera con el enlace puede ver y editar: no compartas la URL fuera de la sala.
+
+## Opción B · Servidor privado de la empresa (migración futura)
+
+No requiere login ni servicios externos; sólo Node 18+:
 
 ```bash
 npm install
-npm run dev
+npm run build
+PORT=8080 DATA_FILE=/ruta/segura/state.json npm run serve
 ```
+
+Abre `http://IP-DEL-SERVIDOR:8080` desde cualquier equipo de la red. Los datos viven en `DATA_FILE`
+(haz respaldo de ese archivo). El frontend es **el mismo**: sólo cambia quién responde en `/api/state`.
+Si la empresa prefiere una base de datos (PostgreSQL, SQL Server…), basta con escribir otro "store"
+en `server/stores/` con 4 funciones (`versions`, `get`, `set`, `del`); ver `server/core.js`.
+
+## Desarrollo
+
+```bash
+npm install
+npm run dev                  # app en modo desarrollo (local)
+npm run serve                # (otra terminal) API en :8080; /api se redirige solo
+npm test                     # pruebas de sincronización y de la API
+```
+
+## Estructura
+
+```
+api/state.js              función serverless (Vercel)
+server/                   API de estado: core.js, stores/ (archivo, Redis), server.js (servidor privado)
+src/App.jsx               estructura general, barra lateral y carga de archivos
+src/components/           pestañas (DashboardTab, StoresTab, PlantillasTab, ...) cargadas bajo demanda
+src/data/                 almacenamiento y sincronización (syncStore, useSyncedState, useAppData, storageKeys)
+src/config/defaults.js    valores por defecto y catálogos
+src/utils/                procesamiento de Excel y cálculos
+tests/                    pruebas automáticas
+```
+
+## Limitaciones conocidas
+
+- Si dos personas editan **el mismo bloque de datos** al mismo tiempo (por ejemplo, comentarios del
+  histórico), gana el último en guardar. Para uso intensivo conviene guardar por registro en una base de datos.
+- Las funciones que enlazan archivos Excel del disco ("Actualizar") dependen del navegador del equipo
+  (Chrome/Edge de escritorio); en celulares sólo se consulta lo ya cargado.

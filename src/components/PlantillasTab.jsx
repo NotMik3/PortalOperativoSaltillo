@@ -14,52 +14,17 @@ import {
   Check,
   X,
 } from 'lucide-react';
+import { WORK_AREAS, TRIPULACION_SHIFTS, DEFAULT_TEAMS_BY_AREA, DEFAULT_STAFF } from '../config/defaults';
+import { useSyncedState } from '../data/useSyncedState';
+import { KEYS, opts } from '../data/storageKeys';
+export { WORK_AREAS, TRIPULACION_SHIFTS, DEFAULT_TEAMS_BY_AREA, DEFAULT_STAFF };
 
-export const WORK_AREAS = ['Cajas', 'Secos', 'Refri'];
-export const TRIPULACION_SHIFTS = ['Tripulacion A', 'Tripulacion B', 'Tripulacion C'];
 
-export const DEFAULT_TEAMS_BY_AREA = {
-  Cajas: ['Alimentacion', 'Surtido'],
-  Secos: ['Alimentacion', 'Surtido', 'Consolidacion'],
-  Refri: ['Alimentacion', 'Surtido'],
-};
 
-export const DEFAULT_STAFF = [
-  {
-    id: 'st-1',
-    nombre: 'Carlos Mendoza',
-    nomina: '10482',
-    turno: 'Tripulacion A',
-    area: 'Secos',
-    equipo: 'Surtido',
-    asistencia: 'ASISTIO',
-    flexibilidad: '',
-  },
-  {
-    id: 'st-2',
-    nombre: 'Ana Torres',
-    nomina: '10519',
-    turno: 'Tripulacion A',
-    area: 'Secos',
-    equipo: 'Alimentacion',
-    asistencia: 'ASISTIO',
-    flexibilidad: 'Surtido',
-  },
-  {
-    id: 'st-3',
-    nombre: 'Luis Herrera',
-    nomina: '10604',
-    turno: 'Tripulacion B',
-    area: 'Cajas',
-    equipo: 'Surtido',
-    asistencia: 'FALTA',
-    flexibilidad: '',
-  },
-];
 
 const ATTENDANCE_OPTIONS = ['ASISTIO', 'FALTA', 'INCAPACIDAD', 'VACACIONES', 'DESCANSO'];
 
-const SHARED_CALENDAR_STORAGE_KEY = 'portal_operaciones_shared_leave_calendar_v2';
+const EMPTY_ASSIGNMENTS = [];
 const LEAVE_TOPICS = ['Vacaciones', 'Permiso', 'Incapacidad', 'Falta', 'Descanso', 'Comisión'];
 const MONTH_NAMES_ES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -309,24 +274,11 @@ export default function PlantillasTab({
   const [customTopic, setCustomTopic] = useState('');
   const [calendarNotes, setCalendarNotes] = useState('');
   const [overlapWarning, setOverlapWarning] = useState('');
-  const [leaveAssignments, setLeaveAssignments] = useState(() => {
-    try {
-      const saved = localStorage.getItem(SHARED_CALENDAR_STORAGE_KEY);
-      if (!saved) return [];
-      const parsed = JSON.parse(saved);
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  });
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(SHARED_CALENDAR_STORAGE_KEY, JSON.stringify(leaveAssignments));
-    } catch {
-      // Ignorar
-    }
-  }, [leaveAssignments]);
+  const [leaveAssignments, setLeaveAssignments] = useSyncedState(
+    KEYS.leaveCalendar.key,
+    EMPTY_ASSIGNMENTS,
+    { ...opts(KEYS.leaveCalendar), normalize: (v) => (Array.isArray(v) ? v : EMPTY_ASSIGNMENTS) }
+  );
 
   const activeTopicLabel = (customTopic.trim() || selectedTopic || 'Vacaciones').trim();
 

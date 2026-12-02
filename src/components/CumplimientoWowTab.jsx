@@ -7,106 +7,22 @@ import {
   Search,
   RotateCcw,
 } from 'lucide-react';
+import { DEFAULT_WOW_CONFIG } from '../config/defaults';
+export { DEFAULT_WOW_CONFIG };
+import {
+  WEEK_DAYS_LV,
+  WEEK_DAYS_FULL,
+  normalizeWowShift,
+  getRequiredDaysForRule,
+  makeEmptyDaysMap,
+  computeEmployeeCompliancePct,
+} from '../utils/wowMetrics';
+import { useSyncedState } from '../data/useSyncedState';
+import { KEYS, opts } from '../data/storageKeys';
 
-const WOW_STORAGE_KEY = 'portal_operaciones_cumplimiento_wow_v3';
+const EMPTY_EMPLOYEES = [];
+const LEGACY_WOW_KEY = 'portal_operaciones_cumplimiento_wow_v2';
 
-export const DEFAULT_WOW_CONFIG = {
-  habitosRule: 'lv_t1_t2_ls_t1', // 'lv_t1_t2_ls_t1' | 'lv_all' | 'ls_all' | 'ld_all'
-  agendaRule: 'lv_t1_t2_ls_t1',
-  bbsGoal: 3,
-  includeSaturdayT1: true,
-};
-
-const WEEK_DAYS_LV = [
-  { key: 'lun', label: 'Lun' },
-  { key: 'mar', label: 'Mar' },
-  { key: 'mie', label: 'Mié' },
-  { key: 'jue', label: 'Jue' },
-  { key: 'vie', label: 'Vie' },
-];
-
-const WEEK_DAYS_FULL = [
-  { key: 'lun', label: 'Lun' },
-  { key: 'mar', label: 'Mar' },
-  { key: 'mie', label: 'Mié' },
-  { key: 'jue', label: 'Jue' },
-  { key: 'vie', label: 'Vie' },
-  { key: 'sab', label: 'Sáb' },
-  { key: 'dom', label: 'Dom' },
-];
-
-export function normalizeWowShift(rawShift) {
-  const s = String(rawShift || '').trim().toLowerCase();
-  if (s.includes('2do') || s.includes('segundo') || s === 't2' || s === 'turno 2') {
-    return '2do Turno';
-  }
-  if (s.includes('3er') || s.includes('tercer') || s === 't3' || s === 'turno 3') {
-    return '3er Turno';
-  }
-  return '1er Turno';
-}
-
-export function getRequiredDaysForRule(rule, shiftType = '1er Turno') {
-  const norm = normalizeWowShift(shiftType);
-  const isT1 = norm === '1er Turno';
-  if (rule === 'ld_all') {
-    return WEEK_DAYS_FULL;
-  }
-  if (rule === 'ls_all') {
-    return WEEK_DAYS_FULL.slice(0, 6);
-  }
-  if (rule === 'lv_all') {
-    return WEEK_DAYS_LV;
-  }
-  // 'lv_t1_t2_ls_t1': Lunes a Viernes para Turno 1 y 2; Lunes a Sábado para Turno 1
-  if (isT1) {
-    return WEEK_DAYS_FULL.slice(0, 6); // Lun - Sáb
-  }
-  return WEEK_DAYS_LV; // Lun - Vie
-}
-
-function makeEmptyDaysMap() {
-  return {
-    lun: false,
-    mar: false,
-    mie: false,
-    jue: false,
-    vie: false,
-    sab: false,
-    dom: false,
-  };
-}
-
-export function computeEmployeeCompliancePct(emp, wowCfg) {
-  const cfg = { ...DEFAULT_WOW_CONFIG, ...(wowCfg || {}) };
-  const shiftType = normalizeWowShift(emp.turnoWow || '1er Turno');
-  const reqHabitos = getRequiredDaysForRule(cfg.habitosRule, shiftType);
-  const reqAgenda = getRequiredDaysForRule(cfg.agendaRule, shiftType);
-  const bbsGoal = Math.max(1, Number(cfg.bbsGoal) || 3);
-
-  const hDays = emp.habitosDays || makeEmptyDaysMap();
-  const hDone = reqHabitos.filter((d) => Boolean(hDays[d.key])).length;
-  const pctHabitos = reqHabitos.length > 0 ? Math.min(100, (hDone / reqHabitos.length) * 100) : 100;
-
-  const aDays = emp.agendaDays || makeEmptyDaysMap();
-  const aDone = reqAgenda.filter((d) => Boolean(aDays[d.key])).length;
-  const pctAgenda = reqAgenda.length > 0 ? Math.min(100, (aDone / reqAgenda.length) * 100) : 100;
-
-  const bbsCount = Math.max(0, Number(emp.bbsCount) || 0);
-  const pctBbs = bbsCount >= bbsGoal ? 100 : Math.min(100, (bbsCount / bbsGoal) * 100);
-
-  return {
-    pctHabitos,
-    pctAgenda,
-    pctBbs,
-    hDone,
-    hTotal: reqHabitos.length,
-    aDone,
-    aTotal: reqAgenda.length,
-    bbsCumplido: bbsCount >= bbsGoal,
-    cumplimientoPct: Number(((pctHabitos + pctAgenda + pctBbs) / 3).toFixed(1)),
-  };
-}
 
 export default function CumplimientoWowTab({
   activeShift = null,
@@ -121,32 +37,34 @@ export default function CumplimientoWowTab({
   const isGeneralScope = Boolean(activeShift?.isGeneral);
   const activeShiftNorm = normalizeWowShift(activeShift?.id || '1er Turno');
 
-  const [employees, setEmployees] = useState(() => {
+  const [employees, setEmployees] = useSyncedState(KEYS.wowEmployees.key, EMPTY_EMPLOYEES, {
+    ...opts(KEYS.wowEmployees),
+    normalize: (v) => (Array.isArray(v) ? v : EMPTY_EMPLOYEES),
+  });
+
+  // Migración única: si sólo existe el formato antiguo (v2) en este dispositivo, se convierte.
+  useEffect(() => {
+    if (employees.length > 0) return;
     try {
-      const saved = localStorage.getItem(WOW_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      }
-      const legacy = localStorage.getItem('portal_operaciones_cumplimiento_wow_v2');
-      if (legacy) {
-        const parsedLegacy = JSON.parse(legacy);
-        if (Array.isArray(parsedLegacy)) {
-          return parsedLegacy.map((item) => ({
+      const legacy = localStorage.getItem(LEGACY_WOW_KEY);
+      const parsedLegacy = legacy ? JSON.parse(legacy) : null;
+      if (Array.isArray(parsedLegacy) && parsedLegacy.length > 0) {
+        setEmployees(
+          parsedLegacy.map((item) => ({
             id: item.id || `emp-wow-${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
             nombre: item.nombre || 'Empleado',
             turnoWow: normalizeWowShift(item.turnoWow || '1er Turno'),
             habitosDays: makeEmptyDaysMap(),
             agendaDays: makeEmptyDaysMap(),
             bbsCount: Number(item.bbsCount) || 0,
-          }));
-        }
+          }))
+        );
       }
-      return [];
     } catch {
-      return [];
+      /* sin datos antiguos */
     }
-  });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const [search, setSearch] = useState('');
   const [empName, setEmpName] = useState('');
@@ -160,40 +78,6 @@ export default function CumplimientoWowTab({
       setEmpTurnoWow(activeShiftNorm);
     }
   }, [isGeneralScope, activeShiftNorm]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(WOW_STORAGE_KEY, JSON.stringify(employees));
-    } catch {
-      // Ignorar
-    }
-  }, [employees]);
-
-  // Sync summary data with turnoWow so Dashboard computes per-shift or General % accurately
-  useEffect(() => {
-    try {
-      const legacyMapped = employees.map((emp) => {
-        const normTurno = normalizeWowShift(emp.turnoWow || '1er Turno');
-        const metrics = computeEmployeeCompliancePct(emp, effectiveCfg);
-        return {
-          id: emp.id,
-          nombre: emp.nombre,
-          turnoWow: normTurno,
-          habitosCsPct: metrics.pctHabitos,
-          habitosCsOk: metrics.pctHabitos >= 100,
-          agendaOperativaPct: metrics.pctAgenda,
-          agendaOperativaOk: metrics.pctAgenda >= 100,
-          bbsCount: Number(emp.bbsCount) || 0,
-          bbsPct: metrics.pctBbs,
-          bbsOk: metrics.bbsCumplido,
-          cumplimientoPct: metrics.cumplimientoPct,
-        };
-      });
-      localStorage.setItem('portal_operaciones_cumplimiento_wow_v2', JSON.stringify(legacyMapped));
-    } catch {
-      // Ignorar
-    }
-  }, [employees, effectiveCfg]);
 
   const enrichedEmployees = useMemo(() => {
     return employees.map((emp) => {
