@@ -2357,8 +2357,6 @@ export default function App() {
                       <span className="text-[10px] text-slate-400">Pase de lista</span>
                     </div>
                   </div>
-                </div>
-
                   )}
                 </div>
                 )}
