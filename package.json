@@ -31,4 +31,13 @@
   "engines": {
     "node": "26.x"
   }
+},
+import { Redis } from "@upstash/redis";
+
+const redis = Redis.fromEnv();
+
+export default async function handler(req, res) {
+  await redis.set("prueba", "funciona");
+  const valor = await redis.get("prueba");
+  res.status(200).json({ ok: true, valor });
 }
