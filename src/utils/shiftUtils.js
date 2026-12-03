@@ -153,58 +153,36 @@ export function detectShiftFromRecords(
   };
 }
 
-export function buildAccumulatedReports(history = [], currentReports = null, activeHistoryId = null) {
-  const mergeArea = (areaKey, includeUda = false) => {
-    const map = new Map();
-
-    const ingestRows = (rows) => {
-      if (!Array.isArray(rows)) return;
-      for (const r of rows) {
-        const key = includeUda
-          ? `${r.item}||${r.producto}||${r.pivote}||${r.paqexist}||${r.uda || ''}`
-          : `${r.item}||${r.producto}||${r.pivote}||${r.paqexist}`;
-
-        if (map.has(key)) {
-          const existing = map.get(key);
-          existing.sumaTotal += Number(r.sumaTotal) || 0;
-          if (!existing.comentario && r.comentario) {
-            existing.comentario = r.comentario;
-          }
-        } else {
-          map.set(key, {
-            ...r,
-            id: key,
-            sumaTotal: Number(r.sumaTotal) || 0,
-            comentario: r.comentario || '',
-          });
-        }
-      }
-    };
-
-    const seenShifts = new Set();
-    for (const entry of history) {
-      if (activeHistoryId && entry.id === activeHistoryId) continue;
-      const shiftId = entry.shift?.id;
-      if (!shiftId || seenShifts.has(shiftId)) continue;
-      seenShifts.add(shiftId);
-      ingestRows(entry.reports?.[areaKey]);
-      if (seenShifts.size >= 3) break;
+/**
+ * Convierte el campo "fecha" de un registro del Excel en un Date (sólo importa la hora para el turno).
+ * Acepta Date, número serial de Excel o texto con hora (HH:MM).
+ */
+export function extractRecordDate(raw) {
+  if (!raw) return null;
+  if (raw instanceof Date && !isNaN(raw)) return raw;
+  if (typeof raw === 'number' && raw > 20000) {
+    const utcDays = Math.floor(raw - 25569);
+    const utcValue = utcDays * 86400;
+    const fractionalDay = raw - Math.floor(raw) + 0.0000001;
+    const totalSeconds = Math.floor(86400 * fractionalDay);
+    const dateInfo = new Date((utcValue + totalSeconds) * 1000);
+    const localDate = new Date(
+      dateInfo.getUTCFullYear(),
+      dateInfo.getUTCMonth(),
+      dateInfo.getUTCDate(),
+      dateInfo.getUTCHours(),
+      dateInfo.getUTCMinutes(),
+      dateInfo.getUTCSeconds()
+    );
+    if (!isNaN(localDate)) return localDate;
+  }
+  if (typeof raw === 'string' && raw.includes(':')) {
+    const match = raw.match(/(\d{1,2}):(\d{2})/);
+    if (match) {
+      const d = new Date();
+      d.setHours(parseInt(match[1], 10), parseInt(match[2], 10), 0, 0);
+      return d;
     }
-
-    if (currentReports) {
-      ingestRows(currentReports[areaKey]);
-    }
-
-    const result = Array.from(map.values());
-    if (!includeUda) {
-      result.sort((a, b) => b.sumaTotal - a.sumaTotal);
-    }
-    return result;
-  };
-
-  return {
-    piezas: mergeArea('piezas', false),
-    refri: mergeArea('refri', true),
-    cajas: mergeArea('cajas', false),
-  };
+  }
+  return null;
 }

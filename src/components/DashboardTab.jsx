@@ -2,15 +2,16 @@ import React from 'react';
 import { useState, useMemo } from 'react';
 import { Store, Factory, Package, Layers, Snowflake, Users, AlertTriangle, Beer, DoorOpen, Award, UserCheck, ListChecks } from 'lucide-react';
 import { normalizeWowShift, computeEmployeeCompliancePct } from '../utils/wowMetrics';
-import { WORK_AREAS, DEFAULT_PERSONALIZATION } from '../config/defaults';
-import { runLneAnalysis } from '../utils/lneProcessor';
-import { DEFAULT_SHIFTS_CONFIG, getShiftFromDate, buildAccumulatedReports } from '../utils/shiftUtils';
+import { WORK_AREAS, DEFAULT_PERSONALIZATION, TRIPULACION_SHIFTS } from '../config/defaults';
+import { useSyncedState } from '../data/useSyncedState';
+import { KEYS, opts } from '../data/storageKeys';
+import { DEFAULT_SHIFTS_CONFIG, getShiftFromDate } from '../utils/shiftUtils';
+import { summarizeShifts, matchesShiftKey } from '../utils/shiftReports';
 
 export default function DashboardTab({
   activeHistoryId,
   activeShift,
   avanceRules,
-  baseRecords,
   beerStores,
   config,
   gestionOperativaRaw,
@@ -20,7 +21,6 @@ export default function DashboardTab({
   personalization,
   productionData,
   productionUpdatedAt,
-  reports,
   setManualGoalsByShift,
   setSidebarTab,
   shiftsConfig,
@@ -31,6 +31,16 @@ export default function DashboardTab({
   topFneStores,
   wowEmployees
 }) {
+  // Tripulación para la asistencia: 'auto' (según el turno), una tripulación concreta o 'all'
+  const [crewChoice, setCrewChoice] = useSyncedState(KEYS.dashboardCrew.key, 'auto', {
+    ...opts(KEYS.dashboardCrew),
+    normalize: (v) => (typeof v === 'string' && v ? v : 'auto'),
+  });
+  const crewOptions = useMemo(
+    () => [...new Set([...TRIPULACION_SHIFTS, ...(staffList || []).map((m) => m.turno).filter(Boolean)])],
+    [staffList]
+  );
+
   // Estado puramente visual de este panel ("Ver más / Ver menos")
   const [showMorePlantillaDash, setShowMorePlantillaDash] = useState(false);
   const [showMoreUsersDash, setShowMoreUsersDash] = useState(false);
@@ -145,171 +155,19 @@ export default function DashboardTab({
     });
   }, [productionData, activeShift, manualGoalsByShift]);
 
-  // Faltante operativo en Dashboard: distingue Turno (1er, 2do, 3er) y Área (Cajas, Piezas, Refri)
+  // Faltante operativo en Dashboard: líneas eliminadas por turno y acumulado de los 3 turnos.
+  // Se calcula sólo con el historial (compartido), así todos los dispositivos ven lo mismo.
   const dashboardFaltanteInfo = useMemo(() => {
-    const normShift = (val) =>
-      String(val || '')
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9]/g, '');
-
-    const matchesShiftKey = (entryShift, keyId, keyLabel) => {
-      if (!entryShift) return false;
-      const eId = normShift(entryShift.id);
-      const eShort = normShift(entryShift.shortLabel);
-      const tId = normShift(keyId);
-      const tLbl = normShift(keyLabel);
-      return (
-        (tId && (eId === tId || eShort === tId)) ||
-        (tLbl && (eId === tLbl || eShort === tLbl))
-      );
-    };
-
-    const extractRecordDate = (raw) => {
-      if (!raw) return null;
-      if (raw instanceof Date && !isNaN(raw)) return raw;
-      if (typeof raw === 'number' && raw > 20000) {
-        const utcDays = Math.floor(raw - 25569);
-        const utcValue = utcDays * 86400;
-        const fractionalDay = raw - Math.floor(raw) + 0.0000001;
-        const totalSeconds = Math.floor(86400 * fractionalDay);
-        const dateInfo = new Date((utcValue + totalSeconds) * 1000);
-        const localDate = new Date(
-          dateInfo.getUTCFullYear(),
-          dateInfo.getUTCMonth(),
-          dateInfo.getUTCDate(),
-          dateInfo.getUTCHours(),
-          dateInfo.getUTCMinutes(),
-          dateInfo.getUTCSeconds()
-        );
-        if (!isNaN(localDate)) return localDate;
-      }
-      if (typeof raw === 'string' && raw.includes(':')) {
-        const match = raw.match(/(\d{1,2}):(\d{2})/);
-        if (match) {
-          const d = new Date();
-          d.setHours(parseInt(match[1], 10), parseInt(match[2], 10), 0, 0);
-          return d;
-        }
-      }
-      return null;
-    };
-
-    const shiftDefs = (Array.isArray(shiftsConfig) && shiftsConfig.length > 0
-      ? shiftsConfig
-      : DEFAULT_SHIFTS_CONFIG
-    ).map((s) => ({
-      id: s.id,
-      shortLabel: s.shortLabel || s.id,
-    }));
-
-    const uda5Set = new Set((config?.uda5 || []).map((x) => String(x).trim()));
-    const isUdaRow = (r) => {
-      const code = String(r?.item || '').trim();
-      const tag = String(r?.uda || '').trim().toUpperCase();
-      return tag === 'UDA5' || tag === 'UDA' || uda5Set.has(code);
-    };
-
-    const getAreaBreakdownFromReport = (rep) => ({
-      cajas:
-        rep?.cajas?.reduce(
-          (s, r) => (isUdaRow(r) ? s : s + (Number(r.sumaTotal) || 0)),
-          0
-        ) || 0,
-      piezas:
-        rep?.piezas?.reduce(
-          (s, r) => (isUdaRow(r) ? s : s + (Number(r.sumaTotal) || 0)),
-          0
-        ) || 0,
-      refri:
-        rep?.refri?.reduce(
-          (s, r) => (isUdaRow(r) ? s : s + (Number(r.sumaTotal) || 0)),
-          0
-        ) || 0,
-    });
-
-    const sumAreas = (bd) => (bd ? (bd.cajas || 0) + (bd.piezas || 0) + (bd.refri || 0) : 0);
-
-    // Si hay registros base con hora/fecha en el archivo actual, calcula el desglose real por turno y área de esos registros
-    const recordsByShift = new Map();
-    if (Array.isArray(baseRecords) && baseRecords.length > 0) {
-      let hasAnyRecordTime = false;
-      for (const rec of baseRecords) {
-        const dt = extractRecordDate(rec.fecha);
-        if (dt) {
-          hasAnyRecordTime = true;
-          const sh = getShiftFromDate(dt, shiftsConfig);
-          const shId = sh?.id || '1er Turno';
-          if (!recordsByShift.has(shId)) recordsByShift.set(shId, []);
-          recordsByShift.get(shId).push(rec);
-        }
-      }
-      if (!hasAnyRecordTime) {
-        recordsByShift.clear();
-      }
-    }
-
-    const byShiftSummary = shiftDefs.map((sDef) => {
-      if (recordsByShift.size > 0) {
-        const shRecs = recordsByShift.get(sDef.id) || [];
-        const shRep = shRecs.length > 0 ? runLneAnalysis(shRecs, config) : null;
-        const areaBreakdown = getAreaBreakdownFromReport(shRep);
-        return {
-          id: sDef.id,
-          label: sDef.shortLabel,
-          lines: sumAreas(areaBreakdown),
-          areaBreakdown,
-          reports: shRep,
-          uploadedAt: lneUpdatedAt,
-        };
-      }
-
-      // Deduce el turno de cada entrada del historial: prioriza entrada coincidente con el turno
-      const matchingEntries = (history || []).filter(
-        (h) => h.shift && matchesShiftKey(h.shift, sDef.id, sDef.shortLabel)
-      );
-      const entry =
-        matchingEntries.find((h) => h.id === activeHistoryId) ||
-        matchingEntries[0] ||
-        null;
-
-      const rep =
-        entry && entry.id === activeHistoryId && reports
-          ? reports
-          : entry?.reports || null;
-
-      const areaBreakdown = getAreaBreakdownFromReport(rep);
-      return {
-        id: sDef.id,
-        label: sDef.shortLabel,
-        lines: sumAreas(areaBreakdown),
-        areaBreakdown,
-        reports: rep,
-        uploadedAt: entry?.uploadedAt || '',
-      };
-    });
-
-    const acc = buildAccumulatedReports(history, reports, activeHistoryId);
-    const totalAreaBreakdown = byShiftSummary.reduce(
-      (accBd, item) => ({
-        cajas: accBd.cajas + (item.areaBreakdown?.cajas || 0),
-        piezas: accBd.piezas + (item.areaBreakdown?.piezas || 0),
-        refri: accBd.refri + (item.areaBreakdown?.refri || 0),
-      }),
-      { cajas: 0, piezas: 0, refri: 0 }
-    );
-    const fallbackTotalBd = getAreaBreakdownFromReport(acc);
-    const accumulated3Shifts =
-      sumAreas(totalAreaBreakdown) > 0 ? sumAreas(totalAreaBreakdown) : sumAreas(fallbackTotalBd);
+    const { byShiftSummary, accumulatedReport, totalAreaBreakdown, accumulated3Shifts } =
+      summarizeShifts(history, shiftsConfig, config, activeHistoryId);
 
     if (activeShift?.isGeneral) {
       return {
         accumulated3Shifts,
         selectedShiftLines: accumulated3Shifts,
-        areaBreakdown:
-          sumAreas(totalAreaBreakdown) > 0 ? totalAreaBreakdown : fallbackTotalBd,
+        areaBreakdown: totalAreaBreakdown,
         byShiftSummary,
-        activeReports: acc,
+        activeReports: accumulatedReport,
         updatedAt: lneUpdatedAt,
         scopeLabel: 'General',
       };
@@ -318,22 +176,16 @@ export default function DashboardTab({
     const matchedSummary = byShiftSummary.find((item) =>
       matchesShiftKey(activeShift, item.id, item.label)
     );
-
-    const targetReports = matchedSummary?.reports || null;
-    const shiftLines = matchedSummary ? matchedSummary.lines : 0;
-    const areaBreakdown = matchedSummary?.areaBreakdown || { cajas: 0, piezas: 0, refri: 0 };
-    const latestDate = matchedSummary?.uploadedAt || (targetReports ? lneUpdatedAt : '');
-
     return {
       accumulated3Shifts,
-      selectedShiftLines: shiftLines,
-      areaBreakdown,
+      selectedShiftLines: matchedSummary ? matchedSummary.lines : 0,
+      areaBreakdown: matchedSummary?.areaBreakdown || { cajas: 0, piezas: 0, refri: 0 },
       byShiftSummary,
-      activeReports: targetReports,
-      updatedAt: latestDate,
+      activeReports: matchedSummary?.reports || null,
+      updatedAt: matchedSummary?.uploadedAt || '',
       scopeLabel: activeShift?.shortLabel || activeShift?.id || 'Turno',
     };
-  }, [activeShift, history, reports, activeHistoryId, lneUpdatedAt, shiftsConfig, baseRecords, config]);
+  }, [activeShift, history, activeHistoryId, lneUpdatedAt, shiftsConfig, config]);
 
   const dashboardStoresByShift = useMemo(() => {
     const isGeneral = Boolean(activeShift?.isGeneral);
@@ -392,15 +244,18 @@ export default function DashboardTab({
     const shiftIdx = (shiftsConfig || DEFAULT_SHIFTS_CONFIG).findIndex(
       (s) => s.id === activeShift?.id
     );
-    const targetCrew =
+    const autoCrew =
       shiftIdx === 1
         ? 'Tripulacion B'
         : shiftIdx === 2
         ? 'Tripulacion C'
         : 'Tripulacion A';
+    const manualCrew = crewChoice !== 'auto' && crewChoice !== 'all' ? crewChoice : null;
+    const targetCrew = manualCrew || autoCrew;
+    const showAllCrews = crewChoice === 'all' || (crewChoice === 'auto' && isGeneral);
 
     const scopedStaff = (staffList || []).filter((m) =>
-      isGeneral ? true : (m.turno || 'Tripulacion A') === targetCrew
+      showAllCrews ? true : (m.turno || 'Tripulacion A') === targetCrew
     );
     const activeMembers = scopedStaff.filter((m) => m.asistencia === 'ASISTIO');
     const getEffectiveTeam = (m) => {
@@ -445,9 +300,9 @@ export default function DashboardTab({
 
     return {
       porAreaResumen,
-      crewLabel: isGeneral ? 'General' : targetCrew,
+      crewLabel: showAllCrews ? 'Todas' : targetCrew,
     };
-  }, [staffList, teamsByArea, activeShift, shiftsConfig]);
+  }, [staffList, teamsByArea, activeShift, shiftsConfig, crewChoice]);
 
   // TOPs de Faltante operativo estrictamente sincronizados con el turno elegido o General en el Dashboard
   const dashboardTopFaltante = useMemo(() => {
@@ -771,12 +626,25 @@ export default function DashboardTab({
               className="cursor-pointer pb-1.5 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between"
             >
               <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                <Users className="w-3.5 h-3.5 text-emerald-600 shrink-0 ico-float" />
+                <Users className="w-3.5 h-3.5 text-emerald-600 shrink-0 ico-beat" />
                 Surtidores por área
               </span>
-              <span className="text-[10px] font-bold text-emerald-600">
-                {dashboardPlantillaStats.crewLabel}
-              </span>
+              <select
+                aria-label="Tripulación para la asistencia"
+                title="Elegir tripulación"
+                value={crewChoice}
+                onClick={(e) => e.stopPropagation()}
+                onChange={(e) => setCrewChoice(e.target.value)}
+                className="max-w-[9.5rem] text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-white/80 dark:bg-slate-800 border border-emerald-300 dark:border-emerald-700 rounded-md px-1.5 py-0.5 cursor-pointer focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              >
+                <option value="auto">Automática (según turno)</option>
+                {crewOptions.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+                <option value="all">Todas las tripulaciones</option>
+              </select>
             </div>
 
             <div className="space-y-2 text-xs flex-1 flex flex-col justify-evenly">
@@ -865,7 +733,7 @@ export default function DashboardTab({
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  <AlertTriangle className="w-3.5 h-3.5 text-oxxoRed shrink-0 ico-shake" />
+                  <AlertTriangle className="w-3.5 h-3.5 text-oxxoRed shrink-0 ico-beat" />
                   Faltante operativo
                 </span>
                 <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-oxxoDark text-white">
@@ -919,7 +787,7 @@ export default function DashboardTab({
             <div className="space-y-1.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-800/70 text-xs">
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
-                  <UserCheck className="w-3 h-3 text-slate-500 shrink-0 ico-pulse" />
+                  <UserCheck className="w-3 h-3 text-slate-500 shrink-0 ico-beat" />
                   Top 5 usuarios
                 </span>
                 {(dashboardTopFaltante.remainingUsers || []).length > 0 && (
@@ -966,7 +834,7 @@ export default function DashboardTab({
 
             <div className="space-y-1.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-800/70 text-xs">
               <div className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
-                <ListChecks className="w-3 h-3 text-oxxoRed shrink-0 ico-pulse" />
+                <ListChecks className="w-3 h-3 text-oxxoRed shrink-0 ico-beat" />
                 Top 5 ítems que impactan
               </div>
               {dashboardTopFaltante.topItems.length === 0 ? (
@@ -994,7 +862,7 @@ export default function DashboardTab({
 
             <div className="space-y-1.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-800/70 text-xs">
               <div className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase text-amber-600 dark:text-amber-400">
-                <Award className="w-3 h-3 text-amber-500 shrink-0 ico-shine" />
+                <Award className="w-3 h-3 text-amber-500 shrink-0 ico-beat" />
                 Top UDA
               </div>
               {(dashboardTopFaltante.topUda || []).length === 0 ? (
@@ -1030,7 +898,7 @@ export default function DashboardTab({
 
             <div className="space-y-1.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-800/70 text-xs">
               <div className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase text-sky-600 dark:text-sky-400">
-                <ListChecks className="w-3 h-3 text-sky-500 shrink-0 ico-pulse" />
+                <ListChecks className="w-3 h-3 text-sky-500 shrink-0 ico-beat" />
                 Top 3 posible UDA
               </div>
               {(dashboardTopFaltante.topPosibleUda || []).length === 0 ? (
@@ -1078,7 +946,7 @@ export default function DashboardTab({
               className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
             >
               <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                <Store className="w-3.5 h-3.5 text-oxxoRed shrink-0 ico-pulse" />
+                <Store className="w-3.5 h-3.5 text-oxxoRed shrink-0 ico-beat" />
                 Tiendas cerradas
               </span>
               <div className="text-3xl font-extrabold text-oxxoRed mt-0.5">
@@ -1142,7 +1010,7 @@ export default function DashboardTab({
               className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
             >
               <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                <DoorOpen className="w-3.5 h-3.5 text-emerald-600 shrink-0 ico-swing" />
+                <DoorOpen className="w-3.5 h-3.5 text-emerald-600 shrink-0 ico-beat" />
                 Aperturas pendientes
               </span>
               <div className="text-3xl font-extrabold text-emerald-600 mt-0.5">
@@ -1292,7 +1160,7 @@ export default function DashboardTab({
                 className="cursor-pointer px-4 py-3 flex flex-wrap items-center justify-between gap-2 hover:bg-slate-50/90 dark:hover:bg-slate-800/50 transition"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <Award className="w-5 h-5 text-emerald-600 shrink-0 ico-shine" />
+                  <Award className="w-5 h-5 text-emerald-600 shrink-0 ico-beat" />
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 truncate">
@@ -1328,7 +1196,7 @@ export default function DashboardTab({
                 className="cursor-pointer px-4 py-3 flex flex-wrap items-center justify-between gap-2 hover:bg-slate-50/90 dark:hover:bg-slate-800/50 transition"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <Factory className="w-5 h-5 text-oxxoRed shrink-0 ico-bob" />
+                  <Factory className="w-5 h-5 text-oxxoRed shrink-0 ico-beat" />
                   <div className="min-w-0">
                     <div className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 truncate">
                       Gestion Operativa
@@ -1361,7 +1229,7 @@ export default function DashboardTab({
               className="cursor-pointer pb-2 border-b border-slate-200/60 dark:border-slate-800/60"
             >
               <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                <Beer className="w-3.5 h-3.5 text-amber-500 shrink-0 ico-tilt" />
+                <Beer className="w-3.5 h-3.5 text-amber-500 shrink-0 ico-beat" />
                 Tiendas SAL sin cerveza
               </span>
               <div className="text-3xl font-extrabold text-amber-500 mt-0.5">
@@ -1412,7 +1280,7 @@ export default function DashboardTab({
               className="cursor-pointer pb-2 border-b border-slate-200/60 dark:border-slate-800/60"
             >
               <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                <Award className="w-3.5 h-3.5 text-oxxoRed shrink-0 ico-shine" />
+                <Award className="w-3.5 h-3.5 text-oxxoRed shrink-0 ico-beat" />
                 Tiendas TOP FNE
               </span>
               <div className="text-3xl font-extrabold text-oxxoRed mt-0.5">

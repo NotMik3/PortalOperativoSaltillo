@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "serve": "node server/server.js",
     "start": "npm run build && npm run serve",
-    "test": "node tests/sync.test.mjs && node tests/redis.test.mjs"
+    "test": "node tests/sync.test.mjs && node tests/redis.test.mjs && node tests/shiftReports.test.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.460.0",

@@ -30,6 +30,7 @@ export const KEYS = {
   topFneStores:    { key: 'portal_operaciones_top_fne_stores_v4', shared: true },
   teamsByArea:     { key: 'portal_operaciones_teams_by_area_v4', shared: true },
   staff:           { key: 'portal_operaciones_staff_v4', shared: true },
+  dashboardCrew:   { key: 'portal_operaciones_dashboard_crew_v1', shared: true, codec: 'string' },
   manualDemand:    { key: 'portal_operaciones_manual_demand_v1', shared: true },
   manualGoals:     { key: 'portal_operaciones_manual_goals_v1', shared: true },
   gestionOperativaPct: { key: 'portal_operaciones_gestion_operativa_pct_v1', shared: true },

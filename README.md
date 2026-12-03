@@ -35,6 +35,19 @@ pensado para un entorno controlado donde todo el equipo ve y edita lo mismo.
 > cambios cada 5 s (ajustable con `VITE_SYNC_INTERVAL_MS`). Con muchos asistentes conviene subirlo a 8000–10000.
 > Cualquiera con el enlace puede ver y editar: no compartas la URL fuera de la sala.
 
+## Si el indicador dice "Local" o "Sin nube"
+
+Significa que ese dispositivo nunca logró hablar con el servidor compartido. Haz clic en el indicador (abre `/api/state`)
+o entra a `https://TU-URL/api/state` y mira qué responde:
+
+| Qué ves | Causa | Solución |
+|---|---|---|
+| `{"versions":{...}}` | La API funciona | Recarga la app; debe decir **Sincronizado** |
+| `{"error":"Faltan variables de entorno de Redis..."}` | No está conectada la base de datos | Vercel → Storage → Upstash Redis → conectar al proyecto → **Redeploy** |
+| Página de inicio de sesión de Vercel | **Deployment Protection** bloquea la API | Vercel → Settings → Deployment Protection → desactivarla (o usar el dominio de producción) |
+| 404 | La carpeta `api/` no se desplegó | Verifica que `api/state.js` esté en GitHub y haz Redeploy |
+| (sin respuesta) en `npm run dev` | En desarrollo no hay API | Corre `npm run serve` en otra terminal |
+
 ## Opción B · Servidor privado de la empresa (migración futura)
 
 No requiere login ni servicios externos; sólo Node (la misma versión que usa Vercel, ver "engines" en package.json):
@@ -71,6 +84,14 @@ src/config/defaults.js    valores por defecto y catálogos
 src/utils/                procesamiento de Excel y cálculos
 tests/                    pruebas automáticas
 ```
+
+## Faltante operativo por turno
+
+Al cargar un archivo de Excel con registros de varios turnos, se guarda en el historial el desglose por turno
+(según la hora de cada registro). El dashboard calcula las líneas eliminadas de cada turno y el acumulado
+(suma de los 3 turnos) **solo con el historial**, por lo que todos los dispositivos muestran lo mismo.
+Por cada turno se usa la carga más reciente que lo cubre. Los archivos cargados con versiones anteriores no
+tienen desglose: se atribuyen a un solo turno hasta que se vuelvan a cargar.
 
 ## Limitaciones conocidas
 

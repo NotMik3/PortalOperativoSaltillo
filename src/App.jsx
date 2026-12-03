@@ -29,7 +29,8 @@ import { DEFAULT_CONFIG, extractConfigFromWorkbook, parseBaseRecords, runLneAnal
 import { DEFAULT_STORES_COMMENTS_CATALOG, parseStoresWorkbook } from './utils/storesProcessor';
 import { parseProductionWorkbook } from './utils/productionProcessor';
 import { exportLneWorkbook } from './utils/excelExporter';
-import { DEFAULT_SHIFTS_CONFIG, buildShiftOptions, detectShiftFromRecords, getShiftFromDate, buildAccumulatedReports } from './utils/shiftUtils';
+import { DEFAULT_SHIFTS_CONFIG, buildShiftOptions, detectShiftFromRecords, getShiftFromDate } from './utils/shiftUtils';
+import { buildShiftReports, buildAccumulatedReports } from './utils/shiftReports';
 
 const MAX_HISTORY_ITEMS = 25;
 
@@ -257,10 +258,19 @@ export default function App() {
     }, 220);
   };
 
-  const syncReportsToHistory = (entryId, updatedReports) => {
+  // shiftReports: undefined = no tocar el desglose por turno; null = quitarlo; objeto = reemplazarlo
+  const syncReportsToHistory = (entryId, updatedReports, shiftReports) => {
     if (!entryId) return;
     setHistory((prev) =>
-      prev.map((item) => (item.id === entryId ? { ...item, reports: updatedReports } : item))
+      prev.map((item) => {
+        if (item.id !== entryId) return item;
+        const next = { ...item, reports: updatedReports };
+        if (shiftReports !== undefined) {
+          if (shiftReports) next.shiftReports = shiftReports;
+          else delete next.shiftReports;
+        }
+        return next;
+      })
     );
   };
 
@@ -314,6 +324,10 @@ export default function App() {
         shift: detectedShift,
         reports: generated,
       };
+      // Si el archivo trae registros de varios turnos, se guarda el desglose por turno
+      // (así cualquier dispositivo calcula lo mismo, sin tener el archivo cargado).
+      const shiftReports = buildShiftReports(records, activeConfig, shiftsConfig, detectedShift?.id, runLneAnalysis);
+      if (shiftReports) newHistoryEntry.shiftReports = shiftReports;
 
       const nowIso = new Date().toISOString();
       setBaseRecords(records);
@@ -544,7 +558,8 @@ export default function App() {
         fresh.cajas = preserveComments(reports.cajas, fresh.cajas);
       }
       setReports(fresh);
-      syncReportsToHistory(activeHistoryId, fresh);
+      const freshShiftReports = buildShiftReports(baseRecords, newConfig, shiftsConfig, activeShift?.id, runLneAnalysis);
+      syncReportsToHistory(activeHistoryId, fresh, freshShiftReports);
     }
   };
 
@@ -651,7 +666,7 @@ export default function App() {
   const effectiveReports = useMemo(() => {
     if (activeShift.isGeneral) {
       if (!reports && history.length === 0) return null;
-      return buildAccumulatedReports(history, reports, activeHistoryId);
+      return buildAccumulatedReports(history, reports, activeHistoryId, shiftsConfig);
     }
     return reports;
   }, [activeShift, reports, history, activeHistoryId]);
@@ -1168,7 +1183,6 @@ export default function App() {
               activeHistoryId={activeHistoryId}
               activeShift={activeShift}
               avanceRules={avanceRules}
-              baseRecords={baseRecords}
               beerStores={beerStores}
               config={config}
               gestionOperativaRaw={gestionOperativaRaw}
@@ -1178,7 +1192,6 @@ export default function App() {
               personalization={personalization}
               productionData={productionData}
               productionUpdatedAt={productionUpdatedAt}
-              reports={reports}
               setManualGoalsByShift={setManualGoalsByShift}
               setSidebarTab={setSidebarTab}
               shiftsConfig={shiftsConfig}
