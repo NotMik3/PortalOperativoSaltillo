@@ -9,6 +9,7 @@ export const KEYS = {
   darkMode:        { key: 'portal_operaciones_dark_mode_v1', shared: false, codec: 'bool' },
   translucentMode: { key: 'portal_operaciones_translucent_mode_v1', shared: false, codec: 'bool' },
   palette:         { key: 'portal_operaciones_palette_v1', shared: false, codec: 'string' },
+  paletteColors:   { key: 'portal_operaciones_palette_colors_v1', shared: false },
   blurColors:      { key: 'portal_operaciones_blur_colors_v1', shared: false },
   prodObsVisible:  { key: 'portal_operaciones_prod_obs_visible_v1', shared: false },
 

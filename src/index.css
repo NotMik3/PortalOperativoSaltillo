@@ -105,19 +105,19 @@
 }
 [data-palette='mono-blanco-negro'] header.bg-oxxoRed,
 [data-palette='mono-blanco-negro'] .bg-oxxoRed {
-  background-color: #f8fafc;
-  color: #0f172a !important;
+  background-color: var(--color-primary);
+  color: var(--color-secondary) !important;
   border-bottom: 1px solid #cbd5e1;
 }
 [data-palette='mono-blanco-negro'] header.bg-oxxoRed .text-oxxoYellow {
   color: #b91c1c !important;
 }
 [data-palette='mono-blanco-negro'] header.bg-oxxoRed .bg-black\/25 {
-  background-color: rgba(15, 23, 42, 0.1) !important;
-  color: #0f172a !important;
+  background-color: color-mix(in srgb, var(--color-secondary) 10%, transparent) !important;
+  color: var(--color-secondary) !important;
 }
 [data-palette='mono-blanco-negro'] header.bg-oxxoRed select {
-  color: #0f172a !important;
+  color: var(--color-secondary) !important;
 }
 .dark[data-palette='mono-blanco-negro'] {
   --color-primary: #334155;
@@ -128,15 +128,15 @@
 }
 .dark[data-palette='mono-blanco-negro'] header.bg-oxxoRed,
 .dark[data-palette='mono-blanco-negro'] .bg-oxxoRed {
-  background-color: #334155;
-  color: #f8fafc !important;
+  background-color: var(--color-primary);
+  color: var(--color-secondary) !important;
   border-bottom: 1px solid #475569;
 }
 .dark[data-palette='mono-blanco-negro'] header.bg-oxxoRed .text-oxxoYellow {
   color: #fde047 !important;
 }
 .dark[data-palette='mono-blanco-negro'] header.bg-oxxoRed select {
-  color: #f8fafc !important;
+  color: var(--color-secondary) !important;
 }
 
 /* 5. Animado Blur personalizable */
@@ -368,27 +368,35 @@ body {
   --color-dark: #090d16;
   --color-chart-start: #ff0055;
   --color-chart-end: #00e5ff;
+  /* Se pueden personalizar desde Configuración (App.jsx las reemplaza con los colores elegidos) */
+  --rgb-stops: #ff004c, #ff8800, #ffee00, #00e676, #00b0ff, #7c4dff, #ff004c;
+  --rgb-stops-alt: #ff004c, #ffea00, #00e676, #00b0ff, #d500f9, #ff004c;
+  --rgb-glow-a: rgba(255, 0, 128, 0.35);
+  --rgb-glow-b: rgba(0, 229, 255, 0.25);
+  --rgb-border: rgba(255, 0, 140, 0.45);
+  --rgb-card-glow-a: rgba(255, 0, 128, 0.14);
+  --rgb-card-glow-b: rgba(0, 229, 255, 0.14);
 }
 
 [data-palette='full-rgb-led'] header.bg-oxxoRed,
 [data-palette='full-rgb-led'] .bg-oxxoRed {
-  background-image: linear-gradient(90deg, #ff004c, #ff8800, #ffee00, #00e676, #00b0ff, #7c4dff, #ff004c);
+  background-image: linear-gradient(90deg, var(--rgb-stops));
   background-size: 300% 300%;
   animation: rgbBorderFlow var(--rgb-speed, 6s) linear infinite;
-  box-shadow: 0 0 18px rgba(255, 0, 128, 0.35), 0 0 28px rgba(0, 229, 255, 0.25);
+  box-shadow: 0 0 18px var(--rgb-glow-a), 0 0 28px var(--rgb-glow-b);
 }
 
 [data-palette='full-rgb-led'] .theme-gradient-bar,
 [data-palette='full-rgb-led'] .theme-gradient-bar-alt {
-  background-image: linear-gradient(90deg, #ff004c, #ffea00, #00e676, #00b0ff, #d500f9, #ff004c);
+  background-image: linear-gradient(90deg, var(--rgb-stops-alt));
   background-size: 250% 250%;
   animation: rgbBorderFlow var(--rgb-speed, 6s) linear infinite;
 }
 
 [data-palette='full-rgb-led'] main .rounded-xl {
   position: relative;
-  border-color: rgba(255, 0, 140, 0.45) !important;
-  box-shadow: 0 0 12px rgba(255, 0, 128, 0.14), 0 0 16px rgba(0, 229, 255, 0.14);
+  border-color: var(--rgb-border) !important;
+  box-shadow: 0 0 12px var(--rgb-card-glow-a), 0 0 16px var(--rgb-card-glow-b);
 }
 
 /* === FESTIVIDADES: LLUVIA DE EMOJIS EN MOVIMIENTO === */
@@ -459,4 +467,45 @@ body {
 [data-alert-style='contrast'] .animate-pulse {
   font-weight: 900 !important;
   text-decoration: underline;
+}
+
+/* === Íconos animados del dashboard (se activan/desactivan en Configuración > Personalización) === */
+@keyframes icoBounce { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-3px); } 60% { transform: translateY(0); } 75% { transform: translateY(-1.5px); } }
+@keyframes icoPulse  { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+@keyframes icoSpin   { to { transform: rotate(360deg); } }
+@keyframes icoFloat  { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+@keyframes icoShake  { 0%, 78%, 100% { transform: rotate(0); } 82% { transform: rotate(-14deg); } 88% { transform: rotate(12deg); } 94% { transform: rotate(-8deg); } }
+@keyframes icoSwing  { 0%, 100% { transform: perspective(40px) rotateY(0); } 50% { transform: perspective(40px) rotateY(-32deg); } }
+@keyframes icoTilt   { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-12deg); } 75% { transform: rotate(10deg); } }
+@keyframes icoShine  { 0%, 70%, 100% { transform: scale(1) rotate(0); filter: none; } 80% { transform: scale(1.22) rotate(-8deg); filter: drop-shadow(0 0 3px currentColor); } 90% { transform: scale(1.1) rotate(6deg); } }
+@keyframes icoBob    { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-1.5px) scale(1.06); } }
+
+[data-icon-anim='on'] .ico-bounce,
+[data-icon-anim='on'] .ico-pulse,
+[data-icon-anim='on'] .ico-spin,
+[data-icon-anim='on'] .ico-float,
+[data-icon-anim='on'] .ico-shake,
+[data-icon-anim='on'] .ico-swing,
+[data-icon-anim='on'] .ico-tilt,
+[data-icon-anim='on'] .ico-shine,
+[data-icon-anim='on'] .ico-bob {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation-duration: 2.4s;
+  animation-iteration-count: infinite;
+  animation-timing-function: ease-in-out;
+}
+[data-icon-anim='on'] .ico-bounce { animation-name: icoBounce; animation-duration: 1.8s; }
+[data-icon-anim='on'] .ico-pulse  { animation-name: icoPulse;  animation-duration: 2s; }
+[data-icon-anim='on'] .ico-spin   { animation-name: icoSpin;   animation-duration: 9s; animation-timing-function: linear; }
+[data-icon-anim='on'] .ico-float  { animation-name: icoFloat;  animation-duration: 2.8s; }
+[data-icon-anim='on'] .ico-shake  { animation-name: icoShake;  animation-duration: 3.2s; }
+[data-icon-anim='on'] .ico-swing  { animation-name: icoSwing;  animation-duration: 2.6s; }
+[data-icon-anim='on'] .ico-tilt   { animation-name: icoTilt;   animation-duration: 3s; }
+[data-icon-anim='on'] .ico-shine  { animation-name: icoShine;  animation-duration: 3.6s; }
+[data-icon-anim='on'] .ico-bob    { animation-name: icoBob;    animation-duration: 2.2s; }
+
+/* Accesibilidad: si el sistema pide reducir movimiento, no se animan */
+@media (prefers-reduced-motion: reduce) {
+  [data-icon-anim='on'] [class*='ico-'] { animation: none !important; }
 }

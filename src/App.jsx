@@ -40,7 +40,7 @@ export default function App() {
   // Estado persistente (local + sincronizado con el servidor). Ver src/data/storageKeys.js
   const {
     darkMode, setDarkMode, translucentMode, setTranslucentMode, paletteId, setPaletteId,
-    personalization, setPersonalization, cedisList, setCedisList, cedisName, setCedisName,
+    paletteColors, setPaletteColors, personalization, setPersonalization, cedisList, setCedisList, cedisName, setCedisName,
     shiftsConfig, setShiftsConfig, avanceRules, setAvanceRules, config, setConfig,
     history, setHistory, lneUpdatedAt, setLneUpdatedAt,
     beerStores, setBeerStores, topFneStores, setTopFneStores,
@@ -141,6 +141,7 @@ export default function App() {
     root.setAttribute('data-density', personalization?.density || 'normal');
     root.setAttribute('data-blink', personalization?.globalBlink === false ? 'off' : 'on');
     root.setAttribute('data-alert-style', personalization?.alertStyle || 'card');
+    root.setAttribute('data-icon-anim', personalization?.animateDashboardIcons === false ? 'off' : 'on');
     root.style.setProperty('--rgb-speed', `${Number(personalization?.rgbSpeedSec) || 6}s`);
     try {
       const savedBlur = localStorage.getItem('portal_operaciones_blur_colors_v1');
@@ -154,6 +155,39 @@ export default function App() {
       // Ignorar
     }
   }, [paletteId, personalization]);
+
+  // Colores elegidos por el usuario para el tema activo (sobrescriben los del CSS; "Restablecer" los quita)
+  useEffect(() => {
+    const root = document.documentElement;
+    const managed = [
+      '--color-primary', '--color-secondary', '--color-dark', '--color-chart-start', '--color-chart-end',
+      '--rgb-stops', '--rgb-stops-alt', '--rgb-glow-a', '--rgb-glow-b', '--rgb-border', '--rgb-card-glow-a', '--rgb-card-glow-b',
+    ];
+    managed.forEach((v) => root.style.removeProperty(v));
+    const isHex = (c) => typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c);
+    const ov = paletteId === 'oxxo-blur-animado' ? null : paletteColors?.[paletteId];
+    if (!ov) return;
+    const { primary, secondary, dark } = ov;
+    if (isHex(primary)) {
+      root.style.setProperty('--color-primary', primary);
+      root.style.setProperty('--color-chart-start', primary);
+    }
+    if (isHex(secondary)) {
+      root.style.setProperty('--color-secondary', secondary);
+      root.style.setProperty('--color-chart-end', secondary);
+    }
+    if (isHex(dark)) root.style.setProperty('--color-dark', dark);
+    if (paletteId === 'full-rgb-led' && isHex(primary) && isHex(secondary)) {
+      // El ciclo de luces usa los colores elegidos en vez del arcoíris
+      root.style.setProperty('--rgb-stops', `${primary}, ${secondary}, ${primary}`);
+      root.style.setProperty('--rgb-stops-alt', `${secondary}, ${primary}, ${secondary}`);
+      root.style.setProperty('--rgb-glow-a', `color-mix(in srgb, ${primary} 40%, transparent)`);
+      root.style.setProperty('--rgb-glow-b', `color-mix(in srgb, ${secondary} 30%, transparent)`);
+      root.style.setProperty('--rgb-border', `color-mix(in srgb, ${primary} 45%, transparent)`);
+      root.style.setProperty('--rgb-card-glow-a', `color-mix(in srgb, ${primary} 14%, transparent)`);
+      root.style.setProperty('--rgb-card-glow-b', `color-mix(in srgb, ${secondary} 14%, transparent)`);
+    }
+  }, [paletteId, paletteColors]);
 
   useEffect(() => {
     const onKeyDown = (e) => {
@@ -1415,6 +1449,8 @@ export default function App() {
               onToggleTranslucentMode={setTranslucentMode}
               paletteId={paletteId}
               onChangePalette={setPaletteId}
+              paletteColors={paletteColors}
+              onChangePaletteColors={setPaletteColors}
               personalization={personalization}
               onUpdatePersonalization={setPersonalization}
               initialSection={configInitialSection}

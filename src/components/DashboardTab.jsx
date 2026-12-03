@@ -637,7 +637,11 @@ export default function DashboardTab({
                       onClick={() => setSidebarTab('produccion')}
                       className="cursor-pointer flex items-center gap-1.5 truncate"
                     >
-                      <AreaIcon className="w-3.5 h-3.5 text-oxxoRed shrink-0" />
+                      <AreaIcon
+                        className={`w-3.5 h-3.5 text-oxxoRed shrink-0 ${
+                          ar.key === 'cajas' ? 'ico-bounce' : ar.key === 'refri' ? 'ico-spin' : 'ico-float'
+                        }`}
+                      />
                       <span className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-100">
                         {ar.label}
                       </span>
@@ -767,7 +771,7 @@ export default function DashboardTab({
               className="cursor-pointer pb-1.5 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between"
             >
               <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                <Users className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <Users className="w-3.5 h-3.5 text-emerald-600 shrink-0 ico-float" />
                 Surtidores por área
               </span>
               <span className="text-[10px] font-bold text-emerald-600">
@@ -861,7 +865,7 @@ export default function DashboardTab({
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  <AlertTriangle className="w-3.5 h-3.5 text-oxxoRed shrink-0" />
+                  <AlertTriangle className="w-3.5 h-3.5 text-oxxoRed shrink-0 ico-shake" />
                   Faltante operativo
                 </span>
                 <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-oxxoDark text-white">
@@ -915,7 +919,7 @@ export default function DashboardTab({
             <div className="space-y-1.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-800/70 text-xs">
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
-                  <UserCheck className="w-3 h-3 text-slate-500 shrink-0" />
+                  <UserCheck className="w-3 h-3 text-slate-500 shrink-0 ico-pulse" />
                   Top 5 usuarios
                 </span>
                 {(dashboardTopFaltante.remainingUsers || []).length > 0 && (
@@ -962,7 +966,7 @@ export default function DashboardTab({
 
             <div className="space-y-1.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-800/70 text-xs">
               <div className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
-                <ListChecks className="w-3 h-3 text-oxxoRed shrink-0" />
+                <ListChecks className="w-3 h-3 text-oxxoRed shrink-0 ico-pulse" />
                 Top 5 ítems que impactan
               </div>
               {dashboardTopFaltante.topItems.length === 0 ? (
@@ -990,7 +994,7 @@ export default function DashboardTab({
 
             <div className="space-y-1.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-800/70 text-xs">
               <div className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase text-amber-600 dark:text-amber-400">
-                <Award className="w-3 h-3 text-amber-500 shrink-0" />
+                <Award className="w-3 h-3 text-amber-500 shrink-0 ico-shine" />
                 Top UDA
               </div>
               {(dashboardTopFaltante.topUda || []).length === 0 ? (
@@ -1026,7 +1030,7 @@ export default function DashboardTab({
 
             <div className="space-y-1.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-800/70 text-xs">
               <div className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase text-sky-600 dark:text-sky-400">
-                <ListChecks className="w-3 h-3 text-sky-500 shrink-0" />
+                <ListChecks className="w-3 h-3 text-sky-500 shrink-0 ico-pulse" />
                 Top 3 posible UDA
               </div>
               {(dashboardTopFaltante.topPosibleUda || []).length === 0 ? (
@@ -1074,7 +1078,7 @@ export default function DashboardTab({
               className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
             >
               <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                <Store className="w-3.5 h-3.5 text-oxxoRed shrink-0" />
+                <Store className="w-3.5 h-3.5 text-oxxoRed shrink-0 ico-pulse" />
                 Tiendas cerradas
               </span>
               <div className="text-3xl font-extrabold text-oxxoRed mt-0.5">
@@ -1138,7 +1142,7 @@ export default function DashboardTab({
               className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80"
             >
               <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                <DoorOpen className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <DoorOpen className="w-3.5 h-3.5 text-emerald-600 shrink-0 ico-swing" />
                 Aperturas pendientes
               </span>
               <div className="text-3xl font-extrabold text-emerald-600 mt-0.5">
@@ -1288,7 +1292,7 @@ export default function DashboardTab({
                 className="cursor-pointer px-4 py-3 flex flex-wrap items-center justify-between gap-2 hover:bg-slate-50/90 dark:hover:bg-slate-800/50 transition"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <Award className="w-5 h-5 text-emerald-600 shrink-0" />
+                  <Award className="w-5 h-5 text-emerald-600 shrink-0 ico-shine" />
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 truncate">
@@ -1324,7 +1328,7 @@ export default function DashboardTab({
                 className="cursor-pointer px-4 py-3 flex flex-wrap items-center justify-between gap-2 hover:bg-slate-50/90 dark:hover:bg-slate-800/50 transition"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <Factory className="w-5 h-5 text-oxxoRed shrink-0" />
+                  <Factory className="w-5 h-5 text-oxxoRed shrink-0 ico-bob" />
                   <div className="min-w-0">
                     <div className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 truncate">
                       Gestion Operativa
@@ -1357,7 +1361,7 @@ export default function DashboardTab({
               className="cursor-pointer pb-2 border-b border-slate-200/60 dark:border-slate-800/60"
             >
               <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                <Beer className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                <Beer className="w-3.5 h-3.5 text-amber-500 shrink-0 ico-tilt" />
                 Tiendas SAL sin cerveza
               </span>
               <div className="text-3xl font-extrabold text-amber-500 mt-0.5">
@@ -1408,7 +1412,7 @@ export default function DashboardTab({
               className="cursor-pointer pb-2 border-b border-slate-200/60 dark:border-slate-800/60"
             >
               <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                <Award className="w-3.5 h-3.5 text-oxxoRed shrink-0" />
+                <Award className="w-3.5 h-3.5 text-oxxoRed shrink-0 ico-shine" />
                 Tiendas TOP FNE
               </span>
               <div className="text-3xl font-extrabold text-oxxoRed mt-0.5">

@@ -31,7 +31,7 @@ import { DEFAULT_STORES_COMMENTS_CATALOG } from '../utils/storesProcessor';
 import { DEFAULT_SHIFTS_CONFIG } from '../utils/shiftUtils';
 import { DEFAULT_WOW_CONFIG } from '../config/defaults';
 import { FESTIVITY_OPTIONS } from './FestivityOverlay';
-import { DEFAULT_CEDIS_LIST, DEFAULT_DASHBOARD_CARDS, DEFAULT_PERSONALIZATION, COLOR_PALETTES, DEFAULT_AVANCE_RULES } from '../config/defaults';
+import { DEFAULT_CEDIS_LIST, DEFAULT_DASHBOARD_CARDS, DEFAULT_PERSONALIZATION, COLOR_PALETTES, DEFAULT_AVANCE_RULES, PALETTE_BASE_COLORS } from '../config/defaults';
 export { DEFAULT_CEDIS_LIST, DEFAULT_DASHBOARD_CARDS, DEFAULT_PERSONALIZATION, COLOR_PALETTES, DEFAULT_AVANCE_RULES };
 
 
@@ -90,6 +90,8 @@ export default function ConfigPanel({
   onToggleDarkMode,
   paletteId = 'oxxo-clasico',
   onChangePalette,
+  paletteColors = {},
+  onChangePaletteColors,
   personalization = DEFAULT_PERSONALIZATION,
   onUpdatePersonalization,
   initialSection = 'cedis',
@@ -171,6 +173,22 @@ export default function ConfigPanel({
       ...DEFAULT_DASHBOARD_CARDS,
       ...(personalization?.dashboardCards || {}),
     },
+  };
+
+  // Colores elegidos para el tema activo (se guardan por tema; los que no se tocan usan los del tema)
+  const baseThemeColors = PALETTE_BASE_COLORS[paletteId]?.[darkMode ? 'dark' : 'light'] || null;
+  const themeOverrides = paletteColors?.[paletteId] || {};
+  const themeColors = baseThemeColors ? { ...baseThemeColors, ...themeOverrides } : null;
+  const hasThemeOverrides = Object.keys(themeOverrides).length > 0;
+  const setThemeColor = (key, value) => {
+    if (!onChangePaletteColors) return;
+    onChangePaletteColors({ ...paletteColors, [paletteId]: { ...themeOverrides, [key]: value } });
+  };
+  const resetThemeColors = () => {
+    if (!onChangePaletteColors) return;
+    const next = { ...paletteColors };
+    delete next[paletteId];
+    onChangePaletteColors(next);
   };
 
   const patchPersonalization = (patch) => {
@@ -305,6 +323,7 @@ export default function ConfigPanel({
       cedisList,
       darkMode,
       paletteId,
+      paletteColors,
       blurColors,
       personalization: pState,
       avanceRules: localAvanceRules,
@@ -337,6 +356,9 @@ export default function ConfigPanel({
       }
       if (parsed.paletteId && onChangePalette) {
         onChangePalette(parsed.paletteId);
+      }
+      if (parsed.paletteColors && typeof parsed.paletteColors === 'object' && onChangePaletteColors) {
+        onChangePaletteColors(parsed.paletteColors);
       }
       if (parsed.blurColors) {
         setBlurColors(parsed.blurColors);
@@ -771,11 +793,11 @@ export default function ConfigPanel({
                         <span className="inline-flex items-center gap-1 shrink-0">
                           <span
                             className="w-4 h-4 rounded-full border border-slate-400/50"
-                            style={{ backgroundColor: pal.swatchA }}
+                            style={{ backgroundColor: paletteColors?.[pal.id]?.primary || pal.swatchA }}
                           />
                           <span
                             className="w-4 h-4 rounded-full border border-slate-400/50"
-                            style={{ backgroundColor: pal.swatchB }}
+                            style={{ backgroundColor: paletteColors?.[pal.id]?.secondary || pal.swatchB }}
                           />
                           <span
                             className="w-4 h-4 rounded-full border border-slate-400/50"
@@ -786,6 +808,53 @@ export default function ConfigPanel({
                     );
                   })}
                 </div>
+
+                {/* Colores del tema activo (todos los temas, excepto Blur que tiene los suyos más abajo) */}
+                {themeColors && (
+                  <div className="space-y-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="block text-xs font-bold text-slate-700 dark:text-slate-200">
+                        Colores de este tema
+                      </span>
+                      <button
+                        type="button"
+                        onClick={resetThemeColors}
+                        disabled={!hasThemeOverrides}
+                        className="text-[11px] font-bold px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        Restablecer colores
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                      {[
+                        { key: 'primary', label: 'Principal', hint: 'Encabezado y botones' },
+                        { key: 'secondary', label: 'Secundario', hint: 'Acentos y detalles' },
+                        { key: 'dark', label: 'Oscuro', hint: 'Paneles y textos oscuros' },
+                      ].map((c) => (
+                        <label
+                          key={c.key}
+                          className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700"
+                        >
+                          <span className="min-w-0">
+                            <span className="block font-bold text-slate-800 dark:text-slate-100">{c.label}</span>
+                            <span className="block text-[10px] text-slate-500 dark:text-slate-400 truncate">{c.hint}</span>
+                          </span>
+                          <input
+                            type="color"
+                            aria-label={`Color ${c.label.toLowerCase()} del tema`}
+                            value={String(themeColors[c.key]).slice(0, 7).toLowerCase()}
+                            onChange={(e) => setThemeColor(c.key, e.target.value)}
+                            className="h-8 w-10 shrink-0 cursor-pointer rounded border border-slate-300 dark:border-slate-600 bg-transparent"
+                          />
+                        </label>
+                      ))}
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Los colores se guardan en este dispositivo para este tema.
+                      {paletteId === 'full-rgb-led' && ' En Full RGB, el ciclo de luces alterna entre tus colores Principal y Secundario.'}
+                    </p>
+                  </div>
+                )}
 
                 {/* Controles específicos si elige Full RGB Luces LED */}
                 {paletteId === 'full-rgb-led' && (
@@ -919,6 +988,21 @@ export default function ConfigPanel({
                       type="checkbox"
                       checked={pState.globalBlink !== false}
                       onChange={(e) => patchPersonalization({ globalBlink: e.target.checked })}
+                      className="rounded border-slate-300 text-oxxoRed focus:ring-oxxoRed"
+                    />
+                  </label>
+
+                  <label className="flex items-center justify-between gap-3 font-bold text-slate-700 dark:text-slate-200">
+                    <span>
+                      Íconos animados en el dashboard
+                      <span className="block text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                        Se detienen solos si tu sistema pide reducir movimiento.
+                      </span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={pState.animateDashboardIcons !== false}
+                      onChange={(e) => patchPersonalization({ animateDashboardIcons: e.target.checked })}
                       className="rounded border-slate-300 text-oxxoRed focus:ring-oxxoRed"
                     />
                   </label>

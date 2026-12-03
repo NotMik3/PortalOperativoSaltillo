@@ -22,6 +22,7 @@ const DEFAULT_MANUAL = EMPTY_SHIFT_TOTALS();
 const DEFAULT_APP_CONFIG = { ...DEFAULT_CONFIG, storesCommentsCatalog: DEFAULT_STORES_COMMENTS_CATALOG };
 const EMPTY_STORES = { closedStores: [], openingsStores: [], sourceFile: '' };
 const EMPTY_LIST = [];
+const EMPTY_COLORS = {};
 
 // ---- normalizadores: misma validación que tenían los inicializadores de App.jsx ----
 const nonEmptyArray = (fallback) => (v) => (Array.isArray(v) && v.length > 0 ? v : fallback);
@@ -61,6 +62,9 @@ export function useAppData() {
   const [darkMode, setDarkMode] = useSyncedState(KEYS.darkMode.key, false, opts(KEYS.darkMode));
   const [translucentMode, setTranslucentMode] = useSyncedState(KEYS.translucentMode.key, false, opts(KEYS.translucentMode));
   const [paletteId, setPaletteId] = useSyncedState(KEYS.palette.key, 'oxxo-clasico', opts(KEYS.palette));
+
+  // Colores elegidos por tema ({ [idTema]: { primary, secondary, dark } }), de este dispositivo
+  const [paletteColors, setPaletteColors] = useSyncedState(KEYS.paletteColors.key, EMPTY_COLORS, { ...opts(KEYS.paletteColors), normalize: objectOr(EMPTY_COLORS) });
 
   // Configuración compartida
   const [personalization, setPersonalization] = useSyncedState(KEYS.personalization.key, DEFAULT_PERSONALIZATION, { ...opts(KEYS.personalization), normalize: normalizePersonalization });
@@ -128,7 +132,7 @@ export function useAppData() {
 
   return {
     darkMode, setDarkMode, translucentMode, setTranslucentMode, paletteId, setPaletteId,
-    personalization, setPersonalization, cedisList, setCedisList, cedisName, setCedisName,
+    paletteColors, setPaletteColors, personalization, setPersonalization, cedisList, setCedisList, cedisName, setCedisName,
     shiftsConfig, setShiftsConfig, avanceRules, setAvanceRules, config, setConfig,
     history, setHistory, lneUpdatedAt, setLneUpdatedAt,
     beerStores, setBeerStores, topFneStores, setTopFneStores,

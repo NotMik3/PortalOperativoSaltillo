@@ -8,9 +8,18 @@ pensado para un entorno controlado donde todo el equipo ve y edita lo mismo.
 - Cada dispositivo guarda una copia local (como antes) **y**, si hay servidor, sincroniza los datos compartidos.
 - Cualquier cambio se envía en ~0.6 s y los demás dispositivos lo reciben en unos 5 s, sin recargar.
 - Si se cae la conexión, la app sigue funcionando y envía los cambios al reconectar.
-- Preferencias personales (modo oscuro, paleta, colores de fondo) **no** se comparten.
+- Preferencias personales (modo oscuro, paleta, **colores elegidos para cada tema**, colores de fondo) **no** se comparten.
   Qué se comparte y qué no se decide en `src/data/storageKeys.js` (`shared: true/false`).
 - Indicador en el encabezado: **Local** (sin servidor) · **Sincronizado** · **Guardando…** · **Sin conexión**.
+
+## Personalización
+
+- **Configuración → Personalización → Paletas:** cada tema permite elegir sus colores (Principal, Secundario, Oscuro) y
+  "Restablecer colores". El tema Blur tiene sus 3 colores propios.
+- **Íconos animados del dashboard:** se activan o desactivan en Configuración → Personalización → *Alertas y efectos visuales*
+  (es una preferencia compartida; se detienen solos si el sistema pide reducir movimiento).
+- **Logo de la pestaña:** archivos en `public/` (`favicon.ico`, `favicon-*.png`, `apple-touch-icon.png`, `icon-*.png`).
+  Si cambias el logo, regénéralos y sube el número `?v=` de los enlaces en `index.html` (los navegadores guardan el favicon en caché).
 
 ## Opción A · Demo en la nube (Vercel + Upstash Redis)
 
@@ -28,7 +37,7 @@ pensado para un entorno controlado donde todo el equipo ve y edita lo mismo.
 
 ## Opción B · Servidor privado de la empresa (migración futura)
 
-No requiere login ni servicios externos; sólo Node 18+:
+No requiere login ni servicios externos; sólo Node (la misma versión que usa Vercel, ver "engines" en package.json):
 
 ```bash
 npm install
