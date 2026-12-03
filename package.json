@@ -9,9 +9,10 @@
     "preview": "vite preview",
     "serve": "node server/server.js",
     "start": "npm run build && npm run serve",
-    "test": "node tests/sync.test.mjs && node tests/redis.test.mjs && node tests/shiftReports.test.mjs"
+    "test": "node tests/sync.test.mjs && node tests/redis.test.mjs && tests/shiftReports.test.mjs"
   },
   "dependencies": {
+    "@upstash/redis": "latest",
     "lucide-react": "^0.460.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
@@ -23,11 +24,8 @@
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.15",
     "vite": "^5.4.11"
-},
-    "dependencies": {
-  "@upstash/redis": "latest"
   },
   "engines": {
     "node": "26.x"
   }
-
+}
