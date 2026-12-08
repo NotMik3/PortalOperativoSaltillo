@@ -802,7 +802,7 @@ export default function DashboardTab({
         : editMode
         ? 'border-dashed border-2 border-slate-400 dark:border-slate-600 cursor-grab active:cursor-grabbing'
         : 'border-slate-200/80 dark:border-slate-800/80'
-    } ${isBlurred ? 'blur-sm opacity-35 pointer-events-none scale-[0.98]' : ''}`;
+    } ${isFocused ? '' : isBlurred ? 'blur-sm opacity-35 pointer-events-none scale-[0.98]' : ''}`;
 
     // Barra superior de edición solo cuando editMode está activo (libera todo el ancho para los títulos)
     const editHeaderBar = editMode && (
@@ -1202,8 +1202,8 @@ export default function DashboardTab({
         const dirtyPct = sumVal > 0 ? Math.max(0, 100 - cleanPct) : 0;
         const pieBg =
           sumVal > 0
-            ? `conic-gradient(#10b981 0% ${cleanPct}%, #f59e0b ${cleanPct}% 100%)`
-            : 'conic-gradient(#cbd5e1 0% 100%)';
+            ? `conic-gradient(var(--color-chart-start, #10b981) 0% ${cleanPct}%, var(--color-chart-end, #f59e0b) ${cleanPct}% 100%)`
+            : 'conic-gradient(rgba(148, 163, 184, 0.35) 0% 100%)';
 
         return (
           <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 p-1.5 flex flex-col items-center justify-between gap-1 min-w-0">
@@ -1217,7 +1217,7 @@ export default function DashboardTab({
             </div>
 
             <div
-              className="relative w-14 h-14 rounded-full canastillas-pie-anim shrink-0 flex items-center justify-center shadow-inner"
+              className="relative w-14 h-14 rounded-full canastillas-pie-anim pie-theme-ring shrink-0 flex items-center justify-center shadow-inner"
               style={{ background: pieBg }}
               title={`${titleLabel}: Limpias ${cleanPct}% (${cleanVal}) · Sucias ${dirtyPct}% (${dirtyVal})`}
             >
@@ -1230,11 +1230,11 @@ export default function DashboardTab({
 
             <div className="w-full space-y-0.5 text-[9px] font-mono">
               <div className="flex items-center justify-between">
-                <span className="text-emerald-700 dark:text-emerald-400 font-bold">Limp.</span>
+                <span className="font-bold" style={{ color: 'var(--color-chart-start, #10b981)' }}>Limp.</span>
                 <span className="font-black">{cleanVal.toLocaleString('es-MX')}</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-amber-700 dark:text-amber-400 font-bold">Suc.</span>
+                <span className="font-bold" style={{ color: 'var(--color-chart-end, #d97706)' }}>Suc.</span>
                 <span className="font-black">{dirtyVal.toLocaleString('es-MX')}</span>
               </div>
             </div>

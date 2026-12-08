@@ -613,14 +613,57 @@ body {
   }
 }
 
-/* === ENFOQUE TIPO BURBUJA EN EL MERO CENTRO === */
+
+/* === GRÁFICAS DE PASTEL / CONIC CON TEMA Y ANIMACIÓN DE GRÁFICAS === */
+@keyframes pieConicReveal {
+  0% {
+    transform: scale(0.86);
+    opacity: 0.45;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.canastillas-pie-anim,
+.chart-pie-animated {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pieConicReveal 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.pie-segment-animated {
+  animation: pieConicReveal 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+[data-palette='full-rgb-led'] .pie-theme-ring,
+[data-palette='full-rgb-led'] .canastillas-pie-anim {
+  box-shadow: 0 0 12px var(--rgb-glow-a), 0 0 16px var(--rgb-glow-b);
+}
+
+[data-blink='off'] .canastillas-pie-anim,
+[data-blink='off'] .chart-pie-animated,
+[data-blink='off'] .pie-segment-animated {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .canastillas-pie-anim,
+  .chart-pie-animated,
+  .pie-segment-animated {
+    animation: none !important;
+  }
+}
+
+/* === ENFOQUE TIPO BURBUJA EN EL MERO CENTRO (A PRUEBA DE ANIMACIONES DE TEMA) === */
 @keyframes focusBubblePopIn {
   0% {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.45);
+    transform: translate(-50%, -50%) scale(0.5);
     border-radius: 9999px;
   }
-  65% {
+  70% {
     opacity: 1;
     transform: translate(-50%, -50%) scale(1.02);
     border-radius: 1.5rem;
@@ -642,7 +685,15 @@ body {
   height: min(86vh, 760px) !important;
   max-width: none !important;
   max-height: none !important;
-  z-index: 50 !important;
+  z-index: 60 !important;
   overflow-y: auto !important;
-  animation: focusBubblePopIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  filter: none !important;
+  backdrop-filter: none !important;
+  animation: focusBubblePopIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+}
+
+/* Evita que animaciones de tema o alertas apliquen transform/filter a la tarjeta enfocada o al fondo */
+.focused-center-bubble .animate-pulse,
+.focused-center-bubble .animate-ping {
+  animation: none !important;
 }

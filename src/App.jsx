@@ -1629,6 +1629,25 @@ export default function App() {
           </Suspense>
         </main>
       </div>
+
+      <CierreTurnoModal
+        open={cierreOpen}
+        onClose={() => setCierreOpen(false)}
+        activeShift={activeShift}
+        shiftsConfig={shiftsConfig}
+        config={config}
+        history={history}
+        activeHistoryId={activeHistoryId}
+        lneUpdatedAt={lneUpdatedAt}
+        productionData={productionData}
+        relevantesList={relevantesList}
+        storesData={storesData}
+        reintegroData={reintegroData}
+        canastillasData={canastillasData}
+        staffList={staffList}
+        productivityUploads={productivityUploads}
+        cedisName={cedisName}
+      />
     </div>
   );
 }
