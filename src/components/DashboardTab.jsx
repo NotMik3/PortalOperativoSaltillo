@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   Store,
   Package,
@@ -21,12 +21,9 @@ import {
   Sliders,
   Focus,
   X,
-  ArrowLeft,
-  ArrowRight,
-  Maximize2,
-  Minimize2,
   Check,
   LayoutGrid,
+  GripVertical,
 } from 'lucide-react';
 import { normalizeWowShift, computeEmployeeCompliancePct } from '../utils/wowMetrics';
 import {
@@ -41,14 +38,18 @@ import { summarizeShifts, matchesShiftKey } from '../utils/shiftReports';
 import { calcElapsedFromDate } from '../utils/reintegrosProcessor';
 
 const SPAN_CLASSES = {
+  2: 'md:col-span-1 xl:col-span-2',
   3: 'md:col-span-1 xl:col-span-3',
   4: 'md:col-span-1 xl:col-span-4',
+  5: 'md:col-span-1 xl:col-span-5',
   6: 'md:col-span-2 xl:col-span-6',
+  7: 'md:col-span-2 xl:col-span-7',
   8: 'md:col-span-2 xl:col-span-8',
+  9: 'md:col-span-2 xl:col-span-9',
+  10: 'md:col-span-2 xl:col-span-10',
+  11: 'md:col-span-2 xl:col-span-11',
   12: 'md:col-span-2 xl:col-span-12',
 };
-
-const SPAN_STEPS = [3, 4, 6, 8, 12];
 
 function getFridayToThursdayWeekId(dateStr) {
   const parts = String(dateStr || '').split('-').map(Number);
@@ -93,8 +94,16 @@ export default function DashboardTab({
   topFneStores,
   wowEmployees,
 }) {
+  const gridRef = useRef(null);
   const [editMode, setEditMode] = useState(false);
   const [focusedModuleId, setFocusedModuleId] = useState(null);
+
+  // Drag & drop state para deslizar/reordenar módulos
+  const [draggedId, setDraggedId] = useState(null);
+  const [dragOverId, setDragOverId] = useState(null);
+
+  // Drag-to-resize state (arrastrar esquina/borde para cambiar ancho y alto)
+  const [resizingState, setResizingState] = useState(null);
 
   const [showMorePlantillaDash, setShowMorePlantillaDash] = useState(false);
   const [showMoreUsersDash, setShowMoreUsersDash] = useState(false);
@@ -105,9 +114,9 @@ export default function DashboardTab({
   const [showFullCalendarDash, setShowFullCalendarDash] = useState(false);
 
   const formatLastUpdated = (isoStr) => {
-    if (!isoStr) return 'Sin actualización registrada';
+    if (!isoStr) return 'Sin act.';
     const d = new Date(isoStr);
-    if (Number.isNaN(d.getTime())) return 'Sin actualización registrada';
+    if (Number.isNaN(d.getTime())) return 'Sin act.';
     const is12h = personalization?.timeFormat === '12h';
     return `Act.: ${d.toLocaleString('es-MX', {
       dateStyle: 'short',
@@ -116,11 +125,11 @@ export default function DashboardTab({
     })}`;
   };
 
-  // Sincronización global por Turno seleccionado arriba (1er Turno -> Tripulacion A, 2do -> B, 3er -> C, General -> Todas)
+  // Sincronización global por Turno seleccionado arriba
   const activeCrewScope = useMemo(() => {
     const isGeneral = Boolean(activeShift?.isGeneral);
     if (isGeneral) {
-      return { isGeneral: true, crew: null, label: 'Todas las tripulaciones' };
+      return { isGeneral: true, crew: null, label: 'Todas' };
     }
     const list = Array.isArray(shiftsConfig) && shiftsConfig.length > 0 ? shiftsConfig : DEFAULT_SHIFTS_CONFIG;
     const idx = list.findIndex((s) => s.id === activeShift?.id);
@@ -131,21 +140,33 @@ export default function DashboardTab({
     return { isGeneral: false, crew, label: crew };
   }, [activeShift, shiftsConfig]);
 
-  // Orden y tamaño de módulos del Dashboard (persistido en personalization.dashboardLayout)
+  // Orden, ancho (span 2..12) y alto (heightPx) de cada módulo
   const layoutList = useMemo(() => {
-    const saved = Array.isArray(personalization?.dashboardLayout) && personalization.dashboardLayout.length > 0
-      ? personalization.dashboardLayout
-      : DEFAULT_DASHBOARD_LAYOUT;
+    const saved =
+      Array.isArray(personalization?.dashboardLayout) && personalization.dashboardLayout.length > 0
+        ? personalization.dashboardLayout
+        : DEFAULT_DASHBOARD_LAYOUT;
     const existingIds = new Set(saved.map((x) => x.id));
     const missing = DEFAULT_DASHBOARD_LAYOUT.filter((d) => !existingIds.has(d.id));
     return [...saved, ...missing]
-      .map((item, idx) => ({
-        id: item.id,
-        span: SPAN_STEPS.includes(Number(item.span)) ? Number(item.span) : 4,
-        order: typeof item.order === 'number' ? item.order : idx,
-      }))
+      .map((item, idx) => {
+        const def = DEFAULT_DASHBOARD_LAYOUT.find((d) => d.id === item.id) || { span: 3, heightPx: 210 };
+        const rawSpan = Number(item.span) || def.span;
+        const clampedSpan = Math.max(2, Math.min(12, Math.round(rawSpan)));
+        const rawH = Number(item.heightPx) || def.heightPx || 210;
+        const clampedH = Math.max(130, Math.min(620, Math.round(rawH)));
+        return {
+          id: item.id,
+          span: clampedSpan,
+          heightPx: clampedH,
+          order: typeof item.order === 'number' ? item.order : idx,
+        };
+      })
       .sort((a, b) => a.order - b.order);
   }, [personalization?.dashboardLayout]);
+
+  const layoutRef = useRef(layoutList);
+  layoutRef.current = layoutList;
 
   const updateLayout = (nextList) => {
     if (!setPersonalization) return;
@@ -157,26 +178,78 @@ export default function DashboardTab({
     }));
   };
 
-  const handleMoveModule = (id, delta) => {
-    const idx = layoutList.findIndex((x) => x.id === id);
-    if (idx === -1) return;
-    const targetIdx = idx + delta;
-    if (targetIdx < 0 || targetIdx >= layoutList.length) return;
+  // Arrastrar módulo para reordenar
+  const handleDropReorder = (sourceId, targetId) => {
+    if (!sourceId || !targetId || sourceId === targetId) return;
     const copy = [...layoutList];
-    const [item] = copy.splice(idx, 1);
-    copy.splice(targetIdx, 0, item);
+    const srcIdx = copy.findIndex((x) => x.id === sourceId);
+    const tgtIdx = copy.findIndex((x) => x.id === targetId);
+    if (srcIdx === -1 || tgtIdx === -1) return;
+    const [moved] = copy.splice(srcIdx, 1);
+    copy.splice(tgtIdx, 0, moved);
     updateLayout(copy);
   };
 
-  const handleResizeModule = (id, deltaStep) => {
-    const copy = layoutList.map((it) => {
-      if (it.id !== id) return it;
-      const curIdx = SPAN_STEPS.indexOf(it.span);
-      const nextIdx = Math.max(0, Math.min(SPAN_STEPS.length - 1, (curIdx === -1 ? 1 : curIdx) + deltaStep));
-      return { ...it, span: SPAN_STEPS[nextIdx] };
+  // Iniciar arrastre de esquina/borde para redimensionar ancho y alto en vivo
+  const startResizeDrag = (e, modItem, mode = 'both') => {
+    e.preventDefault();
+    e.stopPropagation();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    const gridWidth = gridRef.current?.getBoundingClientRect().width || 1200;
+    setResizingState({
+      id: modItem.id,
+      mode,
+      startX: clientX,
+      startY: clientY,
+      startSpan: modItem.span,
+      startHeight: modItem.heightPx,
+      gridWidth,
     });
-    updateLayout(copy);
   };
+
+  useEffect(() => {
+    if (!resizingState) return;
+    const onMove = (ev) => {
+      const clientX = ev.touches ? ev.touches[0].clientX : ev.clientX;
+      const clientY = ev.touches ? ev.touches[0].clientY : ev.clientY;
+      const dx = clientX - resizingState.startX;
+      const dy = clientY - resizingState.startY;
+      const colWidth = Math.max(40, resizingState.gridWidth / 12);
+
+      let nextSpan = resizingState.startSpan;
+      let nextHeight = resizingState.startHeight;
+
+      if (resizingState.mode === 'both' || resizingState.mode === 'x') {
+        const deltaCols = Math.round(dx / colWidth);
+        nextSpan = Math.max(2, Math.min(12, resizingState.startSpan + deltaCols));
+      }
+      if (resizingState.mode === 'both' || resizingState.mode === 'y') {
+        nextHeight = Math.max(130, Math.min(620, Math.round((resizingState.startHeight + dy) / 5) * 5));
+      }
+
+      const nextList = layoutRef.current.map((item) =>
+        item.id === resizingState.id ? { ...item, span: nextSpan, heightPx: nextHeight } : item
+      );
+      updateLayout(nextList);
+    };
+
+    const onUp = () => {
+      setResizingState(null);
+    };
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    window.addEventListener('touchmove', onMove, { passive: false });
+    window.addEventListener('touchend', onUp);
+    return () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('touchmove', onMove);
+      window.removeEventListener('touchend', onUp);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resizingState]);
 
   const handleResetLayout = () => {
     updateLayout(DEFAULT_DASHBOARD_LAYOUT);
@@ -332,7 +405,7 @@ export default function DashboardTab({
 
   const pendingOpenings = dashboardStoresByShift.openingsFiltered;
 
-  // 4. Surtidores por área sincronizado con turno / tripulación
+  // 4. Surtidores por área
   const dashboardPlantillaStats = useMemo(() => {
     const scopedStaff = (staffList || []).filter((m) =>
       activeCrewScope.isGeneral ? true : (m.turno || 'Tripulacion A') === activeCrewScope.crew
@@ -469,10 +542,7 @@ export default function DashboardTab({
     return { topUsers, remainingUsers, topItems, topUda, totalUda, topPosibleUda };
   }, [dashboardFaltanteInfo.activeReports, config]);
 
-  // 6. Tendencia de Productividad:
-  // - Sin bronce/plata/oro
-  // - Meta = total acumulado de la semana (Vie -> Jue) para mostrar cuánto incentivo se llevaría
-  // - Muestra usuarios por tripulación según el turno seleccionado arriba (o todas si es General)
+  // 6. Tendencia de Productividad semanal por tripulación
   const dashboardTopProductivity = useMemo(() => {
     const uploads = Array.isArray(productivityUploads) ? productivityUploads : [];
     const latestDay = uploads[0] || null;
@@ -489,7 +559,6 @@ export default function DashboardTab({
       return { latestDate: '', weekLabel: '', tiers, byCrew: {}, scopedList: [] };
     }
 
-    // Sumar todos los días de la semana operativa (Vie -> Jue) correspondiente al último corte
     const targetWeekId = latestDay.weekId || getFridayToThursdayWeekId(latestDay.date);
     const weekEntries = uploads.filter(
       (u) => (u.weekId || getFridayToThursdayWeekId(u.date)) === targetWeekId
@@ -550,11 +619,7 @@ export default function DashboardTab({
 
     const allUsers = Array.from(weeklyUserTotals.values()).map((u) => {
       const { earned, nextGoal } = evaluateWeeklyIncentive(u.weeklyTotal);
-      return {
-        ...u,
-        earned,
-        nextGoal,
-      };
+      return { ...u, earned, nextGoal };
     });
 
     const byCrew = {};
@@ -581,7 +646,7 @@ export default function DashboardTab({
     };
   }, [productivityUploads, staffList, config, activeCrewScope]);
 
-  // 7. Calendario filtrado por turno/tripulación (o todas si es General)
+  // 7. Calendario filtrado por turno/tripulación
   const dashboardCalendarInfo = useMemo(() => {
     const now = new Date();
     const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -674,71 +739,57 @@ export default function DashboardTab({
     [layoutList, dc]
   );
 
-  const renderModuleCard = (modItem, indexInList) => {
+  const renderModuleCard = (modItem) => {
     const id = modItem.id;
     const isFocused = focusedModuleId === id;
     const isBlurred = focusedModuleId !== null && !isFocused;
+    const isDragTarget = editMode && dragOverId === id && draggedId !== id;
     const spanClass = isFocused
       ? 'md:col-span-2 xl:col-span-12 ring-2 ring-oxxoRed shadow-2xl z-30'
-      : SPAN_CLASSES[modItem.span] || SPAN_CLASSES[4];
+      : SPAN_CLASSES[modItem.span] || SPAN_CLASSES[3];
 
-    const wrapperClass = `relative rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white/80 dark:bg-slate-900/75 p-3 flex flex-col justify-between transition-all duration-300 ${spanClass} ${
-      isBlurred ? 'blur-sm opacity-35 pointer-events-none scale-[0.98]' : ''
-    }`;
+    // En modo normal usamos minHeight compacto para que quepan todos en pantalla/proyector;
+    // Si el usuario expande ("Mostrar más") o enfoca el módulo, crece sin recortar contenido.
+    const isExpandedModule =
+      isFocused ||
+      (id === 'avance' && showMoreDemandaDash) ||
+      (id === 'surtidores' && showMorePlantillaDash) ||
+      (id === 'faltante' && showMoreFaltanteDash) ||
+      (id === 'calendario' && showFullCalendarDash) ||
+      (id === 'cerradas' && showMoreClosedDash) ||
+      (id === 'aperturas' && showMoreOpeningsDash);
+
+    const cardInlineStyle = isExpandedModule
+      ? { minHeight: `${modItem.heightPx}px` }
+      : { height: `${modItem.heightPx}px` };
+
+    const wrapperClass = `relative rounded-xl border bg-white/85 dark:bg-slate-900/80 p-2.5 flex flex-col justify-between transition-all duration-200 overflow-hidden ${spanClass} ${
+      isDragTarget
+        ? 'border-2 border-dashed border-oxxoRed bg-red-50/50 dark:bg-red-950/30 scale-[1.01]'
+        : editMode
+        ? 'border-dashed border-2 border-slate-400 dark:border-slate-600 cursor-grab active:cursor-grabbing'
+        : 'border-slate-200/80 dark:border-slate-800/80'
+    } ${isBlurred ? 'blur-sm opacity-35 pointer-events-none scale-[0.98]' : ''}`;
 
     const controlsBar = (
-      <div className="flex items-center justify-end gap-1 mb-1.5">
-        {editMode && (
-          <div className="inline-flex items-center gap-1 bg-slate-900 text-white px-2 py-0.5 rounded-lg text-[10px] font-bold shadow">
-            <button
-              type="button"
-              onClick={() => handleMoveModule(id, -1)}
-              disabled={indexInList === 0}
-              title="Mover antes"
-              className="p-0.5 hover:text-oxxoYellow disabled:opacity-30"
-            >
-              <ArrowLeft className="w-3 h-3" />
-            </button>
-            <button
-              type="button"
-              onClick={() => handleMoveModule(id, 1)}
-              disabled={indexInList === visibleModules.length - 1}
-              title="Mover después"
-              className="p-0.5 hover:text-oxxoYellow disabled:opacity-30"
-            >
-              <ArrowRight className="w-3 h-3" />
-            </button>
-            <span className="mx-0.5 text-slate-400">|</span>
-            <button
-              type="button"
-              onClick={() => handleResizeModule(id, -1)}
-              disabled={modItem.span <= 3}
-              title="Reducir ancho"
-              className="p-0.5 hover:text-oxxoYellow disabled:opacity-30"
-            >
-              <Minimize2 className="w-3 h-3" />
-            </button>
-            <span className="font-mono text-[9px] text-oxxoYellow">{modItem.span}/12</span>
-            <button
-              type="button"
-              onClick={() => handleResizeModule(id, 1)}
-              disabled={modItem.span >= 12}
-              title="Ampliar ancho"
-              className="p-0.5 hover:text-oxxoYellow disabled:opacity-30"
-            >
-              <Maximize2 className="w-3 h-3" />
-            </button>
+      <div className="flex items-center justify-between gap-1 mb-1 shrink-0">
+        {editMode ? (
+          <div className="inline-flex items-center gap-1 text-[10px] font-extrabold text-slate-600 dark:text-slate-300 select-none">
+            <GripVertical className="w-3.5 h-3.5 text-oxxoRed" />
+            <span>Arrastra para mover · {modItem.span}/12 cols · {modItem.heightPx}px</span>
           </div>
+        ) : (
+          <span />
         )}
 
         <button
           type="button"
           onClick={() => setFocusedModuleId((prev) => (prev === id ? null : id))}
           title={isFocused ? 'Salir de enfoque' : 'Enfocar este módulo'}
-          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold transition ${
+          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold transition ${
             isFocused
               ? 'bg-oxxoRed text-white shadow-sm'
-              : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-oxxoRed'
+              : 'bg-slate-100/80 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 hover:text-oxxoRed'
           }`}
         >
           {isFocused ? (
@@ -753,12 +804,63 @@ export default function DashboardTab({
       </div>
     );
 
+    // Manijas de arrastre para redimensionar ancho (borde derecho) y tamaño completo (esquina inferior derecha)
+    const resizeHandles = editMode && !isFocused && (
+      <>
+        <div
+          onMouseDown={(e) => startResizeDrag(e, modItem, 'x')}
+          onTouchStart={(e) => startResizeDrag(e, modItem, 'x')}
+          title="Arrastra horizontalmente para cambiar el ancho"
+          className="absolute top-2 bottom-4 right-0 w-2 cursor-ew-resize hover:bg-oxxoRed/40 rounded-r transition z-20"
+        />
+        <div
+          onMouseDown={(e) => startResizeDrag(e, modItem, 'both')}
+          onTouchStart={(e) => startResizeDrag(e, modItem, 'both')}
+          title="Arrastra en diagonal para cambiar ancho y alto"
+          className="absolute bottom-0 right-0 w-4 h-4 cursor-nwse-resize flex items-end justify-end p-0.5 text-oxxoRed hover:scale-125 transition z-30"
+        >
+          <svg viewBox="0 0 12 12" className="w-3 h-3 fill-current">
+            <path d="M11 1v10H1L11 1z" />
+          </svg>
+        </div>
+      </>
+    );
+
+    const dragProps = editMode
+      ? {
+          draggable: !resizingState,
+          onDragStart: (e) => {
+            setDraggedId(id);
+            setDragOverId(id);
+            if (e.dataTransfer) {
+              e.dataTransfer.effectAllowed = 'move';
+              e.dataTransfer.setData('text/plain', id);
+            }
+          },
+          onDragOver: (e) => {
+            e.preventDefault();
+            if (dragOverId !== id) setDragOverId(id);
+          },
+          onDrop: (e) => {
+            e.preventDefault();
+            const src = draggedId || (e.dataTransfer ? e.dataTransfer.getData('text/plain') : '');
+            handleDropReorder(src, id);
+            setDraggedId(null);
+            setDragOverId(null);
+          },
+          onDragEnd: () => {
+            setDraggedId(null);
+            setDragOverId(null);
+          },
+        }
+      : {};
+
     if (id === 'avance') {
       return (
-        <div key={id} className={wrapperClass}>
+        <div key={id} style={cardInlineStyle} className={wrapperClass} {...dragProps}>
           {controlsBar}
-          <div className="space-y-2 flex-1 flex flex-col justify-between">
-            <div className="grid grid-cols-1 gap-2">
+          <div className="space-y-1.5 flex-1 flex flex-col justify-between overflow-y-auto pr-0.5">
+            <div className="space-y-1.5">
               {dashboardAreaBreakdown.map((ar) => {
                 const isGeneralShiftCard = Boolean(activeShift?.isGeneral);
                 const prodTotalRef =
@@ -792,30 +894,27 @@ export default function DashboardTab({
                 return (
                   <div
                     key={ar.key}
-                    className="py-1.5 px-1 border-b last:border-b-0 border-slate-200/70 dark:border-slate-800/70 space-y-1.5"
+                    className="py-1 border-b last:border-b-0 border-slate-200/70 dark:border-slate-800/70 space-y-1"
                   >
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center justify-between gap-1.5">
                       <div
                         onClick={() => setSidebarTab('produccion')}
-                        className="cursor-pointer flex items-center gap-1.5 truncate"
+                        className="cursor-pointer flex items-center gap-1 truncate"
                       >
                         <AreaIcon
-                          className={`w-3.5 h-3.5 text-oxxoRed shrink-0 ${
+                          className={`w-3 h-3 text-oxxoRed shrink-0 ${
                             ar.key === 'cajas' ? 'ico-bounce' : ar.key === 'refri' ? 'ico-spin' : 'ico-float'
                           }`}
                         />
-                        <span className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-100">
+                        <span className="text-[11px] font-extrabold uppercase text-slate-800 dark:text-slate-100">
                           {ar.label}
                         </span>
-                        <span className="text-xs font-black text-oxxoRed">
+                        <span className="text-[11px] font-black text-oxxoRed">
                           {(Number(ar.demanda) || 0).toLocaleString('es-MX')}
                         </span>
                       </div>
 
                       <div className="flex items-center gap-1 shrink-0">
-                        <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">
-                          Meta:
-                        </span>
                         <input
                           type="number"
                           min="0"
@@ -855,15 +954,15 @@ export default function DashboardTab({
                               };
                             });
                           }}
-                          className="w-20 px-1.5 py-0.5 text-[11px] font-mono font-extrabold text-right rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:border-oxxoRed"
+                          className="w-16 px-1 py-0.2 text-[10px] font-mono font-extrabold text-right rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                         />
-                        <span className="text-sm font-black text-slate-800 dark:text-slate-100">
+                        <span className="text-xs font-black text-slate-800 dark:text-slate-100">
                           {pctNum.toFixed(0)}%
                         </span>
                       </div>
                     </div>
 
-                    <div className="relative h-2 w-full rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+                    <div className="relative h-1.5 w-full rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
                       <div
                         className="h-full rounded-full transition-all duration-500 theme-gradient-bar"
                         style={{ width: `${pctNum}%` }}
@@ -872,24 +971,19 @@ export default function DashboardTab({
 
                     <div
                       onClick={() => setSidebarTab('produccion')}
-                      className="cursor-pointer flex items-baseline justify-between gap-2 pt-0.5"
+                      className="cursor-pointer flex items-baseline justify-between gap-1.5"
                     >
-                      <span
-                        className={`text-lg md:text-xl font-black tracking-tight animate-pulse leading-tight ${surtTextColorClass}`}
-                      >
+                      <span className={`text-sm font-black tracking-tight animate-pulse ${surtTextColorClass}`}>
                         {ar.surtido.toLocaleString('es-MX')}
                       </span>
-                      <span className="text-[11px] font-extrabold text-red-600 dark:text-red-400 animate-pulse shrink-0">
-                        Restante: {(Number(ar.restante) || 0).toLocaleString('es-MX')}
+                      <span className="text-[10px] font-extrabold text-red-600 dark:text-red-400 shrink-0">
+                        Rest: {(Number(ar.restante) || 0).toLocaleString('es-MX')}
                       </span>
                     </div>
 
                     {showMoreDemandaDash && (
-                      <div className="space-y-0.5 pt-0.5 text-[10px]">
-                        <div className="font-extrabold uppercase text-slate-400">Surtiendo al momento</div>
-                        <div className="font-mono font-bold text-slate-700 dark:text-slate-200 truncate">
-                          {ar.recentRoutes?.length > 0 ? ar.recentRoutes.slice(-3).join(' · ') : ar.currentRoute}
-                        </div>
+                      <div className="text-[10px] font-mono font-bold text-slate-600 dark:text-slate-300 truncate">
+                        Ruta: {ar.recentRoutes?.length > 0 ? ar.recentRoutes.slice(-3).join(' · ') : ar.currentRoute}
                       </div>
                     )}
                   </div>
@@ -897,114 +991,110 @@ export default function DashboardTab({
               })}
             </div>
 
-            <div className="flex items-center justify-between pt-1.5 border-t border-slate-200/60 dark:border-slate-800/60">
+            <div className="flex items-center justify-between pt-1 border-t border-slate-200/60 dark:border-slate-800/60 shrink-0">
               <button
                 type="button"
                 onClick={() => setShowMoreDemandaDash((prev) => !prev)}
-                className="text-[11px] font-bold text-oxxoRed hover:underline"
+                className="text-[10px] font-bold text-oxxoRed hover:underline"
               >
                 {showMoreDemandaDash ? 'Mostrar menos' : 'Mostrar más'}
               </button>
-              <p className="text-[10px] text-slate-400">{formatLastUpdated(productionUpdatedAt)}</p>
+              <span className="text-[9px] text-slate-400">{formatLastUpdated(productionUpdatedAt)}</span>
             </div>
           </div>
+          {resizeHandles}
         </div>
       );
     }
 
     if (id === 'surtidores') {
       return (
-        <div key={id} className={wrapperClass}>
+        <div key={id} style={cardInlineStyle} className={wrapperClass} {...dragProps}>
           {controlsBar}
-          <div className="space-y-2 flex-1 flex flex-col justify-between">
+          <div className="space-y-1.5 flex-1 flex flex-col justify-between overflow-y-auto pr-0.5">
             <div>
               <div
                 onClick={() => setSidebarTab('asistencia')}
-                className="cursor-pointer pb-1.5 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between gap-2"
+                className="cursor-pointer pb-1 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between gap-2"
               >
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                <span className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
                   <Users className="w-3.5 h-3.5 text-emerald-600 shrink-0 ico-beat" />
                   Surtidores por área
                 </span>
-                <span className="px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-[10px] font-extrabold">
+                <span className="px-1.5 py-0.2 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-[9px] font-extrabold">
                   {activeCrewScope.isGeneral ? 'Todas' : activeCrewScope.crew}
                 </span>
               </div>
 
-              <div className="space-y-1.5 text-xs pt-2">
+              <div className="space-y-1 text-xs pt-1">
                 {dashboardPlantillaStats.porAreaResumen.map((arInfo) => (
                   <div
                     key={`surt-area-${arInfo.area}`}
-                    className="py-1.5 px-1 border-b last:border-b-0 border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between gap-2"
+                    className="py-1 border-b last:border-b-0 border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between gap-2"
                   >
                     <div>
-                      <div className="font-extrabold text-slate-800 dark:text-slate-100">{arInfo.area}</div>
+                      <div className="font-extrabold text-slate-800 dark:text-slate-100 text-xs">{arInfo.area}</div>
                       <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
-                        {arInfo.pctAsistencia}% asist. ·{' '}
+                        {arInfo.pctAsistencia}% ·{' '}
                         <span className={arInfo.completo ? 'text-emerald-600' : 'text-red-600'}>
                           {arInfo.completo ? 'Completo' : 'Incompleto'}
                         </span>
                       </div>
                     </div>
-                    <div className="text-2xl font-black text-emerald-600">{arInfo.surtidoresCount}</div>
+                    <div className="text-xl font-black text-emerald-600">{arInfo.surtidoresCount}</div>
                   </div>
                 ))}
               </div>
 
               {showMorePlantillaDash && (
-                <div className="pt-2 space-y-2 border-t border-slate-200/80 dark:border-slate-800/80 text-xs">
+                <div className="pt-1.5 space-y-1.5 border-t border-slate-200/80 dark:border-slate-800/80 text-[11px]">
                   {dashboardPlantillaStats.porAreaResumen.map((arInfo) => (
-                    <div key={`more-area-${arInfo.area}`} className="space-y-1">
-                      <div className="text-[10px] font-extrabold uppercase text-slate-600 dark:text-slate-300">
-                        {arInfo.area}
-                      </div>
+                    <div key={`more-area-${arInfo.area}`} className="space-y-0.5">
+                      <div className="text-[10px] font-extrabold uppercase text-slate-600 dark:text-slate-300">{arInfo.area}</div>
                       {arInfo.otrosEquiposArea.map((eq) => (
-                        <div key={`${arInfo.area}-${eq.equipo}`} className="flex items-center justify-between py-0.5 text-slate-700 dark:text-slate-200">
+                        <div key={`${arInfo.area}-${eq.equipo}`} className="flex items-center justify-between text-slate-700 dark:text-slate-200">
                           <span className="truncate">{eq.equipo}</span>
                           <span className="font-bold">{eq.count}</span>
                         </div>
                       ))}
-                      {arInfo.ausentesArea.length > 0 && (
-                        <div className="space-y-0.5 pl-2 border-l border-red-300">
-                          {arInfo.ausentesArea.map((a) => (
-                            <div key={a.id} className="flex items-center justify-between text-[11px] text-red-600">
-                              <span className="truncate">{a.nombre}</span>
-                              <span className="font-bold">{a.asistencia}</span>
-                            </div>
-                          ))}
+                      {arInfo.ausentesArea.map((a) => (
+                        <div key={a.id} className="flex items-center justify-between text-red-600 pl-1.5 border-l border-red-300">
+                          <span className="truncate">{a.nombre}</span>
+                          <span className="font-bold">{a.asistencia}</span>
                         </div>
-                      )}
+                      ))}
                     </div>
                   ))}
                 </div>
               )}
             </div>
 
-            <div className="pt-1.5 border-t border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between">
+            <div className="pt-1 border-t border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between shrink-0">
               <button
                 type="button"
                 onClick={() => setShowMorePlantillaDash((prev) => !prev)}
-                className="text-[11px] font-bold text-oxxoRed hover:underline"
+                className="text-[10px] font-bold text-oxxoRed hover:underline"
               >
                 {showMorePlantillaDash ? 'Mostrar menos' : 'Mostrar más'}
               </button>
-              <span className="text-[10px] text-slate-400">Pase de lista</span>
+              <span className="text-[9px] text-slate-400">Pase de lista</span>
             </div>
           </div>
+          {resizeHandles}
         </div>
       );
     }
 
     if (id === 'canastillas') {
       return (
-        <div key={id} className={wrapperClass}>
+        <div key={id} style={cardInlineStyle} className={wrapperClass} {...dragProps}>
           {controlsBar}
           <div
             onClick={() => setSidebarTab('canastillas')}
-            className="cursor-pointer space-y-2.5 flex-1 flex flex-col justify-between"
+            className="cursor-pointer space-y-2 flex-1 flex flex-col justify-between overflow-y-auto"
           >
             <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+              <span className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
                 <Package className="w-3.5 h-3.5 text-sky-600 shrink-0 ico-bounce" />
                 Canastillas
               </span>
@@ -1014,7 +1104,7 @@ export default function DashboardTab({
             </div>
 
             <div className="grid grid-cols-2 gap-2 text-xs my-auto">
-              <div className="rounded-lg border border-sky-300/70 dark:border-sky-800 bg-sky-50/70 dark:bg-sky-950/30 p-2.5 space-y-1">
+              <div className="rounded-lg border border-sky-300/70 dark:border-sky-800 bg-sky-50/70 dark:bg-sky-950/30 p-2 space-y-1">
                 <div className="text-[10px] font-black uppercase text-sky-700 dark:text-sky-300">Azul</div>
                 <div className="flex items-center justify-between text-[11px]">
                   <span className="text-emerald-700 dark:text-emerald-400 font-bold">Limpias:</span>
@@ -1026,7 +1116,7 @@ export default function DashboardTab({
                 </div>
               </div>
 
-              <div className="rounded-lg border border-amber-300/70 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 p-2.5 space-y-1">
+              <div className="rounded-lg border border-amber-300/70 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 p-2 space-y-1">
                 <div className="text-[10px] font-black uppercase text-amber-700 dark:text-amber-300">Amarilla</div>
                 <div className="flex items-center justify-between text-[11px]">
                   <span className="text-emerald-700 dark:text-emerald-400 font-bold">Limpias:</span>
@@ -1039,37 +1129,38 @@ export default function DashboardTab({
               </div>
             </div>
 
-            <div className="text-[10px] text-slate-400 pt-1 border-t border-slate-200/60 dark:border-slate-800/60">
-              {canastillasData?.sourceFile ? `Excel: ${canastillasData.sourceFile}` : 'Clic para gestionar inventario'}
+            <div className="text-[9px] text-slate-400 pt-1 border-t border-slate-200/60 dark:border-slate-800/60 shrink-0 truncate">
+              {canastillasData?.sourceFile ? `Excel: ${canastillasData.sourceFile}` : 'Clic para gestionar'}
             </div>
           </div>
+          {resizeHandles}
         </div>
       );
     }
 
     if (id === 'faltante') {
       return (
-        <div key={id} className={wrapperClass}>
+        <div key={id} style={cardInlineStyle} className={wrapperClass} {...dragProps}>
           {controlsBar}
-          <div className="space-y-2.5 flex-1 flex flex-col justify-between">
-            <div onClick={() => setSidebarTab('faltante')} className="cursor-pointer space-y-2">
+          <div className="space-y-2 flex-1 flex flex-col justify-between overflow-y-auto pr-0.5">
+            <div onClick={() => setSidebarTab('faltante')} className="cursor-pointer space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <span className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   <AlertTriangle className="w-3.5 h-3.5 text-oxxoRed shrink-0 ico-beat" />
                   Faltante operativo
                 </span>
-                <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-oxxoDark text-white">
+                <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-oxxoDark text-white">
                   {dashboardFaltanteInfo.scopeLabel}
                 </span>
               </div>
 
               <div className="flex items-baseline justify-between gap-2">
-                <div className="text-3xl md:text-4xl font-black tracking-tight text-slate-900 dark:text-white">
+                <div className="text-3xl font-black tracking-tight text-slate-900 dark:text-white">
                   <span className={dashboardFaltanteInfo.selectedShiftLines > 50 ? 'text-red-600 animate-pulse' : ''}>
                     {dashboardFaltanteInfo.selectedShiftLines.toLocaleString('es-MX')}
                   </span>
                 </div>
-                <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                <div className="text-[10px] font-bold text-slate-600 dark:text-slate-300">
                   3 turnos:{' '}
                   <span className="text-oxxoRed font-extrabold">
                     {dashboardFaltanteInfo.accumulated3Shifts.toLocaleString('es-MX')}
@@ -1077,7 +1168,7 @@ export default function DashboardTab({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-1.5 text-center">
+              <div className="grid grid-cols-3 gap-1 text-center">
                 {[
                   { key: 'cajas', label: 'Cajas' },
                   { key: 'piezas', label: 'Piezas' },
@@ -1085,7 +1176,7 @@ export default function DashboardTab({
                 ].map((arBox) => (
                   <div
                     key={`dash-lne-ar-${arBox.key}`}
-                    className="rounded-lg px-2 py-1 border border-slate-200/70 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40"
+                    className="rounded px-1.5 py-0.5 border border-slate-200/70 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40"
                   >
                     <div className="text-[9px] font-bold uppercase text-slate-400">{arBox.label}</div>
                     <div className="text-xs font-extrabold text-oxxoRed">
@@ -1097,7 +1188,7 @@ export default function DashboardTab({
             </div>
 
             {showMoreFaltanteDash && (
-              <div onClick={() => setSidebarTab('faltante')} className="cursor-pointer space-y-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-800/70 text-xs">
+              <div onClick={() => setSidebarTab('faltante')} className="cursor-pointer space-y-2 pt-2 border-t border-slate-200/70 dark:border-slate-800/70 text-xs">
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
                     <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
@@ -1200,40 +1291,41 @@ export default function DashboardTab({
               </div>
             )}
 
-            <div className="pt-1.5 border-t border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between">
+            <div className="pt-1 border-t border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between shrink-0">
               <button
                 type="button"
                 onClick={() => setShowMoreFaltanteDash((prev) => !prev)}
-                className="inline-flex items-center gap-1 text-[11px] font-bold text-oxxoRed hover:underline"
+                className="inline-flex items-center gap-1 text-[10px] font-bold text-oxxoRed hover:underline"
               >
                 {showMoreFaltanteDash ? (
                   <>
-                    <ChevronUp className="w-3.5 h-3.5" />
+                    <ChevronUp className="w-3 h-3" />
                     <span>Mostrar menos</span>
                   </>
                 ) : (
                   <>
-                    <ChevronDown className="w-3.5 h-3.5" />
+                    <ChevronDown className="w-3 h-3" />
                     <span>Mostrar más</span>
                   </>
                 )}
               </button>
-              <span className="text-[10px] text-slate-400">{formatLastUpdated(dashboardFaltanteInfo.updatedAt)}</span>
+              <span className="text-[9px] text-slate-400">{formatLastUpdated(dashboardFaltanteInfo.updatedAt)}</span>
             </div>
           </div>
+          {resizeHandles}
         </div>
       );
     }
 
     if (id === 'productividadTop') {
       return (
-        <div key={id} className={wrapperClass}>
+        <div key={id} style={cardInlineStyle} className={wrapperClass} {...dragProps}>
           {controlsBar}
-          <div className="space-y-2.5 flex-1 flex flex-col justify-between">
-            <div className="flex items-center justify-between gap-2 border-b border-slate-200/70 dark:border-slate-800/70 pb-2">
+          <div className="space-y-1.5 flex-1 flex flex-col justify-between overflow-y-auto pr-0.5">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-200/70 dark:border-slate-800/70 pb-1 shrink-0">
               <div
                 onClick={() => setSidebarTab('tendencia_productividad')}
-                className="cursor-pointer flex items-center gap-1.5 min-w-0"
+                className="cursor-pointer flex items-center gap-1 min-w-0"
               >
                 <TrendingUp className="w-3.5 h-3.5 text-emerald-600 shrink-0 ico-beat" />
                 <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200 truncate">
@@ -1241,8 +1333,8 @@ export default function DashboardTab({
                 </span>
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
-                <span className="px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-[10px] font-extrabold">
+              <div className="flex items-center gap-1 shrink-0">
+                <span className="px-1.5 py-0.2 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-[9px] font-extrabold">
                   {activeCrewScope.isGeneral ? 'Todas' : activeCrewScope.crew}
                 </span>
                 {onOpenConfigSection && (
@@ -1250,9 +1342,9 @@ export default function DashboardTab({
                     type="button"
                     onClick={() => onOpenConfigSection('productividad')}
                     title="Configurar tabla de incentivos semanales"
-                    className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 hover:text-oxxoRed"
+                    className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 hover:text-oxxoRed"
                   >
-                    <Sliders className="w-3.5 h-3.5" />
+                    <Sliders className="w-3 h-3" />
                   </button>
                 )}
               </div>
@@ -1261,36 +1353,36 @@ export default function DashboardTab({
             {!dashboardTopProductivity.latestDate ? (
               <div
                 onClick={() => setSidebarTab('tendencia_productividad')}
-                className="cursor-pointer py-5 text-center text-xs text-slate-400 my-auto"
+                className="cursor-pointer py-3 text-center text-xs text-slate-400 my-auto"
               >
-                Sin reporte de productividad cargado · Clic para subir Excel
+                Sin reporte cargado · Clic para subir Excel
               </div>
             ) : activeCrewScope.isGeneral ? (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] overflow-y-auto">
                 {TRIPULACION_SHIFTS.map((tr) => {
                   const list = dashboardTopProductivity.byCrew[tr] || [];
                   return (
-                    <div key={`top-crew-${tr}`} className="space-y-1 rounded-lg border border-slate-200/70 dark:border-slate-800 p-2 bg-slate-50/50 dark:bg-slate-950/30">
-                      <div className="text-[10px] font-black uppercase text-oxxoRed">{tr}</div>
+                    <div key={`top-crew-${tr}`} className="space-y-1 rounded-lg border border-slate-200/70 dark:border-slate-800 p-1.5 bg-slate-50/50 dark:bg-slate-950/30">
+                      <div className="text-[9px] font-black uppercase text-oxxoRed">{tr}</div>
                       {list.length === 0 ? (
-                        <div className="text-[11px] text-slate-400">Sin registros</div>
+                        <div className="text-[10px] text-slate-400">Sin registros</div>
                       ) : (
                         list.map((pk, i) => (
                           <div
                             key={pk.usuario}
-                            className="flex items-center justify-between gap-1.5 py-1 border-b last:border-b-0 border-slate-200/50 dark:border-slate-800/50"
+                            className="flex items-center justify-between gap-1 py-0.5 border-b last:border-b-0 border-slate-200/50 dark:border-slate-800/50"
                           >
                             <div className="truncate">
                               <span className="font-extrabold text-slate-800 dark:text-slate-100">
                                 {i + 1}. {pk.usuario}
                               </span>
                               {pk.earned ? (
-                                <span className="ml-1.5 px-1.5 py-0.2 rounded bg-emerald-600 text-white text-[9px] font-extrabold">
+                                <span className="ml-1 px-1 py-0.2 rounded bg-emerald-600 text-white text-[8px] font-extrabold">
                                   {pk.earned.reward}
                                 </span>
                               ) : pk.nextGoal ? (
-                                <span className="block text-[9px] text-slate-400">
-                                  Faltan {(Number(pk.nextGoal.minQty) - pk.weeklyTotal).toLocaleString('es-MX')} p/{pk.nextGoal.reward}
+                                <span className="block text-[8px] text-slate-400">
+                                  -{(Number(pk.nextGoal.minQty) - pk.weeklyTotal).toLocaleString('es-MX')} p/{pk.nextGoal.reward}
                                 </span>
                               ) : null}
                             </div>
@@ -1305,44 +1397,41 @@ export default function DashboardTab({
                 })}
               </div>
             ) : (
-              <div className="space-y-1.5 text-xs">
+              <div className="space-y-1 text-xs overflow-y-auto">
                 {dashboardTopProductivity.scopedList.length === 0 ? (
-                  <div className="py-3 text-center text-slate-400">
-                    Sin surtidores registrados en {activeCrewScope.crew}
+                  <div className="py-2 text-center text-slate-400">
+                    Sin surtidores en {activeCrewScope.crew}
                   </div>
                 ) : (
                   dashboardTopProductivity.scopedList.map((pk, i) => (
                     <div
                       key={pk.usuario}
-                      className="flex items-center justify-between gap-2 py-1.5 px-2.5 rounded-lg bg-white/80 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800"
+                      className="flex items-center justify-between gap-2 py-1 px-2 rounded bg-white/80 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800"
                     >
                       <div className="truncate">
                         <span className="font-extrabold text-slate-800 dark:text-slate-100">
                           {i + 1}. {pk.usuario}
                         </span>
                         {pk.earned ? (
-                          <span className="ml-2 px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-extrabold">
+                          <span className="ml-1.5 px-1.5 py-0.2 rounded bg-emerald-600 text-white text-[9px] font-extrabold">
                             Incentivo: {pk.earned.reward}
                           </span>
                         ) : pk.nextGoal ? (
-                          <span className="ml-2 text-[10px] font-semibold text-slate-500">
+                          <span className="ml-1.5 text-[9px] font-semibold text-slate-500">
                             Faltan {(Number(pk.nextGoal.minQty) - pk.weeklyTotal).toLocaleString('es-MX')} p/ {pk.nextGoal.reward}
                           </span>
                         ) : null}
                       </div>
-                      <div className="text-right shrink-0">
-                        <span className="font-mono font-black text-emerald-600">
-                          {pk.weeklyTotal.toLocaleString('es-MX')}
-                        </span>
-                        <span className="block text-[9px] text-slate-400">sem.</span>
-                      </div>
+                      <span className="font-mono font-black text-emerald-600 shrink-0">
+                        {pk.weeklyTotal.toLocaleString('es-MX')}
+                      </span>
                     </div>
                   ))
                 )}
               </div>
             )}
 
-            <div className="flex items-center justify-between pt-1 border-t border-slate-200/60 dark:border-slate-800/60 text-[10px] text-slate-400">
+            <div className="flex items-center justify-between pt-1 border-t border-slate-200/60 dark:border-slate-800/60 text-[9px] text-slate-400 shrink-0">
               <button
                 type="button"
                 onClick={() => setSidebarTab('tendencia_productividad')}
@@ -1350,35 +1439,35 @@ export default function DashboardTab({
               >
                 Ver detalle semanal
               </button>
-              <span>{dashboardTopProductivity.weekLabel || ''}</span>
+              <span className="truncate">{dashboardTopProductivity.weekLabel || ''}</span>
             </div>
           </div>
+          {resizeHandles}
         </div>
       );
     }
 
     if (id === 'cerradas') {
       return (
-        <div key={id} className={wrapperClass}>
+        <div key={id} style={cardInlineStyle} className={wrapperClass} {...dragProps}>
           {controlsBar}
-          <div className="space-y-1.5 flex-1 flex flex-col justify-between">
-            <div onClick={() => setSidebarTab('tiendas')} className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <div className="space-y-1 flex-1 flex flex-col justify-between overflow-y-auto pr-0.5">
+            <div onClick={() => setSidebarTab('tiendas')} className="cursor-pointer pb-1 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between">
+              <span className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 <Store className="w-3.5 h-3.5 text-oxxoRed shrink-0 ico-beat" />
                 Tiendas cerradas
               </span>
-              <div className="text-3xl font-extrabold text-oxxoRed mt-0.5">{dashboardStoresByShift.closedFiltered.length}</div>
-              <p className="text-[10px] text-slate-400">{formatLastUpdated(storesUpdatedAt)}</p>
+              <span className="text-xl font-extrabold text-oxxoRed">{dashboardStoresByShift.closedFiltered.length}</span>
             </div>
-            <div className="overflow-y-auto max-h-36 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-[11px] flex-1">
+            <div className="overflow-y-auto divide-y divide-slate-200/50 dark:divide-slate-800/50 text-[11px] flex-1">
               {dashboardStoresByShift.closedFiltered.length === 0 ? (
-                <div className="py-3 text-slate-400">Sin tiendas cerradas.</div>
+                <div className="py-2 text-slate-400">Sin tiendas cerradas.</div>
               ) : (
                 (showMoreClosedDash
                   ? dashboardStoresByShift.closedFiltered
                   : dashboardStoresByShift.closedFiltered.slice(0, 6)
                 ).map((st) => (
-                  <div key={st.id} className="py-1.5 flex items-center gap-2 truncate">
+                  <div key={st.id} className="py-1 flex items-center gap-1.5 truncate">
                     <span className="w-2 h-2 rounded-full bg-red-600 animate-pulse shrink-0" />
                     <span className="font-mono font-bold text-slate-800 dark:text-slate-100">{st.retek || '—'}</span>
                     <span className="text-slate-600 dark:text-slate-300 truncate">{st.tienda || '—'}</span>
@@ -1390,32 +1479,32 @@ export default function DashboardTab({
               <button
                 type="button"
                 onClick={() => setShowMoreClosedDash((prev) => !prev)}
-                className="text-[11px] font-bold text-oxxoRed hover:underline text-left pt-1"
+                className="text-[10px] font-bold text-oxxoRed hover:underline text-left pt-0.5 shrink-0"
               >
                 {showMoreClosedDash ? 'Mostrar menos' : 'Mostrar más'}
               </button>
             )}
           </div>
+          {resizeHandles}
         </div>
       );
     }
 
     if (id === 'aperturas') {
       return (
-        <div key={id} className={wrapperClass}>
+        <div key={id} style={cardInlineStyle} className={wrapperClass} {...dragProps}>
           {controlsBar}
-          <div className="space-y-1.5 flex-1 flex flex-col justify-between">
-            <div onClick={() => setSidebarTab('tiendas')} className="cursor-pointer pb-2 border-b border-slate-200/80 dark:border-slate-800/80">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <div className="space-y-1 flex-1 flex flex-col justify-between overflow-y-auto pr-0.5">
+            <div onClick={() => setSidebarTab('tiendas')} className="cursor-pointer pb-1 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between">
+              <span className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 <DoorOpen className="w-3.5 h-3.5 text-emerald-600 shrink-0 ico-beat" />
                 Aperturas pendientes
               </span>
-              <div className="text-3xl font-extrabold text-emerald-600 mt-0.5">{pendingOpenings.length}</div>
-              <p className="text-[10px] text-slate-400">{formatLastUpdated(storesUpdatedAt)}</p>
+              <span className="text-xl font-extrabold text-emerald-600">{pendingOpenings.length}</span>
             </div>
-            <div className="overflow-y-auto max-h-36 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-[11px] flex-1">
+            <div className="overflow-y-auto divide-y divide-slate-200/50 dark:divide-slate-800/50 text-[11px] flex-1">
               {pendingOpenings.length === 0 ? (
-                <div className="py-3 text-slate-400">Sin aperturas pendientes.</div>
+                <div className="py-2 text-slate-400">Sin aperturas pendientes.</div>
               ) : (
                 (showMoreOpeningsDash ? pendingOpenings : pendingOpenings.slice(0, 6)).map((op) => {
                   const hasDays = typeof op.diasRestantesEntrega === 'number';
@@ -1424,16 +1513,16 @@ export default function DashboardTab({
                   return (
                     <div
                       key={op.id}
-                      className={`flex items-center justify-between gap-2 py-1.5 ${
-                        isDayZero ? 'px-2 rounded bg-red-100/90 dark:bg-red-950/60 animate-pulse' : ''
+                      className={`flex items-center justify-between gap-1.5 py-1 ${
+                        isDayZero ? 'px-1.5 rounded bg-red-100/90 dark:bg-red-950/60 animate-pulse' : ''
                       }`}
                     >
                       <div className="truncate">
-                        <span className="font-mono font-bold mr-1.5 text-slate-800 dark:text-slate-100">{op.retek || '—'}</span>
+                        <span className="font-mono font-bold mr-1 text-slate-800 dark:text-slate-100">{op.retek || '—'}</span>
                         <span className="text-slate-600 dark:text-slate-300">{op.tienda || '—'}</span>
                       </div>
                       <span
-                        className={`rounded font-mono font-extrabold px-2 py-0.5 text-[10px] shrink-0 ${
+                        className={`rounded font-mono font-extrabold px-1.5 py-0.2 text-[9px] shrink-0 ${
                           isDayZero
                             ? 'bg-red-600 text-white'
                             : isUpcomingOrange
@@ -1452,44 +1541,44 @@ export default function DashboardTab({
               <button
                 type="button"
                 onClick={() => setShowMoreOpeningsDash((prev) => !prev)}
-                className="text-[11px] font-bold text-oxxoRed hover:underline text-left pt-1"
+                className="text-[10px] font-bold text-oxxoRed hover:underline text-left pt-0.5 shrink-0"
               >
                 {showMoreOpeningsDash ? 'Mostrar menos' : 'Mostrar más'}
               </button>
             )}
           </div>
+          {resizeHandles}
         </div>
       );
     }
 
     if (id === 'reintegros') {
       return (
-        <div key={id} className={wrapperClass}>
+        <div key={id} style={cardInlineStyle} className={wrapperClass} {...dragProps}>
           {controlsBar}
           <div
             onClick={() => setSidebarTab('reintegros')}
-            className="cursor-pointer flex-1 flex flex-col justify-between space-y-2"
+            className="cursor-pointer flex-1 flex flex-col justify-between space-y-1.5 overflow-y-auto"
           >
-            <div className="flex items-center justify-between border-b border-slate-200/70 dark:border-slate-800/70 pb-2">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                <RotateCcw className="w-3.5 h-3.5 text-amber-600 shrink-0 ico-spin" />
-                Pendientes por reintegrar
+            <div className="flex items-center justify-between border-b border-slate-200/70 dark:border-slate-800/70 pb-1">
+              <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 truncate">
+                <RotateCcw className="w-3 h-3 text-amber-600 shrink-0 ico-spin" />
+                Reintegrar
               </span>
-              <span className="text-2xl font-black text-amber-600">{dashboardReintegros.length}</span>
+              <span className="text-xl font-black text-amber-600">{dashboardReintegros.length}</span>
             </div>
 
-            <div className="space-y-1 max-h-36 overflow-y-auto text-xs divide-y divide-slate-200/60 dark:divide-slate-800/60 flex-1">
+            <div className="space-y-1 overflow-y-auto text-[11px] divide-y divide-slate-200/60 dark:divide-slate-800/60 flex-1">
               {dashboardReintegros.length === 0 ? (
-                <div className="py-3 text-[11px] text-slate-400">Sin tiendas pendientes por reintegrar.</div>
+                <div className="py-2 text-[10px] text-slate-400">Sin pendientes.</div>
               ) : (
                 dashboardReintegros.slice(0, 5).map((rt) => (
-                  <div key={rt.id} className="py-1.5 flex items-center justify-between gap-2">
-                    <div className="truncate">
-                      <span className="font-mono font-bold mr-1.5 text-slate-800 dark:text-slate-100">{rt.retek || '—'}</span>
-                      <span className="text-slate-600 dark:text-slate-300">{rt.tienda || '—'}</span>
-                    </div>
+                  <div key={rt.id} className="py-1 flex items-center justify-between gap-1">
+                    <span className="truncate font-mono font-bold text-slate-800 dark:text-slate-100">
+                      {rt.retek || rt.tienda || '—'}
+                    </span>
                     <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded font-mono text-[10px] font-extrabold shrink-0 ${
+                      className={`inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded font-mono text-[9px] font-extrabold shrink-0 ${
                         rt.elapsed.days >= 3
                           ? 'bg-red-600 text-white animate-pulse'
                           : rt.elapsed.days >= 1
@@ -1497,7 +1586,6 @@ export default function DashboardTab({
                           : 'bg-sky-100 text-sky-800'
                       }`}
                     >
-                      <Clock className="w-2.5 h-2.5" />
                       {rt.elapsed.label}
                     </span>
                   </div>
@@ -1505,6 +1593,7 @@ export default function DashboardTab({
               )}
             </div>
           </div>
+          {resizeHandles}
         </div>
       );
     }
@@ -1539,49 +1628,50 @@ export default function DashboardTab({
       }
 
       return (
-        <div key={id} className={wrapperClass}>
+        <div key={id} style={cardInlineStyle} className={wrapperClass} {...dragProps}>
           {controlsBar}
           <div
             onClick={() => setSidebarTab('wow')}
             className="cursor-pointer flex-1 flex flex-col justify-between"
           >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center justify-between gap-1.5">
+              <div className="flex items-center gap-1.5 min-w-0">
                 <Award className="w-4 h-4 text-emerald-600 shrink-0 ico-beat" />
-                <span className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 truncate">
+                <span className="text-[11px] font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 truncate">
                   Cumplimiento WOW
                 </span>
               </div>
-              <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-[9px] font-extrabold uppercase">
+              <span className="px-1.5 py-0.2 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-[9px] font-extrabold uppercase shrink-0">
                 {isGeneralWow ? 'General' : targetWowShift}
               </span>
             </div>
 
-            <div className="flex items-baseline justify-between pt-3 my-auto">
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+            <div className="flex items-baseline justify-between my-auto">
+              <span className="text-[10px] text-slate-500 dark:text-slate-400">
                 {wowTotalChecks > 0 ? `${wowCheckedCount}/${wowTotalChecks} checks` : 'Hábitos · Agenda · BBS'}
               </span>
-              <span className="text-4xl font-black tracking-tight text-emerald-600 dark:text-emerald-400">
+              <span className="text-3xl font-black tracking-tight text-emerald-600 dark:text-emerald-400">
                 {wowTeamPct}%
               </span>
             </div>
           </div>
+          {resizeHandles}
         </div>
       );
     }
 
     if (id === 'calendario') {
       return (
-        <div key={id} className={wrapperClass}>
+        <div key={id} style={cardInlineStyle} className={wrapperClass} {...dragProps}>
           {controlsBar}
-          <div className="space-y-2.5 flex-1 flex flex-col justify-between">
-            <div className="flex items-center justify-between gap-2">
-              <div onClick={() => setSidebarTab('calendario')} className="cursor-pointer flex items-center gap-1.5">
+          <div className="space-y-1.5 flex-1 flex flex-col justify-between overflow-y-auto">
+            <div className="flex items-center justify-between gap-2 shrink-0">
+              <div onClick={() => setSidebarTab('calendario')} className="cursor-pointer flex items-center gap-1.5 truncate">
                 <Calendar className="w-3.5 h-3.5 text-oxxoRed shrink-0 ico-beat" />
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200 truncate">
                   Calendario · {dashboardCalendarInfo.monthLabel}
                 </span>
-                <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                <span className="px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-[9px] font-bold text-slate-600 dark:text-slate-300">
                   {activeCrewScope.isGeneral ? 'Todas' : activeCrewScope.crew}
                 </span>
               </div>
@@ -1589,16 +1679,16 @@ export default function DashboardTab({
               <button
                 type="button"
                 onClick={() => setShowFullCalendarDash((prev) => !prev)}
-                className="inline-flex items-center gap-1 text-[11px] font-bold text-oxxoRed hover:underline"
+                className="inline-flex items-center gap-0.5 text-[10px] font-bold text-oxxoRed hover:underline shrink-0"
               >
                 {showFullCalendarDash ? (
                   <>
-                    <ChevronUp className="w-3.5 h-3.5" />
+                    <ChevronUp className="w-3 h-3" />
                     <span>Mostrar menos</span>
                   </>
                 ) : (
                   <>
-                    <ChevronDown className="w-3.5 h-3.5" />
+                    <ChevronDown className="w-3 h-3" />
                     <span>Mostrar más</span>
                   </>
                 )}
@@ -1606,12 +1696,12 @@ export default function DashboardTab({
             </div>
 
             {!showFullCalendarDash ? (
-              <div className="grid grid-cols-7 gap-1.5 text-center text-xs">
+              <div className="grid grid-cols-7 gap-1 text-center text-xs">
                 {dashboardCalendarInfo.weekDays.map((wd) => (
                   <div
                     key={wd.iso}
                     onClick={() => setSidebarTab('calendario')}
-                    className={`cursor-pointer rounded-lg border p-1.5 flex flex-col justify-between min-h-[68px] ${
+                    className={`cursor-pointer rounded-lg border p-1 flex flex-col justify-between min-h-[54px] ${
                       wd.isToday
                         ? 'border-oxxoRed bg-red-50/70 dark:bg-red-950/40 ring-1 ring-oxxoRed'
                         : wd.events.length > 0
@@ -1619,30 +1709,30 @@ export default function DashboardTab({
                         : 'border-slate-200/80 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40'
                     }`}
                   >
-                    <div className="text-[10px] font-bold uppercase text-slate-400">{wd.dayName}</div>
-                    <div className={`text-sm font-black font-mono ${wd.isToday ? 'text-oxxoRed' : 'text-slate-800 dark:text-slate-100'}`}>
+                    <div className="text-[9px] font-bold uppercase text-slate-400">{wd.dayName}</div>
+                    <div className={`text-xs font-black font-mono ${wd.isToday ? 'text-oxxoRed' : 'text-slate-800 dark:text-slate-100'}`}>
                       {wd.dayNum}
                     </div>
-                    <div className="space-y-0.5 mt-1">
-                      {wd.events.slice(0, 2).map((ev) => (
+                    <div className="space-y-0.5">
+                      {wd.events.slice(0, 1).map((ev) => (
                         <div
                           key={ev.id}
                           title={`${ev.nombre} · ${ev.tema}`}
-                          className="truncate text-[9px] font-extrabold px-1 py-0.2 rounded bg-emerald-600 text-white"
+                          className="truncate text-[8px] font-extrabold px-1 rounded bg-emerald-600 text-white"
                         >
                           {ev.nombre.split(' ')[0]}
                         </div>
                       ))}
-                      {wd.events.length > 2 && (
-                        <div className="text-[9px] font-bold text-emerald-700">+{wd.events.length - 2}</div>
+                      {wd.events.length > 1 && (
+                        <div className="text-[8px] font-bold text-emerald-700">+{wd.events.length - 1}</div>
                       )}
                     </div>
                   </div>
                 ))}
               </div>
             ) : (
-              <div className="space-y-1.5">
-                <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-extrabold uppercase text-slate-400">
+              <div className="space-y-1">
+                <div className="grid grid-cols-7 gap-1 text-center text-[9px] font-extrabold uppercase text-slate-400">
                   {['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'].map((d) => (
                     <div key={d}>{d}</div>
                   ))}
@@ -1650,12 +1740,12 @@ export default function DashboardTab({
                 <div className="grid grid-cols-7 gap-1 text-xs">
                   {dashboardCalendarInfo.monthCells.map((cell, idx) =>
                     !cell ? (
-                      <div key={`cal-emp-${idx}`} className="min-h-[46px] rounded bg-slate-100/40 dark:bg-slate-950/20" />
+                      <div key={`cal-emp-${idx}`} className="min-h-[40px] rounded bg-slate-100/40 dark:bg-slate-950/20" />
                     ) : (
                       <div
                         key={cell.iso}
                         onClick={() => setSidebarTab('calendario')}
-                        className={`cursor-pointer min-h-[46px] rounded border p-1 flex flex-col justify-between ${
+                        className={`cursor-pointer min-h-[40px] rounded border p-1 flex flex-col justify-between ${
                           cell.isToday
                             ? 'border-oxxoRed bg-red-50/70 dark:bg-red-950/40'
                             : cell.events.length > 0
@@ -1663,9 +1753,9 @@ export default function DashboardTab({
                             : 'border-slate-200/70 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40'
                         }`}
                       >
-                        <span className="font-mono text-[10px] font-extrabold">{cell.day}</span>
+                        <span className="font-mono text-[9px] font-extrabold">{cell.day}</span>
                         {cell.events.length > 0 && (
-                          <span className="truncate text-[9px] font-bold text-emerald-700 dark:text-emerald-300">
+                          <span className="truncate text-[8px] font-bold text-emerald-700 dark:text-emerald-300">
                             {cell.events.length} ev.
                           </span>
                         )}
@@ -1676,51 +1766,52 @@ export default function DashboardTab({
               </div>
             )}
 
-            <div className="pt-1.5 border-t border-slate-200/70 dark:border-slate-800/70 flex flex-wrap items-center gap-1.5 text-[11px]">
-              <span className="font-extrabold uppercase text-[10px] text-emerald-700 dark:text-emerald-400 mr-1">
-                Próximas vacaciones:
+            <div className="pt-1 border-t border-slate-200/70 dark:border-slate-800/70 flex flex-wrap items-center gap-1 text-[10px] shrink-0">
+              <span className="font-extrabold uppercase text-[9px] text-emerald-700 dark:text-emerald-400">
+                Vacaciones:
               </span>
               {dashboardCalendarInfo.upcomingVacations.length === 0 ? (
-                <span className="text-slate-400">Sin vacaciones próximas registradas</span>
+                <span className="text-slate-400">Sin próximas registradas</span>
               ) : (
-                dashboardCalendarInfo.upcomingVacations.slice(0, 5).map((v) => (
+                dashboardCalendarInfo.upcomingVacations.slice(0, 4).map((v) => (
                   <span
                     key={v.id}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-200 font-bold text-[10px]"
+                    className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-200 font-bold text-[9px]"
                   >
-                    <span>{v.nombre}</span>
-                    <span className="font-mono opacity-80">({v.date.slice(5)} · {v.tema})</span>
+                    <span>{v.nombre.split(' ')[0]}</span>
+                    <span className="font-mono opacity-80">({v.date.slice(5)})</span>
                   </span>
                 ))
               )}
             </div>
           </div>
+          {resizeHandles}
         </div>
       );
     }
 
     if (id === 'cerveza') {
       return (
-        <div key={id} className={wrapperClass}>
+        <div key={id} style={cardInlineStyle} className={wrapperClass} {...dragProps}>
           {controlsBar}
-          <div className="space-y-1.5 flex-1 flex flex-col justify-between">
-            <div onClick={() => setSidebarTab('tiendas')} className="cursor-pointer pb-1.5 border-b border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                <Beer className="w-3.5 h-3.5 text-amber-500 shrink-0 ico-beat" />
-                SAL sin cerveza
+          <div className="space-y-1 flex-1 flex flex-col justify-between overflow-y-auto">
+            <div onClick={() => setSidebarTab('tiendas')} className="cursor-pointer pb-1 border-b border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between">
+              <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
+                <Beer className="w-3 h-3 text-amber-500 shrink-0 ico-beat" />
+                Sin cerveza
               </span>
               <span className="text-xl font-extrabold text-amber-500">{dashboardStoresByShift.beerFiltered.length}</span>
             </div>
-            <div className="overflow-y-auto max-h-28 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-[11px] flex-1">
+            <div className="overflow-y-auto divide-y divide-slate-200/50 dark:divide-slate-800/50 text-[10px] flex-1">
               {dashboardStoresByShift.beerFiltered.length === 0 ? (
-                <div className="py-2 text-slate-400">Sin tiendas SAL sin cerveza.</div>
+                <div className="py-2 text-slate-400">Sin tiendas.</div>
               ) : (
                 dashboardStoresByShift.beerFiltered.map((b) => (
-                  <div key={b.id} className="py-1 flex items-center justify-between gap-2">
+                  <div key={b.id} className="py-1 flex items-center justify-between gap-1">
                     <span className="truncate font-mono font-bold text-slate-800 dark:text-slate-100">
-                      {b.retek || '—'} · <span className="font-sans font-normal">{b.tienda || '—'}</span>
+                      {b.retek || b.tienda || '—'}
                     </span>
-                    <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300 shrink-0">
+                    <span className="text-[9px] font-bold text-amber-700 dark:text-amber-300 shrink-0">
                       {b.estatus || ''}
                     </span>
                   </div>
@@ -1728,32 +1819,33 @@ export default function DashboardTab({
               )}
             </div>
           </div>
+          {resizeHandles}
         </div>
       );
     }
 
     if (id === 'topFne') {
       return (
-        <div key={id} className={wrapperClass}>
+        <div key={id} style={cardInlineStyle} className={wrapperClass} {...dragProps}>
           {controlsBar}
-          <div className="space-y-1.5 flex-1 flex flex-col justify-between">
-            <div onClick={() => setSidebarTab('tiendas')} className="cursor-pointer pb-1.5 border-b border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                <Award className="w-3.5 h-3.5 text-oxxoRed shrink-0 ico-beat" />
-                Tiendas TOP FNE
+          <div className="space-y-1 flex-1 flex flex-col justify-between overflow-y-auto">
+            <div onClick={() => setSidebarTab('tiendas')} className="cursor-pointer pb-1 border-b border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between">
+              <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
+                <Award className="w-3 h-3 text-oxxoRed shrink-0 ico-beat" />
+                TOP FNE
               </span>
               <span className="text-xl font-extrabold text-oxxoRed">{dashboardStoresByShift.topFneFiltered.length}</span>
             </div>
-            <div className="overflow-y-auto max-h-28 divide-y divide-slate-200/50 dark:divide-slate-800/50 text-[11px] flex-1">
+            <div className="overflow-y-auto divide-y divide-slate-200/50 dark:divide-slate-800/50 text-[10px] flex-1">
               {dashboardStoresByShift.topFneFiltered.length === 0 ? (
-                <div className="py-2 text-slate-400">Sin tiendas TOP FNE.</div>
+                <div className="py-2 text-slate-400">Sin tiendas.</div>
               ) : (
                 dashboardStoresByShift.topFneFiltered.map((fne) => (
-                  <div key={fne.id} className="py-1 flex items-center justify-between gap-2">
+                  <div key={fne.id} className="py-1 flex items-center justify-between gap-1">
                     <span className="truncate font-mono font-bold text-slate-800 dark:text-slate-100">
-                      {fne.retek || '—'} · <span className="font-sans font-normal">{fne.tienda || '—'}</span>
+                      {fne.retek || fne.tienda || '—'}
                     </span>
-                    <span className="text-[10px] font-bold text-slate-600 dark:text-slate-300 shrink-0">
+                    <span className="text-[9px] font-bold text-slate-600 dark:text-slate-300 shrink-0">
                       {fne.estatus || ''}
                     </span>
                   </div>
@@ -1761,6 +1853,7 @@ export default function DashboardTab({
               )}
             </div>
           </div>
+          {resizeHandles}
         </div>
       );
     }
@@ -1769,33 +1862,33 @@ export default function DashboardTab({
   };
 
   return (
-    <section className="space-y-3 relative">
-      {/* Banner superior de Relevantes + Botón Editar distribución */}
+    <section className="space-y-2 relative">
+      {/* Banner superior compacto de Relevantes + Botón Editar distribución */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         {dc.relevantes ? (
           <div
             onClick={() => setSidebarTab('relevantes')}
-            className={`cursor-pointer flex-1 rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white/85 dark:bg-slate-900/80 px-4 py-2 shadow-sm flex flex-wrap items-center justify-between gap-3 hover:border-oxxoRed transition ${
+            className={`cursor-pointer flex-1 rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white/85 dark:bg-slate-900/80 px-3.5 py-1.5 shadow-sm flex flex-wrap items-center justify-between gap-2 hover:border-oxxoRed transition ${
               focusedModuleId ? 'blur-sm opacity-40 pointer-events-none' : ''
             }`}
           >
-            <div className="flex items-center gap-2 shrink-0">
-              <Megaphone className="w-4 h-4 text-oxxoRed ico-beat" />
-              <span className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100">
+            <div className="flex items-center gap-1.5 shrink-0">
+              <Megaphone className="w-3.5 h-3.5 text-oxxoRed ico-beat" />
+              <span className="text-[11px] font-black uppercase tracking-wider text-slate-800 dark:text-slate-100">
                 Relevantes ({activeRelevantes.length})
               </span>
             </div>
 
-            <div className="flex-1 flex flex-wrap items-center gap-2 min-w-0">
+            <div className="flex-1 flex flex-wrap items-center gap-1.5 min-w-0">
               {activeRelevantes.length === 0 ? (
-                <span className="text-xs text-slate-400">
+                <span className="text-[11px] text-slate-400">
                   Sin temas relevantes activos · Clic para agregar
                 </span>
               ) : (
                 activeRelevantes.slice(0, 4).map((rel) => (
                   <div
                     key={rel.id}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border ${
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold border ${
                       rel.prioridad === 'alta'
                         ? 'bg-red-50 dark:bg-red-950/60 border-red-400 text-red-800 dark:text-red-200 animate-pulse'
                         : rel.prioridad === 'media'
@@ -1805,7 +1898,7 @@ export default function DashboardTab({
                   >
                     <span className="font-extrabold">{rel.titulo}</span>
                     {rel.detalle && (
-                      <span className="font-normal opacity-80 truncate max-w-[180px]">
+                      <span className="font-normal opacity-80 truncate max-w-[160px]">
                         · {rel.detalle}
                       </span>
                     )}
@@ -1818,13 +1911,12 @@ export default function DashboardTab({
           <div className="flex-1" />
         )}
 
-        {/* Controles de edición de tamaño/posición del Dashboard */}
         <div className="flex items-center gap-1.5 shrink-0">
           {focusedModuleId && (
             <button
               type="button"
               onClick={() => setFocusedModuleId(null)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold bg-oxxoRed text-white shadow-md"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-oxxoRed text-white shadow-md"
             >
               <X className="w-3.5 h-3.5" />
               <span>Mostrar todos</span>
@@ -1835,7 +1927,7 @@ export default function DashboardTab({
             <button
               type="button"
               onClick={handleResetLayout}
-              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-300"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-300"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Restablecer</span>
@@ -1848,7 +1940,7 @@ export default function DashboardTab({
               setFocusedModuleId(null);
               setEditMode((prev) => !prev);
             }}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold transition shadow-sm ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold transition shadow-sm ${
               editMode
                 ? 'bg-emerald-600 text-white'
                 : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800 hover:border-oxxoRed'
@@ -1869,9 +1961,12 @@ export default function DashboardTab({
         </div>
       </div>
 
-      {/* Rejilla modular personalizable de 12 columnas */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-3 items-stretch">
-        {visibleModules.map((mod, idx) => renderModuleCard(mod, idx))}
+      {/* Rejilla modular arrastrable y redimensionable (12 columnas, compacta para proyector/pantalla) */}
+      <div
+        ref={gridRef}
+        className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-2.5 items-stretch"
+      >
+        {visibleModules.map((mod) => renderModuleCard(mod))}
       </div>
     </section>
   );

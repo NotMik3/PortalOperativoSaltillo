@@ -16,19 +16,20 @@ export const DEFAULT_DASHBOARD_CARDS = {
   cerveza: true,
   topFne: true,
 };
+// Distribución compacta de 12 columnas pensada para verse completa en una sola pantalla o proyector
 export const DEFAULT_DASHBOARD_LAYOUT = [
-  { id: 'avance', span: 4, order: 0 },
-  { id: 'surtidores', span: 4, order: 1 },
-  { id: 'canastillas', span: 4, order: 2 },
-  { id: 'faltante', span: 6, order: 3 },
-  { id: 'productividadTop', span: 6, order: 4 },
-  { id: 'cerradas', span: 4, order: 5 },
-  { id: 'aperturas', span: 4, order: 6 },
-  { id: 'reintegros', span: 4, order: 7 },
-  { id: 'wow', span: 4, order: 8 },
-  { id: 'calendario', span: 8, order: 9 },
-  { id: 'cerveza', span: 6, order: 10 },
-  { id: 'topFne', span: 6, order: 11 },
+  { id: 'avance', span: 3, heightPx: 230, order: 0 },
+  { id: 'surtidores', span: 3, heightPx: 230, order: 1 },
+  { id: 'faltante', span: 3, heightPx: 230, order: 2 },
+  { id: 'canastillas', span: 3, heightPx: 230, order: 3 },
+  { id: 'productividadTop', span: 4, heightPx: 215, order: 4 },
+  { id: 'calendario', span: 5, heightPx: 215, order: 5 },
+  { id: 'wow', span: 3, heightPx: 215, order: 6 },
+  { id: 'cerradas', span: 3, heightPx: 185, order: 7 },
+  { id: 'aperturas', span: 3, heightPx: 185, order: 8 },
+  { id: 'reintegros', span: 2, heightPx: 185, order: 9 },
+  { id: 'cerveza', span: 2, heightPx: 185, order: 10 },
+  { id: 'topFne', span: 2, heightPx: 185, order: 11 },
 ];
 export const DEFAULT_PERSONALIZATION = {
   globalBlink: true,
@@ -77,7 +78,6 @@ export const DEFAULT_WOW_CONFIG = {
   includeSaturdayT1: true,
 };
 
-// Metas semanales de incentivo (total surtido en la semana Vie -> Jue)
 export const DEFAULT_INCENTIVE_TIERS = [
   { id: 'inc-1', minQty: 6000, reward: '$300' },
   { id: 'inc-2', minQty: 8000, reward: '$600' },
