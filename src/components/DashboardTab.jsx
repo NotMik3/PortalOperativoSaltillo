@@ -115,6 +115,7 @@ export default function DashboardTab({
   const [showMoreFaltanteDash, setShowMoreFaltanteDash] = useState(false);
   const [showFullCalendarDash, setShowFullCalendarDash] = useState(false);
   const [showMoreProdTopDash, setShowMoreProdTopDash] = useState(false);
+  const [showIncentiveCol, setShowIncentiveCol] = useState(true);
   const [prodViewMode, setProdViewMode] = useState('week'); // 'week' (Viernes a Jueves) | 'day' (día en curso)
 
   const formatLastUpdated = (isoStr) => {
@@ -745,7 +746,7 @@ export default function DashboardTab({
     const isBlurred = focusedModuleId !== null && !isFocused;
     const isDragTarget = editMode && dragOverId === id && draggedId !== id;
     const spanClass = isFocused
-      ? 'md:col-span-2 xl:col-span-12 ring-2 ring-oxxoRed shadow-2xl z-30'
+      ? 'fixed inset-3 sm:inset-6 md:inset-10 m-auto max-w-5xl max-h-[88vh] overflow-y-auto ring-2 ring-oxxoRed shadow-2xl z-50'
       : SPAN_CLASSES[modItem.span] || SPAN_CLASSES[3];
 
     const isExpandedModule =
@@ -1134,7 +1135,11 @@ export default function DashboardTab({
                     strokeDasharray={`${dirtyDash} ${circ}`}
                     strokeDashoffset={-cleanDash}
                     transform="rotate(-90 32 32)"
-                    className="transition-all duration-700"
+                    style={{
+                      '--pie-circ': `${circ}`,
+                      '--pie-target-offset': `${-cleanDash}`,
+                    }}
+                    className="pie-segment-animated pie-segment-secondary transition-all duration-700"
                   />
                   <circle
                     cx="32"
@@ -1145,7 +1150,11 @@ export default function DashboardTab({
                     strokeWidth="12"
                     strokeDasharray={`${cleanDash} ${circ}`}
                     transform="rotate(-90 32 32)"
-                    className="transition-all duration-700"
+                    style={{
+                      '--pie-circ': `${circ}`,
+                      '--pie-target-offset': '0',
+                    }}
+                    className="pie-segment-animated pie-segment-primary transition-all duration-700"
                   />
                 </>
               )}
@@ -1436,62 +1445,76 @@ export default function DashboardTab({
               </div>
             ) : (
               <div className="space-y-1 text-xs overflow-y-auto">
+                <div className="flex items-center justify-between gap-2 pb-1">
+                  <div className={`grid flex-1 items-center gap-2 text-[10px] text-slate-500 dark:text-slate-400 ${showIncentiveCol ? 'grid-cols-12' : 'grid-cols-12'}`}>
+                    <span className={showIncentiveCol ? 'col-span-6' : 'col-span-8'}>Nombre</span>
+                    <span className={showIncentiveCol ? 'col-span-3 text-right' : 'col-span-4 text-right'}>Piezas</span>
+                    {showIncentiveCol && <span className="col-span-3 text-right">Incentivo</span>}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setShowIncentiveCol((prev) => !prev);
+                    }}
+                    className="px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-700 text-[9px] text-slate-600 dark:text-slate-300 hover:border-oxxoRed shrink-0"
+                  >
+                    {showIncentiveCol ? 'Ocultar incentivo' : 'Ver incentivo'}
+                  </button>
+                </div>
+
                 {dashboardTopProductivity.scopedList.length === 0 ? (
                   <div className="py-2 text-center text-slate-400">
                     Sin surtidores registrados
                   </div>
                 ) : (
-                  <>
-                    {(showMoreProdTopDash || isFocused
-                      ? dashboardTopProductivity.scopedList
-                      : dashboardTopProductivity.scopedList.slice(0, 5)
-                    ).map((pk, i) => {
-                      const medalEmoji =
-                        i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i < 5 ? '🏅' : '•';
-                      const rowHighlight =
-                        i === 0
-                          ? 'bg-amber-50/90 dark:bg-amber-950/35 border-amber-300 dark:border-amber-700'
-                          : i === 1
-                          ? 'bg-slate-100/90 dark:bg-slate-800/60 border-slate-300 dark:border-slate-700'
-                          : i === 2
-                          ? 'bg-orange-50/80 dark:bg-orange-950/30 border-orange-300 dark:border-orange-800'
-                          : 'bg-white/80 dark:bg-slate-950/50 border-slate-200/70 dark:border-slate-800';
-                      return (
-                        <div
-                          key={pk.usuario}
-                          className={`flex items-center justify-between gap-2 py-1 px-2 rounded-lg border transition ${rowHighlight}`}
-                        >
-                          <div className="flex items-center gap-1.5 truncate">
+                  (showMoreProdTopDash || isFocused
+                    ? dashboardTopProductivity.scopedList
+                    : dashboardTopProductivity.scopedList.slice(0, 3)
+                  ).map((pk, i) => {
+                    const hasMedal = i < 3;
+                    const medalEmoji = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : '';
+                    const incText = pk.earned
+                      ? pk.earned.reward
+                      : pk.nextGoal
+                      ? `Faltan ${(Number(pk.nextGoal.minQty) - pk.weeklyTotal).toLocaleString('es-MX')} p/${pk.nextGoal.reward}`
+                      : '—';
+
+                    return (
+                      <div
+                        key={pk.usuario}
+                        className="grid grid-cols-12 items-center gap-2 py-1 px-2 rounded-lg border border-slate-200/70 dark:border-slate-800 bg-white/80 dark:bg-slate-950/50"
+                      >
+                        <div className={`flex items-center gap-1.5 truncate ${showIncentiveCol ? 'col-span-6' : 'col-span-8'}`}>
+                          {hasMedal && (
                             <span className="medal-badge-anim text-sm shrink-0" aria-hidden="true">
                               {medalEmoji}
                             </span>
-                            <span className="font-extrabold text-slate-800 dark:text-slate-100 truncate">
-                              {i + 1}. {pk.usuario}
-                            </span>
-                            {pk.earned ? (
-                              <span className="ml-1 px-1.5 py-0.2 rounded bg-emerald-600 text-white text-[9px] font-extrabold shrink-0">
-                                {pk.earned.reward}
-                              </span>
-                            ) : pk.nextGoal ? (
-                              <span className="hidden sm:inline ml-1 text-[9px] font-semibold text-slate-500 truncate">
-                                Faltan {(Number(pk.nextGoal.minQty) - pk.weeklyTotal).toLocaleString('es-MX')} p/ {pk.nextGoal.reward}
-                              </span>
-                            ) : null}
-                          </div>
-                          <span className="font-mono font-black text-emerald-600 shrink-0">
-                            {pk.weeklyTotal.toLocaleString('es-MX')}
+                          )}
+                          <span className="text-slate-800 dark:text-slate-100 truncate">
+                            {i + 1}. {pk.usuario}
                           </span>
                         </div>
-                      );
-                    })}
-                  </>
+
+                        <div className={`text-right font-mono text-emerald-600 truncate ${showIncentiveCol ? 'col-span-3' : 'col-span-4'}`}>
+                          {pk.weeklyTotal.toLocaleString('es-MX')}
+                        </div>
+
+                        {showIncentiveCol && (
+                          <div className="col-span-3 text-right text-[10px] text-slate-700 dark:text-slate-200 truncate">
+                            {incText}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
                 )}
               </div>
             )}
 
             <div className="flex items-center justify-between pt-1 border-t border-slate-200/60 dark:border-slate-800/60 text-[9px] text-slate-400 shrink-0">
               <div className="flex items-center gap-2">
-                {dashboardTopProductivity.scopedList.length > 5 && (
+                {dashboardTopProductivity.scopedList.length > 3 && (
                   <button
                     type="button"
                     onClick={(e) => {
@@ -1500,7 +1523,7 @@ export default function DashboardTab({
                     }}
                     className="font-extrabold text-oxxoRed hover:underline"
                   >
-                    {showMoreProdTopDash ? 'Mostrar menos' : `Mostrar más (${dashboardTopProductivity.scopedList.length - 5})`}
+                    {showMoreProdTopDash ? 'Mostrar menos' : `Mostrar más (${dashboardTopProductivity.scopedList.length - 3})`}
                   </button>
                 )}
                 <button
@@ -2067,6 +2090,13 @@ export default function DashboardTab({
           </button>
         </div>
       </div>
+
+      {focusedModuleId && (
+        <div
+          onClick={() => setFocusedModuleId(null)}
+          className="fixed inset-0 bg-black/55 backdrop-blur-sm z-40"
+        />
+      )}
 
       {/* Rejilla modular ordenada (grid-flow-row-dense mantiene acomodo compacto sin huecos) */}
       <div

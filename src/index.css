@@ -556,3 +556,59 @@ body {
   justify-content: center;
   animation: medalFloatGlow 2.4s ease-in-out infinite;
 }
+
+/* === GRÁFICOS DE PASTEL INTEGRADOS A LA ANIMACIÓN GENERAL DE GRÁFICAS === */
+@keyframes pieSliceSweep {
+  0% {
+    stroke-dashoffset: var(--pie-circ, 150.8);
+    opacity: 0.35;
+  }
+  100% {
+    stroke-dashoffset: var(--pie-target-offset, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes pieChartPulse {
+  0%, 100% {
+    transform: scale(1) rotate(0deg);
+  }
+  50% {
+    transform: scale(1.04) rotate(2deg);
+  }
+}
+
+.canastillas-pie-anim,
+.chart-pie-animated {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pieChartPulse 3.2s ease-in-out infinite;
+}
+
+.pie-segment-animated {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pieSliceSweep 0.85s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+[data-palette='full-rgb-led'] .pie-segment-primary {
+  stroke: var(--color-primary) !important;
+  filter: drop-shadow(0 0 6px var(--rgb-glow-a));
+}
+[data-palette='full-rgb-led'] .pie-segment-secondary {
+  stroke: var(--color-secondary) !important;
+  filter: drop-shadow(0 0 6px var(--rgb-glow-b));
+}
+
+[data-blink='off'] .canastillas-pie-anim,
+[data-blink='off'] .chart-pie-animated {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .canastillas-pie-anim,
+  .chart-pie-animated,
+  .pie-segment-animated {
+    animation: none !important;
+  }
+}
