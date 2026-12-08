@@ -143,7 +143,7 @@ function parseDailyProductivityWorkbook(workbook, fallbackDate) {
       low.includes('nombre')
     ) {
       userCol = idx;
-    } else if (low === 'fecha' || low.includes('fecha') || low === 'date') {
+    } else if (low === 'fecha' || low.includes('fecha') || low === 'date' || low === 'día' || low === 'dia') {
       dateCol = idx;
     } else if (low === 'total' || low.startsWith('total ')) {
       totalCol = idx;
@@ -248,7 +248,7 @@ function parseDailyProductivityWorkbook(workbook, fallbackDate) {
   }
 
   if (entries.length === 0) {
-    throw new Error('No se encontraron filas de surtidores en el archivo Excel.');
+    throw new Error('No se encontraron filas de surtidores en el archivo Excel. Revisa que la primera columna tenga usuarios/surtidores.');
   }
 
   return entries;
@@ -423,9 +423,14 @@ export default function TendenciaProductividadTab({
   const activeDayEntry = useMemo(() => {
     if (!rawActiveDayEntry) return null;
     if (isGeneralScope) return rawActiveDayEntry;
-    const filteredPickers = (rawActiveDayEntry.pickers || []).filter(
+    const allPickers = rawActiveDayEntry.pickers || [];
+    const matchedCrewPickers = allPickers.filter(
       (pk) => resolvePickerCrew(pk.usuario) === activeCrewName
     );
+    const hasCrewStaffInRoster = (staffList || []).some(
+      (s) => (s.turno || 'Tripulacion A') === activeCrewName
+    );
+    const filteredPickers = hasCrewStaffInRoster ? matchedCrewPickers : allPickers;
     const totalGeneral = filteredPickers.reduce((s, p) => s + (Number(p.total) || 0), 0);
     const promedioGeneral =
       filteredPickers.length > 0

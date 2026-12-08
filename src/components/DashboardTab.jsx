@@ -623,12 +623,16 @@ export default function DashboardTab({
       .sort((a, b) => b.weeklyTotal - a.weeklyTotal)
       .slice(0, 6);
 
-    const scopedList = activeCrewScope.isGeneral
-      ? generalTopList
-      : allUsers
-          .filter((x) => x.crew === activeCrewScope.crew)
-          .sort((a, b) => b.weeklyTotal - a.weeklyTotal)
-          .slice(0, 6);
+    const hasCrewInRoster = (staffList || []).some(
+      (s) => (s.turno || 'Tripulacion A') === activeCrewScope.crew
+    );
+    const scopedList =
+      activeCrewScope.isGeneral || !hasCrewInRoster
+        ? generalTopList
+        : allUsers
+            .filter((x) => x.crew === activeCrewScope.crew)
+            .sort((a, b) => b.weeklyTotal - a.weeklyTotal)
+            .slice(0, 6);
 
     return {
       latestDate: latestDay.date || '',
