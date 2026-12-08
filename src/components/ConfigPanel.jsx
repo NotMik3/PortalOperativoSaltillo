@@ -31,7 +31,7 @@ import { DEFAULT_STORES_COMMENTS_CATALOG } from '../utils/storesProcessor';
 import { DEFAULT_SHIFTS_CONFIG } from '../utils/shiftUtils';
 import { DEFAULT_WOW_CONFIG } from '../config/defaults';
 import { FESTIVITY_OPTIONS } from './FestivityOverlay';
-import { DEFAULT_CEDIS_LIST, DEFAULT_DASHBOARD_CARDS, DEFAULT_PERSONALIZATION, COLOR_PALETTES, DEFAULT_AVANCE_RULES, DEFAULT_INCENTIVE_TIERS, PALETTE_BASE_COLORS } from '../config/defaults';
+import { DEFAULT_CEDIS_LIST, DEFAULT_DASHBOARD_CARDS, DEFAULT_PERSONALIZATION, COLOR_PALETTES, DEFAULT_AVANCE_RULES, DEFAULT_INCENTIVE_TIERS, TRIPULACION_SHIFTS, DEFAULT_SHIFT_CREWS, PALETTE_BASE_COLORS } from '../config/defaults';
 export { DEFAULT_CEDIS_LIST, DEFAULT_DASHBOARD_CARDS, DEFAULT_PERSONALIZATION, COLOR_PALETTES, DEFAULT_AVANCE_RULES };
 
 
@@ -89,6 +89,8 @@ export default function ConfigPanel({
   avanceRules = DEFAULT_AVANCE_RULES,
   onUpdateAvanceRules,
   shiftsConfig = DEFAULT_SHIFTS_CONFIG,
+  shiftCrews = DEFAULT_SHIFT_CREWS,
+  onUpdateShiftCrews,
   onUpdateShiftsConfig,
   darkMode = false,
   onToggleDarkMode,
@@ -127,6 +129,7 @@ export default function ConfigPanel({
   const [newRuleColor, setNewRuleColor] = useState('amber');
   const [newRuleBlink, setNewRuleBlink] = useState(true);
   const [localShifts, setLocalShifts] = useState(shiftsConfig);
+  const [localShiftCrews, setLocalShiftCrews] = useState(() => ({ ...DEFAULT_SHIFT_CREWS, ...(shiftCrews || {}) }));
   const [savedNotice, setSavedNotice] = useState('');
 
   // WOW config local state
@@ -226,6 +229,10 @@ export default function ConfigPanel({
         : DEFAULT_SHIFTS_CONFIG
     );
   }, [shiftsConfig]);
+
+  useEffect(() => {
+    setLocalShiftCrews({ ...DEFAULT_SHIFT_CREWS, ...(shiftCrews || {}) });
+  }, [shiftCrews]);
 
   useEffect(() => {
     setPiezasText((config.piezas || []).join('\n'));
@@ -329,6 +336,9 @@ export default function ConfigPanel({
     }
     if (onUpdateShiftsConfig) {
       onUpdateShiftsConfig(localShifts);
+    }
+    if (onUpdateShiftCrews) {
+      onUpdateShiftCrews(localShiftCrews);
     }
     triggerNotice('Cambios guardados');
   };
@@ -1556,6 +1566,28 @@ export default function ConfigPanel({
                         className="w-full px-2 py-1.5 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900"
                       />
                     </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      Tripulación asignada al turno
+                    </label>
+                    <select
+                      value={localShiftCrews?.[shift.id] || DEFAULT_SHIFT_CREWS[shift.id] || 'Tripulacion A'}
+                      onChange={(e) =>
+                        setLocalShiftCrews((prev) => ({
+                          ...(prev || DEFAULT_SHIFT_CREWS),
+                          [shift.id]: e.target.value,
+                        }))
+                      }
+                      className="w-full px-2.5 py-1.5 text-xs font-bold border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-oxxoRed"
+                    >
+                      {TRIPULACION_SHIFTS.map((tr) => (
+                        <option key={tr} value={tr}>
+                          {tr}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
               ))}

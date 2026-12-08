@@ -21,6 +21,8 @@ import {
   Package,
   Megaphone,
   RotateCcw,
+  Menu,
+  X,
 } from 'lucide-react';
 import { pickExcelWithHandle, readFileFromSavedHandle, removeFileHandle, supportsFileSystemAccess } from './utils/fileHandleStore';
 import { useAppData } from './data/useAppData';
@@ -95,6 +97,7 @@ export default function App() {
   const [sidebarTab, setSidebarTab] = useState('dashboard');
   const [configInitialSection, setConfigInitialSection] = useState('cedis');
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
   const [activeHistoryId, setActiveHistoryId] = useState(null);
   const [baseRecords, setBaseRecords] = useState(null);
@@ -102,6 +105,22 @@ export default function App() {
   const [activeShift, setActiveShift] = useState(() =>
     getShiftFromDate(new Date(), DEFAULT_SHIFTS_CONFIG)
   );
+  const manualShiftSelectedRef = useRef(false);
+
+  useEffect(() => {
+    if (!manualShiftSelectedRef.current) {
+      setActiveShift(getShiftFromDate(new Date(), shiftsConfig));
+    }
+  }, [shiftsConfig]);
+
+  // Sincroniza la tripulación activa con el turno actual
+  useEffect(() => {
+    if (!activeShift?.isGeneral) {
+      const assignedCrew =
+        shiftCrews?.[activeShift.id] || DEFAULT_SHIFT_CREWS[activeShift.id] || 'Tripulacion A';
+      setPlantillaTurno(assignedCrew);
+    }
+  }, [activeShift, shiftCrews]);
   const [reports, setReports] = useState(null);
   const [lneSubTab, setLneSubTab] = useState('piezas');
   const [error, setError] = useState('');
@@ -760,6 +779,7 @@ export default function App() {
   };
 
   const handleShiftChange = (shiftId) => {
+    manualShiftSelectedRef.current = true;
     const found = shiftOptions.find((s) => s.id === shiftId);
     if (!found) return;
     setActiveShift(found);
@@ -804,13 +824,23 @@ export default function App() {
       />
 
       <header className="bg-oxxoRed text-white shadow-md transition-colors">
-        <div className="w-full px-4 md:px-6 py-3 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
+        <div className="w-full px-3.5 md:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 md:gap-3.5 min-w-0 flex-1">
+            {/* Botón para abrir barra lateral en celular */}
+            <button
+              type="button"
+              onClick={() => setMobileDrawerOpen((prev) => !prev)}
+              aria-label="Abrir barra lateral de módulos"
+              className="md:hidden inline-flex items-center justify-center p-2 rounded-lg bg-black/25 hover:bg-black/40 text-white shrink-0"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+
             <button
               type="button"
               onClick={() => setSidebarTab('dashboard')}
               title="Ir al Dashboard"
-              className="cursor-pointer focus:outline-none"
+              className="hidden md:block cursor-pointer focus:outline-none shrink-0"
             >
               <img
                 src="/logo-oxxo.png"
@@ -818,13 +848,15 @@ export default function App() {
                 className="h-10 w-auto rounded shadow-sm bg-white p-0.5"
               />
             </button>
-            <div>
-              <div className="text-xs font-bold text-oxxoYellow">
+
+            <div className="min-w-0">
+              <div className="hidden md:block text-xs font-bold text-oxxoYellow">
                 {currentTabTitle}
               </div>
-              <h1 className="text-base md:text-lg font-extrabold tracking-tight leading-tight uppercase">
-                PORTAL OPERACIONES {displayCedis}
+              <h1 className="text-sm sm:text-base md:text-lg font-extrabold tracking-tight leading-tight uppercase truncate">
+                PORTAL OPERATIVO {displayCedis}
               </h1>
+
               <div className="flex flex-wrap items-center gap-2 mt-1">
                 <span className="inline-flex items-center gap-1.5 text-xs bg-black/35 border border-white/20 text-white px-2.5 py-1 rounded-lg font-extrabold shadow-sm">
                   <Clock className="w-3.5 h-3.5 text-oxxoYellow" />
@@ -843,7 +875,7 @@ export default function App() {
                 </span>
 
                 {!activeShift?.isGeneral ? (
-                  <span className="inline-flex items-center gap-1.5 text-xs bg-oxxoYellow text-slate-900 px-2.5 py-1 rounded-lg font-black shadow-sm">
+                  <span className="hidden md:inline-flex items-center gap-1.5 text-xs bg-oxxoYellow text-slate-900 px-2.5 py-1 rounded-lg font-black shadow-sm">
                     <Users className="w-3.5 h-3.5 text-oxxoRed" />
                     <select
                       value={shiftCrews?.[activeShift.id] || DEFAULT_SHIFT_CREWS[activeShift.id] || 'Tripulacion A'}
@@ -866,14 +898,14 @@ export default function App() {
                     </select>
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1.5 text-xs bg-oxxoYellow text-slate-900 px-2.5 py-1 rounded-lg font-black uppercase tracking-wide shadow-sm">
+                  <span className="hidden md:inline-flex items-center gap-1.5 text-xs bg-oxxoYellow text-slate-900 px-2.5 py-1 rounded-lg font-black uppercase tracking-wide shadow-sm">
                     <Users className="w-3.5 h-3.5 text-oxxoRed" />
                     <span>Todas las tripulaciones</span>
                   </span>
                 )}
 
                 {fileName && sidebarTab === 'faltante' && (
-                  <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-red-100">
+                  <span className="hidden lg:inline-flex items-center gap-1 text-[11px] text-red-100">
                     <FileSpreadsheet className="w-3 h-3 text-oxxoYellow" />
                     {fileName}
                   </span>
@@ -882,7 +914,7 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="hidden md:flex flex-wrap items-center gap-2">
             {refreshNotice && (
               <span className="text-[11px] font-bold bg-emerald-600 text-white px-2.5 py-1.5 rounded-lg shadow-sm">
                 {refreshNotice}
@@ -942,54 +974,76 @@ export default function App() {
         </div>
       </header>
 
-      {/* Barra de navegación rápida para móvil */}
-      <nav
-        aria-label="Navegación móvil"
-        className="md:hidden bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-2.5 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar sticky top-0 z-30 shadow-sm"
-      >
-        {[
-          { id: 'dashboard', label: 'Dashboard' },
-          { id: 'wow', label: 'WOW' },
-          { id: 'relevantes', label: 'Relevantes' },
-          { id: 'produccion', label: 'Producción' },
-          { id: 'faltante', label: 'Faltante' },
-          { id: 'tiendas', label: 'Tiendas' },
-          { id: 'reintegros', label: 'Reintegros' },
-          { id: 'canastillas', label: 'Canastillas' },
-          { id: 'asistencia', label: 'Asistencia' },
-          { id: 'calendario', label: 'Calendario' },
-          { id: 'tendencia_productividad', label: 'Productividad' },
-          { id: 'config', label: 'Configuración' },
-        ].map((navItem) => {
-          const isAct = sidebarTab === navItem.id;
-          return (
-            <button
-              key={`mob-nav-${navItem.id}`}
-              type="button"
-              onClick={() => {
-                if (navItem.id === 'config') {
-                  const sectionMap = {
-                    produccion: 'avance',
-                    tiendas: 'tiendas',
-                    faltante: 'faltante',
-                    wow: 'wow',
-                    tendencia_productividad: 'productividad',
-                  };
-                  setConfigInitialSection(sectionMap[sidebarTab] || 'cedis');
-                }
-                setSidebarTab(navItem.id);
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-extrabold whitespace-nowrap transition shrink-0 ${
-                isAct
-                  ? 'bg-oxxoRed text-white shadow-sm'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
-              }`}
-            >
-              {navItem.label}
-            </button>
-          );
-        })}
-      </nav>
+      {/* Barra lateral deslizable en celular */}
+      {mobileDrawerOpen && (
+        <div className="md:hidden fixed inset-0 z-50 flex">
+          <div
+            onClick={() => setMobileDrawerOpen(false)}
+            className="fixed inset-0 bg-black/50 backdrop-blur-[1px]"
+          />
+          <aside className="relative w-64 max-w-[80vw] bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 h-full shadow-2xl p-4 flex flex-col justify-between overflow-y-auto z-10">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between pb-2.5 mb-2 border-b border-slate-200 dark:border-slate-800">
+                <span className="text-xs font-black uppercase tracking-wider text-oxxoRed">
+                  Módulos
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMobileDrawerOpen(false)}
+                  aria-label="Cerrar barra lateral"
+                  className="p-1 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {[
+                { id: 'dashboard', label: 'Dashboard' },
+                { id: 'asistencia', label: 'Asistencia' },
+                { id: 'calendario', label: 'Calendario' },
+                { id: 'tendencia_productividad', label: 'Tendencia productividad' },
+                { id: 'wow', label: 'Cumplimiento WOW' },
+                { id: 'faltante', label: 'Faltante operativo' },
+                { id: 'relevantes', label: 'Relevantes' },
+                { id: 'tiendas', label: 'Aperturas / tiendas cerradas' },
+                { id: 'produccion', label: 'Avance de producción' },
+                { id: 'canastillas', label: 'Inventario de canastillas' },
+                { id: 'reintegros', label: 'Pendientes por reintegrar' },
+                { id: 'config', label: 'Configuración' },
+              ].map((mItem) => {
+                const active = sidebarTab === mItem.id;
+                return (
+                  <button
+                    key={`drawer-mob-${mItem.id}`}
+                    type="button"
+                    onClick={() => {
+                      if (mItem.id === 'config') {
+                        const sectionMap = {
+                          produccion: 'avance',
+                          tiendas: 'tiendas',
+                          faltante: 'faltante',
+                          wow: 'wow',
+                          tendencia_productividad: 'productividad',
+                        };
+                        setConfigInitialSection(sectionMap[sidebarTab] || 'cedis');
+                      }
+                      setSidebarTab(mItem.id);
+                      setMobileDrawerOpen(false);
+                    }}
+                    className={`w-full text-left px-3 py-2.5 rounded-xl text-xs font-extrabold transition ${
+                      active
+                        ? 'bg-oxxoRed text-white shadow-sm'
+                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-800'
+                    }`}
+                  >
+                    {mItem.label}
+                  </button>
+                );
+              })}
+            </div>
+          </aside>
+        </div>
+      )}
 
       <div className="flex-1 flex flex-col md:flex-row relative">
         <aside
@@ -1660,6 +1714,7 @@ export default function App() {
               onUpdateAvanceRules={setAvanceRules}
               shiftsConfig={shiftsConfig}
               shiftCrews={shiftCrews}
+              onUpdateShiftCrews={setShiftCrews}
               onUpdateShiftsConfig={handleUpdateShiftsConfig}
               darkMode={darkMode}
               onToggleDarkMode={setDarkMode}
