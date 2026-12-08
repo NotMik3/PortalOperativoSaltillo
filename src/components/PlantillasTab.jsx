@@ -14,7 +14,7 @@ import {
   Check,
   X,
 } from 'lucide-react';
-import { WORK_AREAS, TRIPULACION_SHIFTS, DEFAULT_TEAMS_BY_AREA, DEFAULT_STAFF } from '../config/defaults';
+import { WORK_AREAS, TRIPULACION_SHIFTS, DEFAULT_SHIFT_CREWS, DEFAULT_TEAMS_BY_AREA, DEFAULT_STAFF } from '../config/defaults';
 import { useSyncedState } from '../data/useSyncedState';
 import { KEYS, opts } from '../data/storageKeys';
 export { WORK_AREAS, TRIPULACION_SHIFTS, DEFAULT_TEAMS_BY_AREA, DEFAULT_STAFF };
@@ -66,6 +66,8 @@ function getTopicBlinkClass(topicName) {
 
 export default function PlantillasTab({
   viewMode = 'all',
+  activeShift = null,
+  shiftCrews = DEFAULT_SHIFT_CREWS,
   activeArea = 'Secos',
   onSelectArea,
   activeTurno = '1er Turno',
@@ -308,6 +310,13 @@ export default function PlantillasTab({
     [leaveAssignments, activeArea, staffById]
   );
 
+  const isGeneralShift = Boolean(activeShift?.isGeneral);
+  const headerAssignedCrew = useMemo(() => {
+    if (isGeneralShift) return null;
+    const shKey = activeShift?.id || '1er Turno';
+    return { ...DEFAULT_SHIFT_CREWS, ...(shiftCrews || {}) }[shKey] || currentTurno;
+  }, [isGeneralShift, activeShift, shiftCrews, currentTurno]);
+
   const upcomingOrActiveAlerts = useMemo(() => {
     const now = new Date();
     const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
@@ -317,24 +326,33 @@ export default function PlantillasTab({
       .filter((item) => {
         const person = staffById.get(item.personId);
         const crew = person?.turno || item.turno || 'Tripulacion A';
-        if (crew !== currentTurno) return false;
+        if (viewMode === 'calendario') {
+          if (!isGeneralShift && crew !== headerAssignedCrew) return false;
+        } else if (crew !== currentTurno) {
+          return false;
+        }
         const [y, m, d] = String(item.date || '').split('-').map(Number);
         if (!y || !m || !d) return false;
         const targetTime = new Date(y, m - 1, d).getTime();
         return targetTime >= todayStart && targetTime <= todayStart + sevenDaysMs;
       })
       .sort((a, b) => String(a.date).localeCompare(String(b.date)));
-  }, [areaAssignments, staffById, currentTurno]);
+  }, [areaAssignments, staffById, currentTurno, viewMode, isGeneralShift, headerAssignedCrew]);
 
   const assignmentsByDate = useMemo(() => {
     const map = new Map();
     for (const item of areaAssignments) {
       if (!item.date) continue;
+      const person = staffById.get(item.personId);
+      const crew = person?.turno || item.turno || 'Tripulacion A';
+      if (viewMode === 'calendario' && !isGeneralShift && crew !== headerAssignedCrew) {
+        continue;
+      }
       if (!map.has(item.date)) map.set(item.date, []);
       map.get(item.date).push(item);
     }
     return map;
-  }, [areaAssignments]);
+  }, [areaAssignments, staffById, viewMode, isGeneralShift, headerAssignedCrew]);
 
   const handleAssignDay = (dateIso) => {
     const targetPerson =

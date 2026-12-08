@@ -58,7 +58,7 @@ import { parseReintegrosWorkbook } from './utils/reintegrosProcessor';
 import { exportLneWorkbook } from './utils/excelExporter';
 import { DEFAULT_SHIFTS_CONFIG, buildShiftOptions, detectShiftFromRecords, getShiftFromDate } from './utils/shiftUtils';
 import { TRIPULACION_SHIFTS, DEFAULT_SHIFT_CREWS } from './config/defaults';
-import { buildShiftReports, buildAccumulatedReports } from './utils/shiftReports';
+import { buildShiftReports, buildAccumulatedReports, pickShiftReport, withCommentsFrom } from './utils/shiftReports';
 
 const MAX_HISTORY_ITEMS = 25;
 
@@ -774,6 +774,12 @@ export default function App() {
     if (activeShift.isGeneral) {
       if (!reports && history.length === 0) return null;
       return buildAccumulatedReports(history, reports, activeHistoryId, shiftsConfig);
+    }
+    if (history.length > 0) {
+      const picked = pickShiftReport(history, { id: activeShift.id, shortLabel: activeShift.shortLabel }, activeHistoryId);
+      if (picked?.report) {
+        return reports ? withCommentsFrom(picked.report, reports) : picked.report;
+      }
     }
     return reports;
   }, [activeShift, reports, history, activeHistoryId, shiftsConfig]);
@@ -1572,6 +1578,9 @@ export default function App() {
           {sidebarTab === 'tendencia_productividad' && (
             <TendenciaProductividadTab
               productivityConfig={config.productivityConfig || {}}
+              activeShift={activeShift}
+              shiftCrews={shiftCrews}
+              staffList={staffList}
             />
           )}
 
@@ -1579,6 +1588,8 @@ export default function App() {
           {sidebarTab === 'asistencia' && (
             <PlantillasTab
               viewMode="asistencia"
+              activeShift={activeShift}
+              shiftCrews={shiftCrews}
               activeArea={plantillaArea}
               onSelectArea={setPlantillaArea}
               activeTurno={plantillaTurno}
@@ -1602,6 +1613,8 @@ export default function App() {
           {sidebarTab === 'calendario' && (
             <PlantillasTab
               viewMode="calendario"
+              activeShift={activeShift}
+              shiftCrews={shiftCrews}
               activeArea={plantillaArea}
               onSelectArea={setPlantillaArea}
               activeTurno={plantillaTurno}

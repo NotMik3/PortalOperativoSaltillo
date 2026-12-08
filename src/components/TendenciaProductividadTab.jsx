@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useSyncedState } from '../data/useSyncedState';
 import { KEYS, opts } from '../data/storageKeys';
-import { DEFAULT_INCENTIVE_TIERS } from '../config/defaults';
+import { DEFAULT_INCENTIVE_TIERS, TRIPULACION_SHIFTS, DEFAULT_SHIFT_CREWS } from '../config/defaults';
 
 
 function parseNum(val) {
@@ -202,7 +202,12 @@ function parseDailyProductivityWorkbook(workbook, selectedDate) {
 const EMPTY_UPLOADS = [];
 const EMPTY_OBS = {};
 
-export default function TendenciaProductividadTab({ productivityConfig = {} }) {
+export default function TendenciaProductividadTab({
+  productivityConfig = {},
+  activeShift = null,
+  shiftCrews = DEFAULT_SHIFT_CREWS,
+  staffList = [],
+}) {
   const inputRef = useRef(null);
   const [dragging, setDragging] = useState(false);
   const [uploadDate, setUploadDate] = useState(() => {
@@ -251,10 +256,67 @@ export default function TendenciaProductividadTab({ productivityConfig = {} }) {
     }
   }, [dailyUploads, selectedDayId]);
 
-  const activeDayEntry = useMemo(() => {
+  const isGeneralScope = Boolean(activeShift?.isGeneral);
+  const activeCrewName = useMemo(() => {
+    if (isGeneralScope) return null;
+    const shKey = activeShift?.id || '1er Turno';
+    return { ...DEFAULT_SHIFT_CREWS, ...(shiftCrews || {}) }[shKey] || 'Tripulacion A';
+  }, [isGeneralScope, activeShift, shiftCrews]);
+
+  const staffCrewMap = useMemo(() => {
+    const map = new Map();
+    for (const s of staffList || []) {
+      const nKey = String(s.nombre || '').trim().toLowerCase();
+      const idKey = String(s.nomina || '').trim().toLowerCase();
+      const crew = s.turno || 'Tripulacion A';
+      if (nKey) map.set(nKey, crew);
+      if (idKey) map.set(idKey, crew);
+    }
+    return map;
+  }, [staffList]);
+
+  const resolvePickerCrew = (rawName) => {
+    const low = String(rawName || '').trim().toLowerCase();
+    if (!low) return 'Sin asignar';
+    if (staffCrewMap.has(low)) return staffCrewMap.get(low);
+    for (const [k, v] of staffCrewMap.entries()) {
+      if (k.length >= 4 && (low.includes(k) || k.includes(low))) return v;
+    }
+    return 'Sin asignar';
+  };
+
+  const rawActiveDayEntry = useMemo(() => {
     if (dailyUploads.length === 0) return null;
     return dailyUploads.find((d) => d.id === selectedDayId) || dailyUploads[0];
   }, [dailyUploads, selectedDayId]);
+
+  const activeDayEntry = useMemo(() => {
+    if (!rawActiveDayEntry) return null;
+    if (isGeneralScope) return rawActiveDayEntry;
+    const filteredPickers = (rawActiveDayEntry.pickers || []).filter(
+      (pk) => resolvePickerCrew(pk.usuario) === activeCrewName
+    );
+    const sourcePickers = filteredPickers.length > 0 ? filteredPickers : [];
+    const totalGeneral = sourcePickers.reduce((s, p) => s + (Number(p.total) || 0), 0);
+    const promedioGeneral =
+      sourcePickers.length > 0
+        ? Number((sourcePickers.reduce((s, p) => s + (Number(p.average) || 0), 0) / sourcePickers.length).toFixed(2))
+        : 0;
+    const hourTotalsMap = new Map();
+    for (const p of sourcePickers) {
+      for (const h of p.hourly || []) {
+        hourTotalsMap.set(h.hour, (hourTotalsMap.get(h.hour) || 0) + (Number(h.value) || 0));
+      }
+    }
+    const hourlyTotals = Array.from(hourTotalsMap.entries()).map(([hour, total]) => ({ hour, total }));
+    return {
+      ...rawActiveDayEntry,
+      pickers: sourcePickers,
+      hourlyTotals,
+      totalGeneral,
+      promedioGeneral,
+    };
+  }, [rawActiveDayEntry, isGeneralScope, activeCrewName, staffCrewMap]);
 
   const handleFileLoaded = async (file) => {
     if (!file) return;
