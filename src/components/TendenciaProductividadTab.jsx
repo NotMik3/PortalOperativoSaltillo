@@ -23,12 +23,16 @@ function parseNum(val) {
 
 function normalizeDateToken(rawVal, fallbackDateStr) {
   if (rawVal instanceof Date && !Number.isNaN(rawVal.getTime())) {
-    return `${rawVal.getFullYear()}-${String(rawVal.getMonth() + 1).padStart(2, '0')}-${String(
-      rawVal.getDate()
-    ).padStart(2, '0')}`;
+    const isUtcMidnight =
+      rawVal.getUTCHours() === 0 &&
+      rawVal.getUTCMinutes() === 0 &&
+      rawVal.getUTCSeconds() === 0;
+    const yr = isUtcMidnight ? rawVal.getUTCFullYear() : rawVal.getFullYear();
+    const mo = (isUtcMidnight ? rawVal.getUTCMonth() : rawVal.getMonth()) + 1;
+    const dy = isUtcMidnight ? rawVal.getUTCDate() : rawVal.getDate();
+    return `${yr}-${String(mo).padStart(2, '0')}-${String(dy).padStart(2, '0')}`;
   }
   if (typeof rawVal === 'number' && Number.isFinite(rawVal) && rawVal > 20000 && rawVal < 80000) {
-    // Excel serial date
     const utcDays = Math.floor(rawVal - 25569);
     const dt = new Date(utcDays * 86400 * 1000);
     if (!Number.isNaN(dt.getTime())) {
@@ -40,7 +44,6 @@ function normalizeDateToken(rawVal, fallbackDateStr) {
   const s = String(rawVal ?? '').trim();
   if (!s) return fallbackDateStr;
 
-  // YYYY-MM-DD or YYYY/MM/DD
   const isoMatch = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
   if (isoMatch) {
     return `${isoMatch[1]}-${String(Number(isoMatch[2])).padStart(2, '0')}-${String(
@@ -48,7 +51,6 @@ function normalizeDateToken(rawVal, fallbackDateStr) {
     ).padStart(2, '0')}`;
   }
 
-  // DD/MM/YYYY or DD-MM-YYYY
   const dmyMatch = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
   if (dmyMatch) {
     return `${dmyMatch[3]}-${String(Number(dmyMatch[2])).padStart(2, '0')}-${String(
@@ -127,6 +129,8 @@ function parseDailyProductivityWorkbook(workbook, fallbackDate) {
 
   const headerRow = aoa[headerIdx] || [];
   let userCol = 0;
+  let operatorIdCol = -1;
+  let groupCol = -1;
   let totalCol = -1;
   let avgCol = -1;
   let dateCol = -1;
@@ -136,13 +140,27 @@ function parseDailyProductivityWorkbook(workbook, fallbackDate) {
     const raw = String(cellVal ?? '').trim();
     const low = raw.toLowerCase();
     if (
+      low === 'nombre' ||
+      low.includes('nombre') ||
       low.includes('surtidor') ||
       low.includes('usuario') ||
-      low.includes('empleado') ||
-      low.includes('operador') ||
-      low.includes('nombre')
+      low.includes('empleado')
     ) {
       userCol = idx;
+    } else if (
+      low === 'operador' ||
+      low.includes('operador') ||
+      low.includes('nomina') ||
+      low.includes('nómina')
+    ) {
+      operatorIdCol = idx;
+    } else if (
+      low === 'grupo' ||
+      low.includes('grupo') ||
+      low.includes('area') ||
+      low.includes('área')
+    ) {
+      groupCol = idx;
     } else if (
       low === 'fecha' ||
       low.includes('fecha') ||
@@ -171,16 +189,24 @@ function parseDailyProductivityWorkbook(workbook, fallbackDate) {
     }
   });
 
-  // Por lo general la fecha viene en la 4ta columna (índice 3)
   if (dateCol === -1 && headerRow.length >= 4) {
     dateCol = 3;
   }
 
   if (hourCols.length === 0) {
     for (let c = 0; c < headerRow.length; c++) {
-      if (c === userCol || c === totalCol || c === avgCol || c === dateCol) continue;
+      if (
+        c === userCol ||
+        c === operatorIdCol ||
+        c === groupCol ||
+        c === totalCol ||
+        c === avgCol ||
+        c === dateCol
+      ) {
+        continue;
+      }
       const lbl = String(headerRow[c] ?? '').trim();
-      if (lbl) {
+      if (/^\d{1,2}$/.test(lbl)) {
         hourCols.push({ colIdx: c, label: lbl });
       }
     }
@@ -214,12 +240,17 @@ function parseDailyProductivityWorkbook(workbook, fallbackDate) {
         ? parseNum(row[avgCol])
         : Number((total / divisor).toFixed(2));
 
+    const grupoVal = groupCol !== -1 ? String(row[groupCol] ?? '').trim() : '';
+    const operadorIdVal = operatorIdCol !== -1 ? String(row[operatorIdCol] ?? '').trim() : '';
+
     if (!rowsByDate.has(rowDate)) {
       rowsByDate.set(rowDate, []);
     }
     rowsByDate.get(rowDate).push({
       id: `pk-${rowDate}-${r}-${name}`,
       usuario: name,
+      operadorId: operadorIdVal,
+      grupo: grupoVal,
       fecha: rowDate,
       hourly,
       total,
