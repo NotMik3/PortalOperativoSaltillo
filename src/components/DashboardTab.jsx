@@ -1091,14 +1091,96 @@ export default function DashboardTab({
     }
 
     if (id === 'canastillas') {
+      const renderCanastillaPie = (titleLabel, dataObj, accentColor) => {
+        const cleanVal = Math.max(0, Number(dataObj?.limpias) || 0);
+        const dirtyVal = Math.max(0, Number(dataObj?.sucias) || 0);
+        const sumVal = cleanVal + dirtyVal;
+        const cleanRatio = sumVal > 0 ? cleanVal / sumVal : 0.5;
+        const radius = 24;
+        const circ = 2 * Math.PI * radius;
+        const cleanDash = cleanRatio * circ;
+        const dirtyDash = Math.max(0, circ - cleanDash);
+
+        return (
+          <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 p-1.5 flex flex-col items-center justify-between gap-1 min-w-0">
+            <div className="flex items-center justify-between w-full px-0.5">
+              <span className="text-[10px] font-black uppercase truncate" style={{ color: accentColor }}>
+                {titleLabel}
+              </span>
+              <span className="text-[10px] font-mono font-black text-slate-700 dark:text-slate-200">
+                {sumVal.toLocaleString('es-MX')}
+              </span>
+            </div>
+
+            <svg viewBox="0 0 64 64" className="w-14 h-14 canastillas-pie-anim shrink-0">
+              {sumVal === 0 ? (
+                <circle
+                  cx="32"
+                  cy="32"
+                  r={radius}
+                  fill="none"
+                  stroke="#cbd5e1"
+                  strokeWidth="12"
+                />
+              ) : (
+                <>
+                  <circle
+                    cx="32"
+                    cy="32"
+                    r={radius}
+                    fill="transparent"
+                    stroke="#f59e0b"
+                    strokeWidth="12"
+                    strokeDasharray={`${dirtyDash} ${circ}`}
+                    strokeDashoffset={-cleanDash}
+                    transform="rotate(-90 32 32)"
+                    className="transition-all duration-700"
+                  />
+                  <circle
+                    cx="32"
+                    cy="32"
+                    r={radius}
+                    fill="transparent"
+                    stroke="#10b981"
+                    strokeWidth="12"
+                    strokeDasharray={`${cleanDash} ${circ}`}
+                    transform="rotate(-90 32 32)"
+                    className="transition-all duration-700"
+                  />
+                </>
+              )}
+              <text
+                x="32"
+                y="34"
+                textAnchor="middle"
+                className="fill-slate-800 dark:fill-slate-100 text-[9px] font-black font-mono"
+              >
+                {sumVal > 0 ? `${Math.round(cleanRatio * 100)}%` : '0%'}
+              </text>
+            </svg>
+
+            <div className="w-full space-y-0.5 text-[9px] font-mono">
+              <div className="flex items-center justify-between">
+                <span className="text-emerald-700 dark:text-emerald-400 font-bold">Limp.</span>
+                <span className="font-black">{cleanVal.toLocaleString('es-MX')}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-amber-700 dark:text-amber-400 font-bold">Suc.</span>
+                <span className="font-black">{dirtyVal.toLocaleString('es-MX')}</span>
+              </div>
+            </div>
+          </div>
+        );
+      };
+
       return (
         <div key={id} style={cardInlineStyle} className={wrapperClass} {...dragProps}>
           {editHeaderBar}
           <div
             onClick={() => setSidebarTab('canastillas')}
-            className="cursor-pointer space-y-2 flex-1 flex flex-col justify-between overflow-y-auto"
+            className="cursor-pointer space-y-1.5 flex-1 flex flex-col justify-between overflow-y-auto"
           >
-            <div className="flex items-center justify-between pb-1.5 border-b border-slate-200/80 dark:border-slate-800/80">
+            <div className="flex items-center justify-between pb-1 border-b border-slate-200/80 dark:border-slate-800/80">
               <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wide text-slate-900 dark:text-white">
                 <Package className="w-4 h-4 text-sky-600 shrink-0 ico-bounce" />
                 Canastillas
@@ -1108,30 +1190,9 @@ export default function DashboardTab({
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 text-xs my-auto">
-              <div className="rounded-lg border border-sky-300/70 dark:border-sky-800 bg-sky-50/70 dark:bg-sky-950/30 p-2 space-y-1">
-                <div className="text-[10px] font-black uppercase text-sky-700 dark:text-sky-300">Azul</div>
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-emerald-700 dark:text-emerald-400 font-bold">Limpias:</span>
-                  <span className="font-mono font-black">{Number(azulCan.limpias || 0).toLocaleString('es-MX')}</span>
-                </div>
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-amber-700 dark:text-amber-400 font-bold">Sucias:</span>
-                  <span className="font-mono font-black">{Number(azulCan.sucias || 0).toLocaleString('es-MX')}</span>
-                </div>
-              </div>
-
-              <div className="rounded-lg border border-amber-300/70 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 p-2 space-y-1">
-                <div className="text-[10px] font-black uppercase text-amber-700 dark:text-amber-300">Amarilla</div>
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-emerald-700 dark:text-emerald-400 font-bold">Limpias:</span>
-                  <span className="font-mono font-black">{Number(amarillaCan.limpias || 0).toLocaleString('es-MX')}</span>
-                </div>
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-amber-700 dark:text-amber-400 font-bold">Sucias:</span>
-                  <span className="font-mono font-black">{Number(amarillaCan.sucias || 0).toLocaleString('es-MX')}</span>
-                </div>
-              </div>
+            <div className="grid grid-cols-2 gap-1.5 my-auto">
+              {renderCanastillaPie('Azul', azulCan, '#0284c7')}
+              {renderCanastillaPie('Amarilla', amarillaCan, '#d97706')}
             </div>
 
             <div className="pt-1 border-t border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between shrink-0">

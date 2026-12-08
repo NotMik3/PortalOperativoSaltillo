@@ -519,3 +519,21 @@ body {
   max-width: 100% !important;
   padding: 0.5rem 0.75rem !important;
 }
+
+/* === ANIMACIÓN SUAVE DE GRÁFICOS DE PASTEL === */
+@keyframes pieChartSpinIn {
+  0% {
+    transform: scale(0.84) rotate(-35deg);
+    opacity: 0.35;
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+.canastillas-pie-anim {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pieChartSpinIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
