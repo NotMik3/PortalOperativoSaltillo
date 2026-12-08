@@ -57,6 +57,7 @@ import { parseCanastillasWorkbook } from './utils/canastillasProcessor';
 import { parseReintegrosWorkbook } from './utils/reintegrosProcessor';
 import { exportLneWorkbook } from './utils/excelExporter';
 import { DEFAULT_SHIFTS_CONFIG, buildShiftOptions, detectShiftFromRecords, getShiftFromDate } from './utils/shiftUtils';
+import { TRIPULACION_SHIFTS, DEFAULT_SHIFT_CREWS } from './config/defaults';
 import { buildShiftReports, buildAccumulatedReports } from './utils/shiftReports';
 
 const MAX_HISTORY_ITEMS = 25;
@@ -68,7 +69,7 @@ export default function App() {
   const {
     darkMode, setDarkMode, translucentMode, setTranslucentMode, paletteId, setPaletteId,
     paletteColors, setPaletteColors, personalization, setPersonalization, cedisList, setCedisList, cedisName, setCedisName,
-    shiftsConfig, setShiftsConfig, avanceRules, setAvanceRules, config, setConfig,
+    shiftsConfig, setShiftsConfig, shiftCrews, setShiftCrews, avanceRules, setAvanceRules, config, setConfig,
     history, setHistory, lneUpdatedAt, setLneUpdatedAt,
     beerStores, setBeerStores, topFneStores, setTopFneStores,
     canastillasData, setCanastillasData,
@@ -818,14 +819,14 @@ export default function App() {
               <h1 className="text-base md:text-lg font-extrabold tracking-tight leading-tight uppercase">
                 PORTAL OPERACIONES {displayCedis}
               </h1>
-              <div className="flex flex-wrap items-center gap-2 mt-0.5">
-                <span className="inline-flex items-center gap-1 text-[11px] bg-black/25 text-white px-2 py-0.5 rounded font-semibold">
-                  <Clock className="w-3 h-3 text-oxxoYellow" />
+              <div className="flex flex-wrap items-center gap-2 mt-1">
+                <span className="inline-flex items-center gap-1.5 text-xs bg-black/35 border border-white/20 text-white px-2.5 py-1 rounded-lg font-extrabold shadow-sm">
+                  <Clock className="w-3.5 h-3.5 text-oxxoYellow" />
                   <select
                     value={activeShift.id}
                     onChange={(e) => handleShiftChange(e.target.value)}
                     aria-label="Seleccionar turno"
-                    className="bg-transparent text-white font-bold focus:outline-none cursor-pointer"
+                    className="bg-transparent text-white font-extrabold focus:outline-none cursor-pointer"
                   >
                     {shiftOptions.map((s) => (
                       <option key={s.id} value={s.id} className="text-slate-900">
@@ -834,6 +835,36 @@ export default function App() {
                     ))}
                   </select>
                 </span>
+
+                {!activeShift?.isGeneral ? (
+                  <span className="inline-flex items-center gap-1.5 text-xs bg-oxxoYellow text-slate-900 px-2.5 py-1 rounded-lg font-black shadow-sm">
+                    <Users className="w-3.5 h-3.5 text-oxxoRed" />
+                    <select
+                      value={shiftCrews?.[activeShift.id] || DEFAULT_SHIFT_CREWS[activeShift.id] || 'Tripulacion A'}
+                      onChange={(e) => {
+                        const chosen = e.target.value;
+                        setShiftCrews((prev) => ({
+                          ...(prev || DEFAULT_SHIFT_CREWS),
+                          [activeShift.id]: chosen,
+                        }));
+                      }}
+                      aria-label="Seleccionar tripulación del turno"
+                      title="Elegir qué tripulación está en este turno"
+                      className="bg-transparent text-slate-900 font-black uppercase tracking-wide focus:outline-none cursor-pointer"
+                    >
+                      {TRIPULACION_SHIFTS.map((tr) => (
+                        <option key={tr} value={tr} className="text-slate-900">
+                          {tr}
+                        </option>
+                      ))}
+                    </select>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 text-xs bg-oxxoYellow text-slate-900 px-2.5 py-1 rounded-lg font-black uppercase tracking-wide shadow-sm">
+                    <Users className="w-3.5 h-3.5 text-oxxoRed" />
+                    <span>Todas las tripulaciones</span>
+                  </span>
+                )}
 
                 {fileName && sidebarTab === 'faltante' && (
                   <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-red-100">
@@ -1322,6 +1353,7 @@ export default function App() {
               setManualGoalsByShift={setManualGoalsByShift}
               setSidebarTab={setSidebarTab}
               shiftsConfig={shiftsConfig}
+              shiftCrews={shiftCrews}
               staffList={staffList}
               storesData={storesData}
               storesUpdatedAt={storesUpdatedAt}
@@ -1352,6 +1384,7 @@ export default function App() {
                   historyCount={history.length}
                   onOpenHistory={() => setLneSubTab('history')}
                   shiftsConfig={shiftsConfig}
+              shiftCrews={shiftCrews}
                 />
               )}
 
@@ -1613,6 +1646,7 @@ export default function App() {
               avanceRules={avanceRules}
               onUpdateAvanceRules={setAvanceRules}
               shiftsConfig={shiftsConfig}
+              shiftCrews={shiftCrews}
               onUpdateShiftsConfig={handleUpdateShiftsConfig}
               darkMode={darkMode}
               onToggleDarkMode={setDarkMode}

@@ -16,6 +16,7 @@ export const KEYS = {
   cedisList:       { key: 'portal_operaciones_cedis_list_v1', shared: true },
   cedisName:       { key: 'portal_operaciones_cedis_v1', shared: true, codec: 'string' },
   shifts:          { key: 'portal_operaciones_shifts_v1', shared: true },
+  shiftCrews:      { key: 'portal_operaciones_shift_crews_v1', shared: true },
   avanceRules:     { key: 'portal_operaciones_avance_rules_v1', shared: true },
   config:          { key: 'lne_cedis_saltillo_config_v2', shared: true },
 

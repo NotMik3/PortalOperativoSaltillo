@@ -31,9 +31,10 @@ import {
   DEFAULT_PERSONALIZATION,
   DEFAULT_DASHBOARD_LAYOUT,
   TRIPULACION_SHIFTS,
+  DEFAULT_SHIFT_CREWS,
   DEFAULT_INCENTIVE_TIERS,
 } from '../config/defaults';
-import { DEFAULT_SHIFTS_CONFIG, getShiftFromDate } from '../utils/shiftUtils';
+import { getShiftFromDate } from '../utils/shiftUtils';
 import { summarizeShifts, matchesShiftKey } from '../utils/shiftReports';
 import { calcElapsedFromDate } from '../utils/reintegrosProcessor';
 
@@ -87,6 +88,7 @@ export default function DashboardTab({
   setManualGoalsByShift,
   setSidebarTab,
   shiftsConfig,
+  shiftCrews,
   staffList,
   storesData,
   storesUpdatedAt,
@@ -98,11 +100,11 @@ export default function DashboardTab({
   const [editMode, setEditMode] = useState(false);
   const [focusedModuleId, setFocusedModuleId] = useState(null);
 
-  // Drag & drop state para deslizar/reordenar módulos
+  // Drag & drop para acomodar módulos manteniendo orden de rejilla limpio
   const [draggedId, setDraggedId] = useState(null);
   const [dragOverId, setDragOverId] = useState(null);
 
-  // Drag-to-resize state (arrastrar esquina/borde para cambiar ancho y alto)
+  // Drag-to-resize para modificar ancho y alto arrastrando
   const [resizingState, setResizingState] = useState(null);
 
   const [showMorePlantillaDash, setShowMorePlantillaDash] = useState(false);
@@ -125,20 +127,17 @@ export default function DashboardTab({
     })}`;
   };
 
-  // Sincronización global por Turno seleccionado arriba
+  // Tripulación asignada al turno elegido en el encabezado superior (o todas si está en General)
   const activeCrewScope = useMemo(() => {
     const isGeneral = Boolean(activeShift?.isGeneral);
     if (isGeneral) {
-      return { isGeneral: true, crew: null, label: 'Todas' };
+      return { isGeneral: true, crew: null };
     }
-    const list = Array.isArray(shiftsConfig) && shiftsConfig.length > 0 ? shiftsConfig : DEFAULT_SHIFTS_CONFIG;
-    const idx = list.findIndex((s) => s.id === activeShift?.id);
-    const normId = String(activeShift?.id || '').toLowerCase();
-    let crew = 'Tripulacion A';
-    if (idx === 1 || normId.includes('2do') || normId.includes('segundo')) crew = 'Tripulacion B';
-    else if (idx === 2 || normId.includes('3er') || normId.includes('tercer')) crew = 'Tripulacion C';
-    return { isGeneral: false, crew, label: crew };
-  }, [activeShift, shiftsConfig]);
+    const shiftKey = activeShift?.id || '1er Turno';
+    const map = { ...DEFAULT_SHIFT_CREWS, ...(shiftCrews || {}) };
+    const crew = map[shiftKey] || 'Tripulacion A';
+    return { isGeneral: false, crew };
+  }, [activeShift, shiftCrews]);
 
   // Orden, ancho (span 2..12) y alto (heightPx) de cada módulo
   const layoutList = useMemo(() => {
@@ -178,7 +177,7 @@ export default function DashboardTab({
     }));
   };
 
-  // Arrastrar módulo para reordenar
+  // Reordenar manteniendo flujo ordenado de 12 columnas
   const handleDropReorder = (sourceId, targetId) => {
     if (!sourceId || !targetId || sourceId === targetId) return;
     const copy = [...layoutList];
@@ -190,7 +189,7 @@ export default function DashboardTab({
     updateLayout(copy);
   };
 
-  // Iniciar arrastre de esquina/borde para redimensionar ancho y alto en vivo
+  // Arrastre para redimensionar ancho y alto en vivo
   const startResizeDrag = (e, modItem, mode = 'both') => {
     e.preventDefault();
     e.stopPropagation();
@@ -354,7 +353,6 @@ export default function DashboardTab({
         byShiftSummary,
         activeReports: accumulatedReport,
         updatedAt: lneUpdatedAt,
-        scopeLabel: 'General',
       };
     }
 
@@ -368,7 +366,6 @@ export default function DashboardTab({
       byShiftSummary,
       activeReports: matchedSummary?.reports || null,
       updatedAt: matchedSummary?.uploadedAt || '',
-      scopeLabel: activeShift?.shortLabel || activeShift?.id || 'Turno',
     };
   }, [activeShift, history, activeHistoryId, lneUpdatedAt, shiftsConfig, config]);
 
@@ -451,7 +448,7 @@ export default function DashboardTab({
       };
     });
 
-    return { porAreaResumen, crewLabel: activeCrewScope.label };
+    return { porAreaResumen };
   }, [staffList, teamsByArea, activeCrewScope]);
 
   // 5. TOPs de Faltante operativo
@@ -646,7 +643,7 @@ export default function DashboardTab({
     };
   }, [productivityUploads, staffList, config, activeCrewScope]);
 
-  // 7. Calendario filtrado por turno/tripulación
+  // 7. Calendario filtrado por tripulación activa
   const dashboardCalendarInfo = useMemo(() => {
     const now = new Date();
     const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -748,8 +745,6 @@ export default function DashboardTab({
       ? 'md:col-span-2 xl:col-span-12 ring-2 ring-oxxoRed shadow-2xl z-30'
       : SPAN_CLASSES[modItem.span] || SPAN_CLASSES[3];
 
-    // En modo normal usamos minHeight compacto para que quepan todos en pantalla/proyector;
-    // Si el usuario expande ("Mostrar más") o enfoca el módulo, crece sin recortar contenido.
     const isExpandedModule =
       isFocused ||
       (id === 'avance' && showMoreDemandaDash) ||
@@ -763,7 +758,7 @@ export default function DashboardTab({
       ? { minHeight: `${modItem.heightPx}px` }
       : { height: `${modItem.heightPx}px` };
 
-    const wrapperClass = `relative rounded-xl border bg-white/85 dark:bg-slate-900/80 p-2.5 flex flex-col justify-between transition-all duration-200 overflow-hidden ${spanClass} ${
+    const wrapperClass = `relative rounded-xl border bg-white/90 dark:bg-slate-900/85 p-2.5 flex flex-col justify-between transition-all duration-200 overflow-hidden ${spanClass} ${
       isDragTarget
         ? 'border-2 border-dashed border-oxxoRed bg-red-50/50 dark:bg-red-950/30 scale-[1.01]'
         : editMode
@@ -771,40 +766,43 @@ export default function DashboardTab({
         : 'border-slate-200/80 dark:border-slate-800/80'
     } ${isBlurred ? 'blur-sm opacity-35 pointer-events-none scale-[0.98]' : ''}`;
 
-    const controlsBar = (
-      <div className="flex items-center justify-between gap-1 mb-1 shrink-0">
-        {editMode ? (
-          <div className="inline-flex items-center gap-1 text-[10px] font-extrabold text-slate-600 dark:text-slate-300 select-none">
-            <GripVertical className="w-3.5 h-3.5 text-oxxoRed" />
-            <span>Arrastra para mover · {modItem.span}/12 cols · {modItem.heightPx}px</span>
-          </div>
-        ) : (
-          <span />
-        )}
-
-        <button
-          type="button"
-          onClick={() => setFocusedModuleId((prev) => (prev === id ? null : id))}
-          title={isFocused ? 'Salir de enfoque' : 'Enfocar este módulo'}
-          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold transition ${
-            isFocused
-              ? 'bg-oxxoRed text-white shadow-sm'
-              : 'bg-slate-100/80 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 hover:text-oxxoRed'
-          }`}
-        >
-          {isFocused ? (
-            <>
-              <X className="w-3 h-3" />
-              <span>Quitar enfoque</span>
-            </>
-          ) : (
-            <Focus className="w-3 h-3" />
-          )}
-        </button>
+    // Barra superior de edición solo cuando editMode está activo (libera todo el ancho para los títulos)
+    const editHeaderBar = editMode && (
+      <div className="flex items-center justify-between gap-1 mb-1 pb-0.5 border-b border-dashed border-slate-300 dark:border-slate-700 text-[10px] font-extrabold text-slate-600 dark:text-slate-300 select-none shrink-0">
+        <span className="inline-flex items-center gap-1">
+          <GripVertical className="w-3.5 h-3.5 text-oxxoRed" />
+          Arrastra para mover
+        </span>
+        <span className="font-mono text-oxxoRed">{modItem.span}/12 · {modItem.heightPx}px</span>
       </div>
     );
 
-    // Manijas de arrastre para redimensionar ancho (borde derecho) y tamaño completo (esquina inferior derecha)
+    // Botón de enfoque ubicado debajo de cada cuadro, abajo a la derecha
+    const focusBottomBtn = (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          setFocusedModuleId((prev) => (prev === id ? null : id));
+        }}
+        title={isFocused ? 'Quitar enfoque' : 'Enfocar módulo'}
+        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold transition shrink-0 ${
+          isFocused
+            ? 'bg-oxxoRed text-white shadow-sm'
+            : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-oxxoRed hover:text-white'
+        }`}
+      >
+        {isFocused ? (
+          <>
+            <X className="w-3 h-3" />
+            <span>Salir</span>
+          </>
+        ) : (
+          <Focus className="w-3 h-3" />
+        )}
+      </button>
+    );
+
     const resizeHandles = editMode && !isFocused && (
       <>
         <div
@@ -858,7 +856,7 @@ export default function DashboardTab({
     if (id === 'avance') {
       return (
         <div key={id} style={cardInlineStyle} className={wrapperClass} {...dragProps}>
-          {controlsBar}
+          {editHeaderBar}
           <div className="space-y-1.5 flex-1 flex flex-col justify-between overflow-y-auto pr-0.5">
             <div className="space-y-1.5">
               {dashboardAreaBreakdown.map((ar) => {
@@ -899,17 +897,17 @@ export default function DashboardTab({
                     <div className="flex items-center justify-between gap-1.5">
                       <div
                         onClick={() => setSidebarTab('produccion')}
-                        className="cursor-pointer flex items-center gap-1 truncate"
+                        className="cursor-pointer flex items-center gap-1.5 truncate"
                       >
                         <AreaIcon
-                          className={`w-3 h-3 text-oxxoRed shrink-0 ${
+                          className={`w-4 h-4 text-oxxoRed shrink-0 ${
                             ar.key === 'cajas' ? 'ico-bounce' : ar.key === 'refri' ? 'ico-spin' : 'ico-float'
                           }`}
                         />
-                        <span className="text-[11px] font-extrabold uppercase text-slate-800 dark:text-slate-100">
+                        <span className="text-xs font-black uppercase tracking-wide text-slate-900 dark:text-white">
                           {ar.label}
                         </span>
-                        <span className="text-[11px] font-black text-oxxoRed">
+                        <span className="text-xs font-black text-oxxoRed">
                           {(Number(ar.demanda) || 0).toLocaleString('es-MX')}
                         </span>
                       </div>
@@ -991,7 +989,7 @@ export default function DashboardTab({
               })}
             </div>
 
-            <div className="flex items-center justify-between pt-1 border-t border-slate-200/60 dark:border-slate-800/60 shrink-0">
+            <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/60 dark:border-slate-800/60 shrink-0">
               <button
                 type="button"
                 onClick={() => setShowMoreDemandaDash((prev) => !prev)}
@@ -999,7 +997,10 @@ export default function DashboardTab({
               >
                 {showMoreDemandaDash ? 'Mostrar menos' : 'Mostrar más'}
               </button>
-              <span className="text-[9px] text-slate-400">{formatLastUpdated(productionUpdatedAt)}</span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[9px] text-slate-400">{formatLastUpdated(productionUpdatedAt)}</span>
+                {focusBottomBtn}
+              </div>
             </div>
           </div>
           {resizeHandles}
@@ -1010,19 +1011,16 @@ export default function DashboardTab({
     if (id === 'surtidores') {
       return (
         <div key={id} style={cardInlineStyle} className={wrapperClass} {...dragProps}>
-          {controlsBar}
+          {editHeaderBar}
           <div className="space-y-1.5 flex-1 flex flex-col justify-between overflow-y-auto pr-0.5">
             <div>
               <div
                 onClick={() => setSidebarTab('asistencia')}
-                className="cursor-pointer pb-1 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between gap-2"
+                className="cursor-pointer pb-1.5 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center gap-2"
               >
-                <span className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                  <Users className="w-3.5 h-3.5 text-emerald-600 shrink-0 ico-beat" />
+                <Users className="w-4 h-4 text-emerald-600 shrink-0 ico-sway" />
+                <span className="text-xs font-black uppercase tracking-wide text-slate-900 dark:text-white truncate">
                   Surtidores por área
-                </span>
-                <span className="px-1.5 py-0.2 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-[9px] font-extrabold">
-                  {activeCrewScope.isGeneral ? 'Todas' : activeCrewScope.crew}
                 </span>
               </div>
 
@@ -1077,7 +1075,10 @@ export default function DashboardTab({
               >
                 {showMorePlantillaDash ? 'Mostrar menos' : 'Mostrar más'}
               </button>
-              <span className="text-[9px] text-slate-400">Pase de lista</span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[9px] text-slate-400">Pase de lista</span>
+                {focusBottomBtn}
+              </div>
             </div>
           </div>
           {resizeHandles}
@@ -1088,18 +1089,18 @@ export default function DashboardTab({
     if (id === 'canastillas') {
       return (
         <div key={id} style={cardInlineStyle} className={wrapperClass} {...dragProps}>
-          {controlsBar}
+          {editHeaderBar}
           <div
             onClick={() => setSidebarTab('canastillas')}
             className="cursor-pointer space-y-2 flex-1 flex flex-col justify-between overflow-y-auto"
           >
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                <Package className="w-3.5 h-3.5 text-sky-600 shrink-0 ico-bounce" />
+            <div className="flex items-center justify-between pb-1.5 border-b border-slate-200/80 dark:border-slate-800/80">
+              <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wide text-slate-900 dark:text-white">
+                <Package className="w-4 h-4 text-sky-600 shrink-0 ico-bounce" />
                 Canastillas
               </span>
-              <span className="text-[10px] font-bold text-slate-400">
-                Total: {(Number(azulCan.limpias) + Number(azulCan.sucias) + Number(amarillaCan.limpias) + Number(amarillaCan.sucias)).toLocaleString('es-MX')}
+              <span className="text-xs font-black text-sky-600 dark:text-sky-400">
+                {(Number(azulCan.limpias) + Number(azulCan.sucias) + Number(amarillaCan.limpias) + Number(amarillaCan.sucias)).toLocaleString('es-MX')}
               </span>
             </div>
 
@@ -1129,8 +1130,11 @@ export default function DashboardTab({
               </div>
             </div>
 
-            <div className="text-[9px] text-slate-400 pt-1 border-t border-slate-200/60 dark:border-slate-800/60 shrink-0 truncate">
-              {canastillasData?.sourceFile ? `Excel: ${canastillasData.sourceFile}` : 'Clic para gestionar'}
+            <div className="pt-1 border-t border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between shrink-0">
+              <span className="text-[9px] text-slate-400 truncate">
+                {canastillasData?.sourceFile ? `Excel: ${canastillasData.sourceFile}` : 'Inventario'}
+              </span>
+              {focusBottomBtn}
             </div>
           </div>
           {resizeHandles}
@@ -1141,16 +1145,13 @@ export default function DashboardTab({
     if (id === 'faltante') {
       return (
         <div key={id} style={cardInlineStyle} className={wrapperClass} {...dragProps}>
-          {controlsBar}
+          {editHeaderBar}
           <div className="space-y-2 flex-1 flex flex-col justify-between overflow-y-auto pr-0.5">
             <div onClick={() => setSidebarTab('faltante')} className="cursor-pointer space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  <AlertTriangle className="w-3.5 h-3.5 text-oxxoRed shrink-0 ico-beat" />
+              <div className="flex items-center gap-1.5 pb-1.5 border-b border-slate-200/80 dark:border-slate-800/80">
+                <AlertTriangle className="w-4 h-4 text-oxxoRed shrink-0 ico-breathe" />
+                <span className="text-xs font-black uppercase tracking-wide text-slate-900 dark:text-white truncate">
                   Faltante operativo
-                </span>
-                <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-oxxoDark text-white">
-                  {dashboardFaltanteInfo.scopeLabel}
                 </span>
               </div>
 
@@ -1161,7 +1162,7 @@ export default function DashboardTab({
                   </span>
                 </div>
                 <div className="text-[10px] font-bold text-slate-600 dark:text-slate-300">
-                  3 turnos:{' '}
+                  Acumulado:{' '}
                   <span className="text-oxxoRed font-extrabold">
                     {dashboardFaltanteInfo.accumulated3Shifts.toLocaleString('es-MX')}
                   </span>
@@ -1309,7 +1310,10 @@ export default function DashboardTab({
                   </>
                 )}
               </button>
-              <span className="text-[9px] text-slate-400">{formatLastUpdated(dashboardFaltanteInfo.updatedAt)}</span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[9px] text-slate-400">{formatLastUpdated(dashboardFaltanteInfo.updatedAt)}</span>
+                {focusBottomBtn}
+              </div>
             </div>
           </div>
           {resizeHandles}
@@ -1320,34 +1324,29 @@ export default function DashboardTab({
     if (id === 'productividadTop') {
       return (
         <div key={id} style={cardInlineStyle} className={wrapperClass} {...dragProps}>
-          {controlsBar}
+          {editHeaderBar}
           <div className="space-y-1.5 flex-1 flex flex-col justify-between overflow-y-auto pr-0.5">
-            <div className="flex items-center justify-between gap-2 border-b border-slate-200/70 dark:border-slate-800/70 pb-1 shrink-0">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 dark:border-slate-800/80 pb-1.5 shrink-0">
               <div
                 onClick={() => setSidebarTab('tendencia_productividad')}
-                className="cursor-pointer flex items-center gap-1 min-w-0"
+                className="cursor-pointer flex items-center gap-1.5 min-w-0"
               >
-                <TrendingUp className="w-3.5 h-3.5 text-emerald-600 shrink-0 ico-beat" />
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200 truncate">
-                  Tendencia productividad · Semana
+                <TrendingUp className="w-4 h-4 text-emerald-600 shrink-0 ico-float" />
+                <span className="text-xs font-black uppercase tracking-wide text-slate-900 dark:text-white truncate">
+                  Tendencia productividad
                 </span>
               </div>
 
-              <div className="flex items-center gap-1 shrink-0">
-                <span className="px-1.5 py-0.2 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-[9px] font-extrabold">
-                  {activeCrewScope.isGeneral ? 'Todas' : activeCrewScope.crew}
-                </span>
-                {onOpenConfigSection && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenConfigSection('productividad')}
-                    title="Configurar tabla de incentivos semanales"
-                    className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 hover:text-oxxoRed"
-                  >
-                    <Sliders className="w-3 h-3" />
-                  </button>
-                )}
-              </div>
+              {onOpenConfigSection && (
+                <button
+                  type="button"
+                  onClick={() => onOpenConfigSection('productividad')}
+                  title="Configurar tabla de incentivos semanales"
+                  className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 hover:text-oxxoRed shrink-0"
+                >
+                  <Sliders className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
 
             {!dashboardTopProductivity.latestDate ? (
@@ -1363,7 +1362,6 @@ export default function DashboardTab({
                   const list = dashboardTopProductivity.byCrew[tr] || [];
                   return (
                     <div key={`top-crew-${tr}`} className="space-y-1 rounded-lg border border-slate-200/70 dark:border-slate-800 p-1.5 bg-slate-50/50 dark:bg-slate-950/30">
-                      <div className="text-[9px] font-black uppercase text-oxxoRed">{tr}</div>
                       {list.length === 0 ? (
                         <div className="text-[10px] text-slate-400">Sin registros</div>
                       ) : (
@@ -1400,7 +1398,7 @@ export default function DashboardTab({
               <div className="space-y-1 text-xs overflow-y-auto">
                 {dashboardTopProductivity.scopedList.length === 0 ? (
                   <div className="py-2 text-center text-slate-400">
-                    Sin surtidores en {activeCrewScope.crew}
+                    Sin surtidores registrados
                   </div>
                 ) : (
                   dashboardTopProductivity.scopedList.map((pk, i) => (
@@ -1439,7 +1437,10 @@ export default function DashboardTab({
               >
                 Ver detalle semanal
               </button>
-              <span className="truncate">{dashboardTopProductivity.weekLabel || ''}</span>
+              <div className="flex items-center gap-1.5">
+                <span className="truncate">{dashboardTopProductivity.weekLabel || ''}</span>
+                {focusBottomBtn}
+              </div>
             </div>
           </div>
           {resizeHandles}
@@ -1450,14 +1451,14 @@ export default function DashboardTab({
     if (id === 'cerradas') {
       return (
         <div key={id} style={cardInlineStyle} className={wrapperClass} {...dragProps}>
-          {controlsBar}
+          {editHeaderBar}
           <div className="space-y-1 flex-1 flex flex-col justify-between overflow-y-auto pr-0.5">
-            <div onClick={() => setSidebarTab('tiendas')} className="cursor-pointer pb-1 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between">
-              <span className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                <Store className="w-3.5 h-3.5 text-oxxoRed shrink-0 ico-beat" />
+            <div onClick={() => setSidebarTab('tiendas')} className="cursor-pointer pb-1.5 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wide text-slate-900 dark:text-white">
+                <Store className="w-4 h-4 text-oxxoRed shrink-0 ico-rock" />
                 Tiendas cerradas
               </span>
-              <span className="text-xl font-extrabold text-oxxoRed">{dashboardStoresByShift.closedFiltered.length}</span>
+              <span className="text-xl font-black text-oxxoRed">{dashboardStoresByShift.closedFiltered.length}</span>
             </div>
             <div className="overflow-y-auto divide-y divide-slate-200/50 dark:divide-slate-800/50 text-[11px] flex-1">
               {dashboardStoresByShift.closedFiltered.length === 0 ? (
@@ -1475,15 +1476,20 @@ export default function DashboardTab({
                 ))
               )}
             </div>
-            {dashboardStoresByShift.closedFiltered.length > 6 && (
-              <button
-                type="button"
-                onClick={() => setShowMoreClosedDash((prev) => !prev)}
-                className="text-[10px] font-bold text-oxxoRed hover:underline text-left pt-0.5 shrink-0"
-              >
-                {showMoreClosedDash ? 'Mostrar menos' : 'Mostrar más'}
-              </button>
-            )}
+            <div className="pt-1 border-t border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between shrink-0">
+              {dashboardStoresByShift.closedFiltered.length > 6 ? (
+                <button
+                  type="button"
+                  onClick={() => setShowMoreClosedDash((prev) => !prev)}
+                  className="text-[10px] font-bold text-oxxoRed hover:underline"
+                >
+                  {showMoreClosedDash ? 'Mostrar menos' : 'Mostrar más'}
+                </button>
+              ) : (
+                <span className="text-[9px] text-slate-400">{formatLastUpdated(storesUpdatedAt)}</span>
+              )}
+              {focusBottomBtn}
+            </div>
           </div>
           {resizeHandles}
         </div>
@@ -1493,14 +1499,14 @@ export default function DashboardTab({
     if (id === 'aperturas') {
       return (
         <div key={id} style={cardInlineStyle} className={wrapperClass} {...dragProps}>
-          {controlsBar}
+          {editHeaderBar}
           <div className="space-y-1 flex-1 flex flex-col justify-between overflow-y-auto pr-0.5">
-            <div onClick={() => setSidebarTab('tiendas')} className="cursor-pointer pb-1 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between">
-              <span className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                <DoorOpen className="w-3.5 h-3.5 text-emerald-600 shrink-0 ico-beat" />
+            <div onClick={() => setSidebarTab('tiendas')} className="cursor-pointer pb-1.5 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wide text-slate-900 dark:text-white">
+                <DoorOpen className="w-4 h-4 text-emerald-600 shrink-0 ico-sway" />
                 Aperturas pendientes
               </span>
-              <span className="text-xl font-extrabold text-emerald-600">{pendingOpenings.length}</span>
+              <span className="text-xl font-black text-emerald-600">{pendingOpenings.length}</span>
             </div>
             <div className="overflow-y-auto divide-y divide-slate-200/50 dark:divide-slate-800/50 text-[11px] flex-1">
               {pendingOpenings.length === 0 ? (
@@ -1537,15 +1543,20 @@ export default function DashboardTab({
                 })
               )}
             </div>
-            {pendingOpenings.length > 6 && (
-              <button
-                type="button"
-                onClick={() => setShowMoreOpeningsDash((prev) => !prev)}
-                className="text-[10px] font-bold text-oxxoRed hover:underline text-left pt-0.5 shrink-0"
-              >
-                {showMoreOpeningsDash ? 'Mostrar menos' : 'Mostrar más'}
-              </button>
-            )}
+            <div className="pt-1 border-t border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between shrink-0">
+              {pendingOpenings.length > 6 ? (
+                <button
+                  type="button"
+                  onClick={() => setShowMoreOpeningsDash((prev) => !prev)}
+                  className="text-[10px] font-bold text-oxxoRed hover:underline"
+                >
+                  {showMoreOpeningsDash ? 'Mostrar menos' : 'Mostrar más'}
+                </button>
+              ) : (
+                <span className="text-[9px] text-slate-400">{formatLastUpdated(storesUpdatedAt)}</span>
+              )}
+              {focusBottomBtn}
+            </div>
           </div>
           {resizeHandles}
         </div>
@@ -1555,14 +1566,14 @@ export default function DashboardTab({
     if (id === 'reintegros') {
       return (
         <div key={id} style={cardInlineStyle} className={wrapperClass} {...dragProps}>
-          {controlsBar}
+          {editHeaderBar}
           <div
             onClick={() => setSidebarTab('reintegros')}
             className="cursor-pointer flex-1 flex flex-col justify-between space-y-1.5 overflow-y-auto"
           >
-            <div className="flex items-center justify-between border-b border-slate-200/70 dark:border-slate-800/70 pb-1">
-              <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 truncate">
-                <RotateCcw className="w-3 h-3 text-amber-600 shrink-0 ico-spin" />
+            <div className="flex items-center justify-between border-b border-slate-200/80 dark:border-slate-800/80 pb-1.5">
+              <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wide text-slate-900 dark:text-white truncate">
+                <RotateCcw className="w-4 h-4 text-amber-600 shrink-0 ico-spin" />
                 Reintegrar
               </span>
               <span className="text-xl font-black text-amber-600">{dashboardReintegros.length}</span>
@@ -1591,6 +1602,10 @@ export default function DashboardTab({
                   </div>
                 ))
               )}
+            </div>
+
+            <div className="pt-1 border-t border-slate-200/60 dark:border-slate-800/60 flex items-center justify-end shrink-0">
+              {focusBottomBtn}
             </div>
           </div>
           {resizeHandles}
@@ -1629,30 +1644,29 @@ export default function DashboardTab({
 
       return (
         <div key={id} style={cardInlineStyle} className={wrapperClass} {...dragProps}>
-          {controlsBar}
+          {editHeaderBar}
           <div
             onClick={() => setSidebarTab('wow')}
             className="cursor-pointer flex-1 flex flex-col justify-between"
           >
-            <div className="flex items-center justify-between gap-1.5">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <Award className="w-4 h-4 text-emerald-600 shrink-0 ico-beat" />
-                <span className="text-[11px] font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 truncate">
-                  Cumplimiento WOW
-                </span>
-              </div>
-              <span className="px-1.5 py-0.2 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-[9px] font-extrabold uppercase shrink-0">
-                {isGeneralWow ? 'General' : targetWowShift}
+            <div className="flex items-center gap-1.5 pb-1.5 border-b border-slate-200/80 dark:border-slate-800/80">
+              <Award className="w-4 h-4 text-emerald-600 shrink-0 ico-beat" />
+              <span className="text-xs font-black uppercase tracking-wide text-slate-900 dark:text-white truncate">
+                Cumplimiento WOW
               </span>
             </div>
 
             <div className="flex items-baseline justify-between my-auto">
-              <span className="text-[10px] text-slate-500 dark:text-slate-400">
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                 {wowTotalChecks > 0 ? `${wowCheckedCount}/${wowTotalChecks} checks` : 'Hábitos · Agenda · BBS'}
               </span>
               <span className="text-3xl font-black tracking-tight text-emerald-600 dark:text-emerald-400">
                 {wowTeamPct}%
               </span>
+            </div>
+
+            <div className="pt-1 border-t border-slate-200/60 dark:border-slate-800/60 flex items-center justify-end shrink-0">
+              {focusBottomBtn}
             </div>
           </div>
           {resizeHandles}
@@ -1663,16 +1677,13 @@ export default function DashboardTab({
     if (id === 'calendario') {
       return (
         <div key={id} style={cardInlineStyle} className={wrapperClass} {...dragProps}>
-          {controlsBar}
+          {editHeaderBar}
           <div className="space-y-1.5 flex-1 flex flex-col justify-between overflow-y-auto">
-            <div className="flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/80 dark:border-slate-800/80 shrink-0">
               <div onClick={() => setSidebarTab('calendario')} className="cursor-pointer flex items-center gap-1.5 truncate">
-                <Calendar className="w-3.5 h-3.5 text-oxxoRed shrink-0 ico-beat" />
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200 truncate">
+                <Calendar className="w-4 h-4 text-oxxoRed shrink-0 ico-float" />
+                <span className="text-xs font-black uppercase tracking-wide text-slate-900 dark:text-white truncate">
                   Calendario · {dashboardCalendarInfo.monthLabel}
-                </span>
-                <span className="px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-[9px] font-bold text-slate-600 dark:text-slate-300">
-                  {activeCrewScope.isGeneral ? 'Todas' : activeCrewScope.crew}
                 </span>
               </div>
 
@@ -1766,23 +1777,26 @@ export default function DashboardTab({
               </div>
             )}
 
-            <div className="pt-1 border-t border-slate-200/70 dark:border-slate-800/70 flex flex-wrap items-center gap-1 text-[10px] shrink-0">
-              <span className="font-extrabold uppercase text-[9px] text-emerald-700 dark:text-emerald-400">
-                Vacaciones:
-              </span>
-              {dashboardCalendarInfo.upcomingVacations.length === 0 ? (
-                <span className="text-slate-400">Sin próximas registradas</span>
-              ) : (
-                dashboardCalendarInfo.upcomingVacations.slice(0, 4).map((v) => (
-                  <span
-                    key={v.id}
-                    className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-200 font-bold text-[9px]"
-                  >
-                    <span>{v.nombre.split(' ')[0]}</span>
-                    <span className="font-mono opacity-80">({v.date.slice(5)})</span>
-                  </span>
-                ))
-              )}
+            <div className="pt-1 border-t border-slate-200/70 dark:border-slate-800/70 flex items-center justify-between gap-2 text-[10px] shrink-0">
+              <div className="flex flex-wrap items-center gap-1 min-w-0">
+                <span className="font-extrabold uppercase text-[9px] text-emerald-700 dark:text-emerald-400">
+                  Vacaciones:
+                </span>
+                {dashboardCalendarInfo.upcomingVacations.length === 0 ? (
+                  <span className="text-slate-400">Sin próximas registradas</span>
+                ) : (
+                  dashboardCalendarInfo.upcomingVacations.slice(0, 4).map((v) => (
+                    <span
+                      key={v.id}
+                      className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-200 font-bold text-[9px]"
+                    >
+                      <span>{v.nombre.split(' ')[0]}</span>
+                      <span className="font-mono opacity-80">({v.date.slice(5)})</span>
+                    </span>
+                  ))
+                )}
+              </div>
+              {focusBottomBtn}
             </div>
           </div>
           {resizeHandles}
@@ -1793,14 +1807,14 @@ export default function DashboardTab({
     if (id === 'cerveza') {
       return (
         <div key={id} style={cardInlineStyle} className={wrapperClass} {...dragProps}>
-          {controlsBar}
+          {editHeaderBar}
           <div className="space-y-1 flex-1 flex flex-col justify-between overflow-y-auto">
-            <div onClick={() => setSidebarTab('tiendas')} className="cursor-pointer pb-1 border-b border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between">
-              <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
-                <Beer className="w-3 h-3 text-amber-500 shrink-0 ico-beat" />
+            <div onClick={() => setSidebarTab('tiendas')} className="cursor-pointer pb-1.5 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wide text-slate-900 dark:text-white truncate">
+                <Beer className="w-4 h-4 text-amber-500 shrink-0 ico-rock" />
                 Sin cerveza
               </span>
-              <span className="text-xl font-extrabold text-amber-500">{dashboardStoresByShift.beerFiltered.length}</span>
+              <span className="text-xl font-black text-amber-500">{dashboardStoresByShift.beerFiltered.length}</span>
             </div>
             <div className="overflow-y-auto divide-y divide-slate-200/50 dark:divide-slate-800/50 text-[10px] flex-1">
               {dashboardStoresByShift.beerFiltered.length === 0 ? (
@@ -1818,6 +1832,9 @@ export default function DashboardTab({
                 ))
               )}
             </div>
+            <div className="pt-1 border-t border-slate-200/60 dark:border-slate-800/60 flex items-center justify-end shrink-0">
+              {focusBottomBtn}
+            </div>
           </div>
           {resizeHandles}
         </div>
@@ -1827,14 +1844,14 @@ export default function DashboardTab({
     if (id === 'topFne') {
       return (
         <div key={id} style={cardInlineStyle} className={wrapperClass} {...dragProps}>
-          {controlsBar}
+          {editHeaderBar}
           <div className="space-y-1 flex-1 flex flex-col justify-between overflow-y-auto">
-            <div onClick={() => setSidebarTab('tiendas')} className="cursor-pointer pb-1 border-b border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between">
-              <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
-                <Award className="w-3 h-3 text-oxxoRed shrink-0 ico-beat" />
+            <div onClick={() => setSidebarTab('tiendas')} className="cursor-pointer pb-1.5 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wide text-slate-900 dark:text-white truncate">
+                <Award className="w-4 h-4 text-oxxoRed shrink-0 ico-breathe" />
                 TOP FNE
               </span>
-              <span className="text-xl font-extrabold text-oxxoRed">{dashboardStoresByShift.topFneFiltered.length}</span>
+              <span className="text-xl font-black text-oxxoRed">{dashboardStoresByShift.topFneFiltered.length}</span>
             </div>
             <div className="overflow-y-auto divide-y divide-slate-200/50 dark:divide-slate-800/50 text-[10px] flex-1">
               {dashboardStoresByShift.topFneFiltered.length === 0 ? (
@@ -1852,6 +1869,9 @@ export default function DashboardTab({
                 ))
               )}
             </div>
+            <div className="pt-1 border-t border-slate-200/60 dark:border-slate-800/60 flex items-center justify-end shrink-0">
+              {focusBottomBtn}
+            </div>
           </div>
           {resizeHandles}
         </div>
@@ -1868,13 +1888,13 @@ export default function DashboardTab({
         {dc.relevantes ? (
           <div
             onClick={() => setSidebarTab('relevantes')}
-            className={`cursor-pointer flex-1 rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white/85 dark:bg-slate-900/80 px-3.5 py-1.5 shadow-sm flex flex-wrap items-center justify-between gap-2 hover:border-oxxoRed transition ${
+            className={`cursor-pointer flex-1 rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white/90 dark:bg-slate-900/85 px-3.5 py-1.5 shadow-sm flex flex-wrap items-center justify-between gap-2 hover:border-oxxoRed transition ${
               focusedModuleId ? 'blur-sm opacity-40 pointer-events-none' : ''
             }`}
           >
             <div className="flex items-center gap-1.5 shrink-0">
-              <Megaphone className="w-3.5 h-3.5 text-oxxoRed ico-beat" />
-              <span className="text-[11px] font-black uppercase tracking-wider text-slate-800 dark:text-slate-100">
+              <Megaphone className="w-4 h-4 text-oxxoRed ico-sway" />
+              <span className="text-xs font-black uppercase tracking-wide text-slate-900 dark:text-white">
                 Relevantes ({activeRelevantes.length})
               </span>
             </div>
@@ -1961,10 +1981,10 @@ export default function DashboardTab({
         </div>
       </div>
 
-      {/* Rejilla modular arrastrable y redimensionable (12 columnas, compacta para proyector/pantalla) */}
+      {/* Rejilla modular ordenada (grid-flow-row-dense mantiene acomodo compacto sin huecos) */}
       <div
         ref={gridRef}
-        className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-2.5 items-stretch"
+        className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 grid-flow-row-dense gap-2.5 items-stretch"
       >
         {visibleModules.map((mod) => renderModuleCard(mod))}
       </div>

@@ -7,6 +7,7 @@ import {
   DEFAULT_PERSONALIZATION,
   DEFAULT_TEAMS_BY_AREA,
   DEFAULT_STAFF,
+  DEFAULT_SHIFT_CREWS,
 } from '../config/defaults';
 import { DEFAULT_CONFIG } from '../utils/lneProcessor';
 import { DEFAULT_STORES_COMMENTS_CATALOG } from '../utils/storesProcessor';
@@ -89,6 +90,7 @@ export function useAppData() {
   const [cedisList, setCedisList] = useSyncedState(KEYS.cedisList.key, DEFAULT_CEDIS_LIST, { ...opts(KEYS.cedisList), normalize: nonEmptyArray(DEFAULT_CEDIS_LIST) });
   const [cedisName, setCedisName] = useSyncedState(KEYS.cedisName.key, 'Saltillo', { ...opts(KEYS.cedisName), normalize: normalizeCedisName });
   const [shiftsConfig, setShiftsConfig] = useSyncedState(KEYS.shifts.key, DEFAULT_SHIFTS_CONFIG, { ...opts(KEYS.shifts), normalize: nonEmptyArray(DEFAULT_SHIFTS_CONFIG) });
+  const [shiftCrews, setShiftCrews] = useSyncedState(KEYS.shiftCrews.key, DEFAULT_SHIFT_CREWS, { ...opts(KEYS.shiftCrews), normalize: (v) => (v && typeof v === 'object' && !Array.isArray(v) ? { ...DEFAULT_SHIFT_CREWS, ...v } : DEFAULT_SHIFT_CREWS) });
   const [avanceRules, setAvanceRules] = useSyncedState(KEYS.avanceRules.key, DEFAULT_AVANCE_RULES, { ...opts(KEYS.avanceRules), normalize: nonEmptyArray(DEFAULT_AVANCE_RULES) });
   const [config, setConfig] = useSyncedState(KEYS.config.key, DEFAULT_APP_CONFIG, { ...opts(KEYS.config), normalize: normalizeConfig });
 
@@ -176,7 +178,7 @@ export function useAppData() {
   return {
     darkMode, setDarkMode, translucentMode, setTranslucentMode, paletteId, setPaletteId,
     paletteColors, setPaletteColors, personalization, setPersonalization, cedisList, setCedisList, cedisName, setCedisName,
-    shiftsConfig, setShiftsConfig, avanceRules, setAvanceRules, config, setConfig,
+    shiftsConfig, setShiftsConfig, shiftCrews, setShiftCrews, avanceRules, setAvanceRules, config, setConfig,
     history, setHistory, lneUpdatedAt, setLneUpdatedAt,
     beerStores, setBeerStores, topFneStores, setTopFneStores,
     canastillasData, setCanastillasData,

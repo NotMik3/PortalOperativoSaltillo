@@ -458,26 +458,34 @@ body {
   text-decoration: underline;
 }
 
-/* === Íconos animados del dashboard (se activan/desactivan en Configuración > Personalización) ===
-   Todos laten igual (ico-beat), excepto Cajas / Piezas / Refri que conservan su propio movimiento. */
-@keyframes icoBeat   { 0%, 100% { transform: scale(1); } 14% { transform: scale(1.28); } 28% { transform: scale(1); } 42% { transform: scale(1.16); } 70% { transform: scale(1); } }
-@keyframes icoBounce { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-3px); } 60% { transform: translateY(0); } 75% { transform: translateY(-1.5px); } }
-@keyframes icoSpin   { to { transform: rotate(360deg); } }
-@keyframes icoFloat  { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+/* === Íconos animados del dashboard (movimientos suaves y variados) === */
+@keyframes icoBeat    { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.14); } }
+@keyframes icoBounce  { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2.5px); } }
+@keyframes icoSpin    { to { transform: rotate(360deg); } }
+@keyframes icoFloat   { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-2px) rotate(3deg); } }
+@keyframes icoSway    { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+@keyframes icoBreathe { 0%, 100% { transform: scale(0.95); opacity: 0.88; } 50% { transform: scale(1.12); opacity: 1; } }
+@keyframes icoRock    { 0%, 100% { transform: translateX(0) rotate(0deg); } 30% { transform: translateX(-1.5px) rotate(-4deg); } 70% { transform: translateX(1.5px) rotate(4deg); } }
 
 [data-icon-anim='on'] .ico-beat,
 [data-icon-anim='on'] .ico-bounce,
 [data-icon-anim='on'] .ico-spin,
-[data-icon-anim='on'] .ico-float {
+[data-icon-anim='on'] .ico-float,
+[data-icon-anim='on'] .ico-sway,
+[data-icon-anim='on'] .ico-breathe,
+[data-icon-anim='on'] .ico-rock {
   transform-box: fill-box;
   transform-origin: center;
   animation-iteration-count: infinite;
   animation-timing-function: ease-in-out;
 }
-[data-icon-anim='on'] .ico-beat   { animation-name: icoBeat;   animation-duration: 1.4s; }
-[data-icon-anim='on'] .ico-bounce { animation-name: icoBounce; animation-duration: 1.8s; }
-[data-icon-anim='on'] .ico-spin   { animation-name: icoSpin;   animation-duration: 9s; animation-timing-function: linear; }
-[data-icon-anim='on'] .ico-float  { animation-name: icoFloat;  animation-duration: 2.8s; }
+[data-icon-anim='on'] .ico-beat    { animation-name: icoBeat;    animation-duration: 2.8s; }
+[data-icon-anim='on'] .ico-bounce  { animation-name: icoBounce;  animation-duration: 2.6s; }
+[data-icon-anim='on'] .ico-spin    { animation-name: icoSpin;    animation-duration: 14s; animation-timing-function: linear; }
+[data-icon-anim='on'] .ico-float   { animation-name: icoFloat;   animation-duration: 3.4s; }
+[data-icon-anim='on'] .ico-sway    { animation-name: icoSway;    animation-duration: 3.0s; }
+[data-icon-anim='on'] .ico-breathe { animation-name: icoBreathe; animation-duration: 3.2s; }
+[data-icon-anim='on'] .ico-rock    { animation-name: icoRock;    animation-duration: 3.6s; }
 
 /* Accesibilidad: si el sistema pide reducir movimiento, no se animan */
 @media (prefers-reduced-motion: reduce) {

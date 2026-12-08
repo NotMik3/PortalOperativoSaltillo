@@ -60,6 +60,11 @@ export const DEFAULT_AVANCE_RULES = [
 
 export const WORK_AREAS = ['Cajas', 'Secos', 'Refri'];
 export const TRIPULACION_SHIFTS = ['Tripulacion A', 'Tripulacion B', 'Tripulacion C'];
+export const DEFAULT_SHIFT_CREWS = {
+  '1er Turno': 'Tripulacion A',
+  '2do Turno': 'Tripulacion B',
+  '3er Turno': 'Tripulacion C',
+};
 export const DEFAULT_TEAMS_BY_AREA = {
   Cajas: ['Alimentacion', 'Surtido'],
   Secos: ['Alimentacion', 'Surtido', 'Consolidacion'],
