@@ -746,7 +746,7 @@ export default function DashboardTab({
     const isBlurred = focusedModuleId !== null && !isFocused;
     const isDragTarget = editMode && dragOverId === id && draggedId !== id;
     const spanClass = isFocused
-      ? 'fixed inset-3 sm:inset-6 md:inset-10 m-auto max-w-5xl max-h-[88vh] overflow-y-auto ring-2 ring-oxxoRed shadow-2xl z-50'
+      ? 'fixed inset-2 sm:inset-4 md:inset-6 w-[calc(100vw-1rem)] sm:w-[calc(100vw-2rem)] md:w-[calc(100vw-3rem)] max-w-none h-[calc(100vh-1rem)] sm:h-[calc(100vh-2rem)] md:h-[calc(100vh-3rem)] max-h-none m-auto p-4 sm:p-6 overflow-y-auto ring-2 ring-oxxoRed shadow-2xl z-50'
       : SPAN_CLASSES[modItem.span] || SPAN_CLASSES[3];
 
     const isExpandedModule =
@@ -759,7 +759,9 @@ export default function DashboardTab({
       (id === 'aperturas' && (showMoreOpeningsDash || isFocused)) ||
       (id === 'productividadTop' && (showMoreProdTopDash || isFocused));
 
-    const cardInlineStyle = isExpandedModule
+    const cardInlineStyle = isFocused
+      ? { minHeight: 'calc(100vh - 3rem)' }
+      : isExpandedModule
       ? { minHeight: `${modItem.heightPx}px` }
       : { height: `${modItem.heightPx}px` };
 
@@ -1096,11 +1098,12 @@ export default function DashboardTab({
         const cleanVal = Math.max(0, Number(dataObj?.limpias) || 0);
         const dirtyVal = Math.max(0, Number(dataObj?.sucias) || 0);
         const sumVal = cleanVal + dirtyVal;
-        const cleanRatio = sumVal > 0 ? cleanVal / sumVal : 0.5;
-        const radius = 24;
-        const circ = 2 * Math.PI * radius;
-        const cleanDash = cleanRatio * circ;
-        const dirtyDash = Math.max(0, circ - cleanDash);
+        const cleanPct = sumVal > 0 ? Math.round((cleanVal / sumVal) * 100) : 0;
+        const dirtyPct = sumVal > 0 ? Math.max(0, 100 - cleanPct) : 0;
+        const pieBg =
+          sumVal > 0
+            ? `conic-gradient(#10b981 0% ${cleanPct}%, #f59e0b ${cleanPct}% 100%)`
+            : 'conic-gradient(#cbd5e1 0% 100%)';
 
         return (
           <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 p-1.5 flex flex-col items-center justify-between gap-1 min-w-0">
@@ -1113,60 +1116,17 @@ export default function DashboardTab({
               </span>
             </div>
 
-            <svg viewBox="0 0 64 64" className="w-14 h-14 canastillas-pie-anim shrink-0">
-              {sumVal === 0 ? (
-                <circle
-                  cx="32"
-                  cy="32"
-                  r={radius}
-                  fill="none"
-                  stroke="#cbd5e1"
-                  strokeWidth="12"
-                />
-              ) : (
-                <>
-                  <circle
-                    cx="32"
-                    cy="32"
-                    r={radius}
-                    fill="transparent"
-                    stroke="#f59e0b"
-                    strokeWidth="12"
-                    strokeDasharray={`${dirtyDash} ${circ}`}
-                    strokeDashoffset={-cleanDash}
-                    transform="rotate(-90 32 32)"
-                    style={{
-                      '--pie-circ': `${circ}`,
-                      '--pie-target-offset': `${-cleanDash}`,
-                    }}
-                    className="pie-segment-animated pie-segment-secondary transition-all duration-700"
-                  />
-                  <circle
-                    cx="32"
-                    cy="32"
-                    r={radius}
-                    fill="transparent"
-                    stroke="#10b981"
-                    strokeWidth="12"
-                    strokeDasharray={`${cleanDash} ${circ}`}
-                    transform="rotate(-90 32 32)"
-                    style={{
-                      '--pie-circ': `${circ}`,
-                      '--pie-target-offset': '0',
-                    }}
-                    className="pie-segment-animated pie-segment-primary transition-all duration-700"
-                  />
-                </>
-              )}
-              <text
-                x="32"
-                y="34"
-                textAnchor="middle"
-                className="fill-slate-800 dark:fill-slate-100 text-[9px] font-black font-mono"
-              >
-                {sumVal > 0 ? `${Math.round(cleanRatio * 100)}%` : '0%'}
-              </text>
-            </svg>
+            <div
+              className="relative w-14 h-14 rounded-full canastillas-pie-anim shrink-0 flex items-center justify-center shadow-inner"
+              style={{ background: pieBg }}
+              title={`${titleLabel}: Limpias ${cleanPct}% (${cleanVal}) · Sucias ${dirtyPct}% (${dirtyVal})`}
+            >
+              <div className="w-8 h-8 rounded-full bg-white dark:bg-slate-900 flex items-center justify-center shadow-xs">
+                <span className="text-[9px] font-black font-mono text-slate-800 dark:text-slate-100">
+                  {cleanPct}%
+                </span>
+              </div>
+            </div>
 
             <div className="w-full space-y-0.5 text-[9px] font-mono">
               <div className="flex items-center justify-between">
