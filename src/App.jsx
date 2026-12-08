@@ -1075,10 +1075,10 @@ export default function App() {
           onMouseEnter={handleSidebarMouseEnter}
           onMouseLeave={handleSidebarMouseLeave}
           className={`hidden md:flex bg-slate-100/90 dark:bg-slate-950 text-slate-700 dark:text-slate-200 border-r border-slate-200/80 dark:border-slate-800/80 shrink-0 transition-all duration-200 flex-col justify-between min-h-[calc(100vh-76px)] py-3 z-20 ${
-            sidebarExpanded ? 'w-52 px-2.5' : 'w-12 items-center px-1'
+            sidebarExpanded ? 'w-56 px-2.5' : 'w-12 items-center px-1'
           }`}
         >
-          <div className="space-y-1 w-full">
+          <div className="space-y-1.5 w-full">
             <div className={`flex ${sidebarExpanded ? 'justify-end px-1' : 'justify-center'} mb-1`}>
               <button
                 type="button"
@@ -1090,47 +1090,146 @@ export default function App() {
               </button>
             </div>
 
-            {[
-              { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-              { id: 'produccion', label: 'Producción', icon: Factory },
-              { id: 'faltante', label: 'Faltante', icon: Layers },
-              { id: 'tiendas', label: 'Tiendas', icon: Store },
-              { id: 'reintegros', label: 'Reintegros', icon: RotateCcw },
-              { id: 'canastillas', label: 'Canastillas', icon: Package },
-              { id: 'relevantes', label: 'Relevantes', icon: Megaphone },
-              { id: 'asistencia', label: 'Asistencia', icon: Users },
-              { id: 'calendario', label: 'Calendario', icon: Clock },
-              { id: 'tendencia_productividad', label: 'Productividad', icon: TrendingUp },
-              { id: 'wow', label: 'WOW', icon: Award },
-            ].map((m) => {
-              const IconComp = m.icon;
-              const active = sidebarTab === m.id;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => {
-                    setSidebarTab(m.id);
-                    if (m.id === 'faltante' && lneSubTab === 'history') setLneSubTab('piezas');
-                    setSidebarExpanded(false);
-                  }}
-                  title={m.label}
-                  className={`w-full flex items-center ${
-                    sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
-                  } py-2 rounded-lg text-xs font-bold transition ${
-                    active
-                      ? 'bg-oxxoRed text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
-                  }`}
-                >
-                  <IconComp className="w-4 h-4 shrink-0" />
-                  {sidebarExpanded && <span className="truncate">{m.label}</span>}
-                </button>
-              );
-            })}
+            <button
+              type="button"
+              onClick={() => {
+                setSidebarTab('dashboard');
+                setSidebarExpanded(false);
+              }}
+              title="Dashboard"
+              className={`w-full flex items-center ${
+                sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
+              } py-2 rounded-lg text-xs font-bold transition ${
+                sidebarTab === 'dashboard'
+                  ? 'bg-oxxoRed text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
+              }`}
+            >
+              <LayoutDashboard className="w-4 h-4 shrink-0" />
+              {sidebarExpanded && <span className="truncate">Dashboard</span>}
+            </button>
+
+            {/* Motor productivo */}
+            <div className="pt-1.5 space-y-0.5">
+              {sidebarExpanded && (
+                <div className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Motor productivo
+                </div>
+              )}
+              {[
+                { id: 'asistencia', label: 'Asistencia', icon: Users },
+                { id: 'calendario', label: 'Calendario', icon: Clock },
+                { id: 'tendencia_productividad', label: 'Productividad', icon: TrendingUp },
+              ].map((m) => {
+                const IconComp = m.icon;
+                const active = sidebarTab === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => {
+                      setSidebarTab(m.id);
+                      setSidebarExpanded(false);
+                    }}
+                    title={m.label}
+                    className={`w-full flex items-center ${
+                      sidebarExpanded ? 'gap-2 px-2.5' : 'justify-center px-0'
+                    } py-1.5 rounded-lg text-xs font-semibold transition ${
+                      active
+                        ? 'bg-oxxoRed text-white shadow-sm'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
+                    }`}
+                  >
+                    {sidebarExpanded && <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />}
+                    <IconComp className="w-3.5 h-3.5 shrink-0" />
+                    {sidebarExpanded && <span className="truncate">{m.label}</span>}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Coordinación */}
+            <div className="pt-1.5 space-y-0.5">
+              {sidebarExpanded && (
+                <div className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Coordinación
+                </div>
+              )}
+              {[
+                { id: 'wow', label: 'Cumplimiento WOW', icon: Award },
+                { id: 'faltante', label: 'Faltante operativo', icon: Layers },
+                { id: 'relevantes', label: 'Relevantes', icon: Megaphone },
+              ].map((m) => {
+                const IconComp = m.icon;
+                const active = sidebarTab === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => {
+                      setSidebarTab(m.id);
+                      if (m.id === 'faltante' && lneSubTab === 'history') setLneSubTab('piezas');
+                      setSidebarExpanded(false);
+                    }}
+                    title={m.label}
+                    className={`w-full flex items-center ${
+                      sidebarExpanded ? 'gap-2 px-2.5' : 'justify-center px-0'
+                    } py-1.5 rounded-lg text-xs font-semibold transition ${
+                      active
+                        ? 'bg-oxxoRed text-white shadow-sm'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
+                    }`}
+                  >
+                    {sidebarExpanded && <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />}
+                    <IconComp className="w-3.5 h-3.5 shrink-0" />
+                    {sidebarExpanded && <span className="truncate">{m.label}</span>}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Mesa de control */}
+            <div className="pt-1.5 space-y-0.5">
+              {sidebarExpanded && (
+                <div className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Mesa de control
+                </div>
+              )}
+              {[
+                { id: 'tiendas', label: 'Aperturas / cerradas', icon: Store },
+                { id: 'produccion', label: 'Avance producción', icon: Factory },
+                { id: 'canastillas', label: 'Canastillas', icon: Package },
+                { id: 'reintegros', label: 'Reintegros', icon: RotateCcw },
+              ].map((m) => {
+                const IconComp = m.icon;
+                const active = sidebarTab === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => {
+                      setSidebarTab(m.id);
+                      setSidebarExpanded(false);
+                    }}
+                    title={m.label}
+                    className={`w-full flex items-center ${
+                      sidebarExpanded ? 'gap-2 px-2.5' : 'justify-center px-0'
+                    } py-1.5 rounded-lg text-xs font-semibold transition ${
+                      active
+                        ? 'bg-oxxoRed text-white shadow-sm'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
+                    }`}
+                  >
+                    {sidebarExpanded && <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />}
+                    <IconComp className="w-3.5 h-3.5 shrink-0" />
+                    {sidebarExpanded && <span className="truncate">{m.label}</span>}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          {/* Configuración hasta abajo de la barra lateral */}
+          {/* Configuración hasta abajo */}
           <div className="w-full pt-2 border-t border-slate-200/80 dark:border-slate-800/80">
             <button
               type="button"
