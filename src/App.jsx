@@ -1,10 +1,31 @@
 import { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
 import * as XLSX from 'xlsx';
-import { Settings, FileSpreadsheet, History, Clock, Store, LayoutDashboard, ChevronLeft, ChevronRight, CornerDownRight, Factory, Sun, Moon, Layers, Users, Award, RefreshCw, TrendingUp } from 'lucide-react';
+import {
+  Settings,
+  FileSpreadsheet,
+  History,
+  Clock,
+  Store,
+  LayoutDashboard,
+  ChevronLeft,
+  ChevronRight,
+  CornerDownRight,
+  Factory,
+  Sun,
+  Moon,
+  Layers,
+  Users,
+  Award,
+  RefreshCw,
+  TrendingUp,
+  Package,
+  Megaphone,
+  RotateCcw,
+} from 'lucide-react';
 import { pickExcelWithHandle, readFileFromSavedHandle, removeFileHandle, supportsFileSystemAccess } from './utils/fileHandleStore';
 import { useAppData } from './data/useAppData';
 
-// Pestañas pesadas: se descargan sólo cuando alguien las abre (la primera carga es mucho más ligera).
+// Pestañas pesadas: se descargan sólo cuando alguien las abre
 const ConfigPanel = lazy(() => import('./components/ConfigPanel'));
 const ReportTable = lazy(() => import('./components/ReportTable'));
 const HistoryPanel = lazy(() => import('./components/HistoryPanel'));
@@ -13,6 +34,9 @@ const PlantillasTab = lazy(() => import('./components/PlantillasTab'));
 const ProductionTab = lazy(() => import('./components/ProductionTab'));
 const TendenciaProductividadTab = lazy(() => import('./components/TendenciaProductividadTab'));
 const CumplimientoWowTab = lazy(() => import('./components/CumplimientoWowTab'));
+const CanastillasTab = lazy(() => import('./components/CanastillasTab'));
+const RelevantesTab = lazy(() => import('./components/RelevantesTab'));
+const ReintegrosTab = lazy(() => import('./components/ReintegrosTab'));
 
 function TabFallback() {
   return (
@@ -21,6 +45,7 @@ function TabFallback() {
     </div>
   );
 }
+
 import SyncBadge from './components/SyncBadge';
 import DashboardTab from './components/DashboardTab';
 import FileUploader from './components/FileUploader';
@@ -28,6 +53,8 @@ import FestivityOverlay, { resolveFestivityId } from './components/FestivityOver
 import { DEFAULT_CONFIG, extractConfigFromWorkbook, parseBaseRecords, runLneAnalysis } from './utils/lneProcessor';
 import { DEFAULT_STORES_COMMENTS_CATALOG, parseStoresWorkbook } from './utils/storesProcessor';
 import { parseProductionWorkbook } from './utils/productionProcessor';
+import { parseCanastillasWorkbook } from './utils/canastillasProcessor';
+import { parseReintegrosWorkbook } from './utils/reintegrosProcessor';
 import { exportLneWorkbook } from './utils/excelExporter';
 import { DEFAULT_SHIFTS_CONFIG, buildShiftOptions, detectShiftFromRecords, getShiftFromDate } from './utils/shiftUtils';
 import { buildShiftReports, buildAccumulatedReports } from './utils/shiftReports';
@@ -38,42 +65,33 @@ export default function App() {
   const collapseTimeoutRef = useRef(null);
   const lneFileInputRef = useRef(null);
 
-  // Estado persistente (local + sincronizado con el servidor). Ver src/data/storageKeys.js
   const {
     darkMode, setDarkMode, translucentMode, setTranslucentMode, paletteId, setPaletteId,
     paletteColors, setPaletteColors, personalization, setPersonalization, cedisList, setCedisList, cedisName, setCedisName,
     shiftsConfig, setShiftsConfig, avanceRules, setAvanceRules, config, setConfig,
     history, setHistory, lneUpdatedAt, setLneUpdatedAt,
     beerStores, setBeerStores, topFneStores, setTopFneStores,
+    canastillasData, setCanastillasData,
+    relevantesList, setRelevantesList,
+    reintegroData, setReintegroData,
+    leaveCalendar, productivityUploads,
     teamsByArea, setTeamsByArea, staffList, setStaffList,
     manualDemandByShift, setManualDemandByShift, manualGoalsByShift, setManualGoalsByShift,
     storesData, setStoresData, storesUpdatedAt, setStoresUpdatedAt,
     productionData, setProductionData, productionFileName, setProductionFileName,
-    productionUpdatedAt, setProductionUpdatedAt, wowEmployees, gestionOperativaRaw,
+    productionUpdatedAt, setProductionUpdatedAt, wowEmployees,
   } = useAppData();
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
   const [plantillaArea, setPlantillaArea] = useState('Secos');
   const [plantillaTurno, setPlantillaTurno] = useState('Tripulacion A');
 
   const [productionError, setProductionError] = useState('');
+  const [canastillasError, setCanastillasError] = useState('');
+  const [reintegrosError, setReintegrosError] = useState('');
   const [refreshingAll, setRefreshingAll] = useState(false);
   const [refreshNotice, setRefreshNotice] = useState('');
 
-  const [sidebarTab, setSidebarTab] = useState('dashboard'); // 'dashboard' | 'faltante' | 'tiendas' | 'produccion' | 'config'
+  const [sidebarTab, setSidebarTab] = useState('dashboard');
   const [configInitialSection, setConfigInitialSection] = useState('cedis');
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
 
@@ -84,17 +102,15 @@ export default function App() {
     getShiftFromDate(new Date(), DEFAULT_SHIFTS_CONFIG)
   );
   const [reports, setReports] = useState(null);
-  const [lneSubTab, setLneSubTab] = useState('piezas'); // 'piezas' | 'refri' | 'cajas' | 'history'
+  const [lneSubTab, setLneSubTab] = useState('piezas');
   const [error, setError] = useState('');
   const [storesError, setStoresError] = useState('');
 
   const shiftOptions = useMemo(() => buildShiftOptions(shiftsConfig), [shiftsConfig]);
 
-  // Espejo de `reports` para handlers que necesitan el valor más reciente sin esperar al render
   const reportsRef = useRef(reports);
   reportsRef.current = reports;
 
-  // Datos compartidos: al abrir desde otro dispositivo se muestra el último reporte cargado
   const autoLoadedRef = useRef(false);
   useEffect(() => {
     if (autoLoadedRef.current || reports || history.length === 0) return;
@@ -108,7 +124,6 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [history]);
 
-  // Si otro dispositivo modifica el reporte que estoy viendo (p. ej. comentarios), reflejarlo aquí
   useEffect(() => {
     if (!activeHistoryId) return;
     const entry = history.find((h) => h.id === activeHistoryId);
@@ -118,20 +133,14 @@ export default function App() {
 
   useEffect(() => {
     const root = document.documentElement;
-    if (darkMode) {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
+    if (darkMode) root.classList.add('dark');
+    else root.classList.remove('dark');
   }, [darkMode]);
 
   useEffect(() => {
     const root = document.documentElement;
-    if (translucentMode) {
-      root.classList.add('translucent');
-    } else {
-      root.classList.remove('translucent');
-    }
+    if (translucentMode) root.classList.add('translucent');
+    else root.classList.remove('translucent');
   }, [translucentMode]);
 
   useEffect(() => {
@@ -157,7 +166,6 @@ export default function App() {
     }
   }, [paletteId, personalization]);
 
-  // Colores elegidos por el usuario para el tema activo (sobrescriben los del CSS; "Restablecer" los quita)
   useEffect(() => {
     const root = document.documentElement;
     const managed = [
@@ -179,7 +187,6 @@ export default function App() {
     }
     if (isHex(dark)) root.style.setProperty('--color-dark', dark);
     if (paletteId === 'full-rgb-led' && isHex(primary) && isHex(secondary)) {
-      // El ciclo de luces usa los colores elegidos en vez del arcoíris
       root.style.setProperty('--rgb-stops', `${primary}, ${secondary}, ${primary}`);
       root.style.setProperty('--rgb-stops-alt', `${secondary}, ${primary}, ${secondary}`);
       root.style.setProperty('--rgb-glow-a', `color-mix(in srgb, ${primary} 40%, transparent)`);
@@ -207,13 +214,10 @@ export default function App() {
 
   useEffect(() => {
     return () => {
-      if (collapseTimeoutRef.current) {
-        clearTimeout(collapseTimeoutRef.current);
-      }
+      if (collapseTimeoutRef.current) clearTimeout(collapseTimeoutRef.current);
     };
   }, []);
 
-  // Títulos superiores de pestaña en MAYÚSCULAS
   const currentTabTitle =
     sidebarTab === 'dashboard'
       ? 'Dashboard'
@@ -221,6 +225,12 @@ export default function App() {
       ? 'Avance de producción'
       : sidebarTab === 'tiendas'
       ? 'Aperturas / tiendas cerradas'
+      : sidebarTab === 'reintegros'
+      ? 'Pendientes por reintegrar'
+      : sidebarTab === 'canastillas'
+      ? 'Inventario de canastillas'
+      : sidebarTab === 'relevantes'
+      ? 'Relevantes · Coordinación'
       : sidebarTab === 'faltante'
       ? 'Faltante operativo'
       : sidebarTab === 'asistencia'
@@ -229,8 +239,6 @@ export default function App() {
       ? 'Calendario'
       : sidebarTab === 'wow'
       ? 'Cumplimiento WOW'
-      : sidebarTab === 'gestion_operativa'
-      ? 'Gestión operativa'
       : sidebarTab === 'tendencia_productividad'
       ? 'Tendencia productividad'
       : 'Configuración';
@@ -250,15 +258,12 @@ export default function App() {
   };
 
   const handleSidebarMouseLeave = () => {
-    if (collapseTimeoutRef.current) {
-      clearTimeout(collapseTimeoutRef.current);
-    }
+    if (collapseTimeoutRef.current) clearTimeout(collapseTimeoutRef.current);
     collapseTimeoutRef.current = setTimeout(() => {
       setSidebarExpanded(false);
     }, 220);
   };
 
-  // shiftReports: undefined = no tocar el desglose por turno; null = quitarlo; objeto = reemplazarlo
   const syncReportsToHistory = (entryId, updatedReports, shiftReports) => {
     if (!entryId) return;
     setHistory((prev) =>
@@ -281,6 +286,7 @@ export default function App() {
     }, 3200);
   };
 
+  // --- Carga Faltante Operativo ---
   const handleFileLoaded = async (file, { silentSwitch = false } = {}) => {
     if (!file) return false;
     setError('');
@@ -290,22 +296,13 @@ export default function App() {
       const workbook = XLSX.read(data, { type: 'array' });
 
       const extractedConfig = extractConfigFromWorkbook(workbook);
-      const activeConfig = extractedConfig
-        ? {
-            ...config,
-            ...extractedConfig,
-          }
-        : config;
-
-      if (extractedConfig) {
-        setConfig(activeConfig);
-      }
+      const activeConfig = extractedConfig ? { ...config, ...extractedConfig } : config;
+      if (extractedConfig) setConfig(activeConfig);
 
       const { records } = parseBaseRecords(workbook);
       const detectedShift = detectShiftFromRecords(records, shiftsConfig);
       const generated = runLneAnalysis(records, activeConfig);
 
-      // Conservar comentarios asignados previamente si coincide el ítem
       if (reports) {
         const keepComments = (oldList = [], newList = []) => {
           const map = new Map(oldList.map((r) => [r.id, r.comentario]));
@@ -324,8 +321,6 @@ export default function App() {
         shift: detectedShift,
         reports: generated,
       };
-      // Si el archivo trae registros de varios turnos, se guarda el desglose por turno
-      // (así cualquier dispositivo calcula lo mismo, sin tener el archivo cargado).
       const shiftReports = buildShiftReports(records, activeConfig, shiftsConfig, detectedShift?.id, runLneAnalysis);
       if (shiftReports) newHistoryEntry.shiftReports = shiftReports;
 
@@ -380,6 +375,7 @@ export default function App() {
     return false;
   };
 
+  // --- Carga Producción ---
   const handleProductionFileLoaded = async (file) => {
     if (!file) return false;
     setProductionError('');
@@ -393,9 +389,7 @@ export default function App() {
       setProductionUpdatedAt(nowIso);
       return true;
     } catch (err) {
-      setProductionError(
-        err?.message || 'No se pudo leer el archivo de Plan de producción.'
-      );
+      setProductionError(err?.message || 'No se pudo leer el archivo de Plan de producción.');
       return false;
     }
   };
@@ -423,12 +417,11 @@ export default function App() {
       if (ok) showTempRefreshNotice(`Producción actualizada (${savedFile.name})`);
       return ok;
     }
-    if (fallbackInputRef) {
-      await handleSelectProductionExcelWithHandle(fallbackInputRef);
-    }
+    if (fallbackInputRef) await handleSelectProductionExcelWithHandle(fallbackInputRef);
     return false;
   };
 
+  // --- Carga Tiendas ---
   const handleStoresFileLoaded = async (file) => {
     if (!file) return false;
     setStoresError('');
@@ -438,16 +431,11 @@ export default function App() {
       const workbook = XLSX.read(data, { type: 'array', cellDates: true });
       const parsedStores = parseStoresWorkbook(workbook);
       const nowIso = new Date().toISOString();
-      setStoresData({
-        ...parsedStores,
-        sourceFile: file.name,
-      });
+      setStoresData({ ...parsedStores, sourceFile: file.name });
       setStoresUpdatedAt(nowIso);
       return true;
     } catch (err) {
-      setStoresError(
-        err?.message || "No se pudieron leer las hojas 'TIENDAS CERRADAS' / 'APERTURAS'."
-      );
+      setStoresError(err?.message || "No se pudieron leer las hojas 'TIENDAS CERRADAS' / 'APERTURAS'.");
       return false;
     }
   };
@@ -475,12 +463,125 @@ export default function App() {
       if (ok) showTempRefreshNotice(`Tiendas actualizadas (${savedFile.name})`);
       return ok;
     }
-    if (fallbackInputRef) {
-      await handleSelectStoresExcelWithHandle(fallbackInputRef);
-    }
+    if (fallbackInputRef) await handleSelectStoresExcelWithHandle(fallbackInputRef);
     return false;
   };
 
+  // --- Carga Canastillas ---
+  const handleCanastillasFileLoaded = async (file) => {
+    if (!file) return false;
+    setCanastillasError('');
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      const workbook = XLSX.read(arrayBuffer, { type: 'array' });
+      const parsed = parseCanastillasWorkbook(workbook);
+      setCanastillasData({
+        ...parsed,
+        sourceFile: file.name,
+        updatedAt: new Date().toISOString(),
+      });
+      return true;
+    } catch (err) {
+      setCanastillasError(err?.message || 'No se pudo leer el archivo Excel de canastillas.');
+      return false;
+    }
+  };
+
+  const handleSelectCanastillasExcelWithHandle = async (fallbackInputRef) => {
+    if (supportsFileSystemAccess()) {
+      try {
+        const picked = await pickExcelWithHandle('canastillas_excel');
+        if (picked?.file) {
+          await handleCanastillasFileLoaded(picked.file);
+          showTempRefreshNotice(`Ruta vinculada: ${picked.file.name}`);
+        }
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+    if (fallbackInputRef?.current) fallbackInputRef.current.click();
+  };
+
+  const handleRefreshCanastillasFromDisk = async (fallbackInputRef) => {
+    const savedFile = await readFileFromSavedHandle('canastillas_excel');
+    if (savedFile) {
+      const ok = await handleCanastillasFileLoaded(savedFile);
+      if (ok) showTempRefreshNotice(`Canastillas actualizadas (${savedFile.name})`);
+      return ok;
+    }
+    if (fallbackInputRef) await handleSelectCanastillasExcelWithHandle(fallbackInputRef);
+    return false;
+  };
+
+  const handleClearCanastillasExcel = async () => {
+    await removeFileHandle('canastillas_excel');
+    setCanastillasData({
+      azul: { limpias: 0, sucias: 0 },
+      amarilla: { limpias: 0, sucias: 0 },
+      rows: [],
+      sourceFile: '',
+      updatedAt: '',
+    });
+    setCanastillasError('');
+    showTempRefreshNotice('Inventario de canastillas reiniciado');
+  };
+
+  // --- Carga Tiendas pendientes por reintegrar ---
+  const handleReintegrosFileLoaded = async (file) => {
+    if (!file) return false;
+    setReintegrosError('');
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: true });
+      const parsed = parseReintegrosWorkbook(workbook);
+      setReintegroData({
+        rows: parsed.rows,
+        sourceFile: file.name,
+        updatedAt: new Date().toISOString(),
+      });
+      return true;
+    } catch (err) {
+      setReintegrosError(err?.message || 'No se pudo leer el Excel de tiendas por reintegrar.');
+      return false;
+    }
+  };
+
+  const handleSelectReintegrosExcelWithHandle = async (fallbackInputRef) => {
+    if (supportsFileSystemAccess()) {
+      try {
+        const picked = await pickExcelWithHandle('reintegros_excel');
+        if (picked?.file) {
+          await handleReintegrosFileLoaded(picked.file);
+          showTempRefreshNotice(`Ruta vinculada: ${picked.file.name}`);
+        }
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+    if (fallbackInputRef?.current) fallbackInputRef.current.click();
+  };
+
+  const handleRefreshReintegrosFromDisk = async (fallbackInputRef) => {
+    const savedFile = await readFileFromSavedHandle('reintegros_excel');
+    if (savedFile) {
+      const ok = await handleReintegrosFileLoaded(savedFile);
+      if (ok) showTempRefreshNotice(`Reintegros actualizados (${savedFile.name})`);
+      return ok;
+    }
+    if (fallbackInputRef) await handleSelectReintegrosExcelWithHandle(fallbackInputRef);
+    return false;
+  };
+
+  const handleClearReintegrosExcel = async () => {
+    await removeFileHandle('reintegros_excel');
+    setReintegroData({ rows: [], sourceFile: '', updatedAt: '' });
+    setReintegrosError('');
+    showTempRefreshNotice('Listado de reintegros reiniciado');
+  };
+
+  // --- Botón Global Refresh ---
   const handleRefreshAllFromDisk = async () => {
     setRefreshingAll(true);
     try {
@@ -494,16 +595,25 @@ export default function App() {
       const fStores = await readFileFromSavedHandle('stores_excel');
       if (fStores && (await handleStoresFileLoaded(fStores))) updatedCount += 1;
 
+      const fCan = await readFileFromSavedHandle('canastillas_excel');
+      if (fCan && (await handleCanastillasFileLoaded(fCan))) updatedCount += 1;
+
+      const fRein = await readFileFromSavedHandle('reintegros_excel');
+      if (fRein && (await handleReintegrosFileLoaded(fRein))) updatedCount += 1;
+
       if (updatedCount > 0) {
         showTempRefreshNotice(
           `Refresh completado: ${updatedCount} ${updatedCount === 1 ? 'archivo actualizado' : 'archivos actualizados'} desde su ubicación`
         );
       } else {
-        // Si aún no hay ubicaciones guardadas, vincula según la pestaña activa
         if (sidebarTab === 'produccion') {
           await handleSelectProductionExcelWithHandle(null);
         } else if (sidebarTab === 'tiendas') {
           await handleSelectStoresExcelWithHandle(null);
+        } else if (sidebarTab === 'canastillas') {
+          await handleSelectCanastillasExcelWithHandle(null);
+        } else if (sidebarTab === 'reintegros') {
+          await handleSelectReintegrosExcelWithHandle(null);
         } else {
           await handleSelectLneExcelWithHandle();
         }
@@ -612,9 +722,7 @@ export default function App() {
 
   const handleDeleteHistoryEntry = (id) => {
     setHistory((prev) => prev.filter((item) => item.id !== id));
-    if (activeHistoryId === id) {
-      setActiveHistoryId(null);
-    }
+    if (activeHistoryId === id) setActiveHistoryId(null);
   };
 
   const handleClearLneExcel = async () => {
@@ -662,23 +770,13 @@ export default function App() {
     }
   };
 
-  // Reporte efectivo: si está seleccionado "General", acumula los 3 turnos
   const effectiveReports = useMemo(() => {
     if (activeShift.isGeneral) {
       if (!reports && history.length === 0) return null;
       return buildAccumulatedReports(history, reports, activeHistoryId, shiftsConfig);
     }
     return reports;
-  }, [activeShift, reports, history, activeHistoryId]);
-
-  const piezasCount = effectiveReports?.piezas?.length ?? 0;
-  const refriCount = effectiveReports?.refri?.length ?? 0;
-  const cajasCount = effectiveReports?.cajas?.length ?? 0;
-  const totalFaltanteCount = piezasCount + refriCount + cajasCount;
-  const closedCount = storesData.closedStores.length;
-  const openingsCount = storesData.openingsStores.length;
-  const totalStoresCount = closedCount + openingsCount;
-
+  }, [activeShift, reports, history, activeHistoryId, shiftsConfig]);
 
   return (
     <div className="min-h-screen flex flex-col overflow-x-hidden bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors">
@@ -808,7 +906,7 @@ export default function App() {
         </div>
       </header>
 
-      {/* Barra de navegación rápida para móvil (celular) */}
+      {/* Barra de navegación rápida para móvil */}
       <nav
         aria-label="Navegación móvil"
         className="md:hidden bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-2.5 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar sticky top-0 z-30 shadow-sm"
@@ -816,13 +914,15 @@ export default function App() {
         {[
           { id: 'dashboard', label: 'Dashboard' },
           { id: 'wow', label: 'WOW' },
+          { id: 'relevantes', label: 'Relevantes' },
           { id: 'produccion', label: 'Producción' },
           { id: 'faltante', label: 'Faltante' },
           { id: 'tiendas', label: 'Tiendas' },
+          { id: 'reintegros', label: 'Reintegros' },
+          { id: 'canastillas', label: 'Canastillas' },
           { id: 'asistencia', label: 'Asistencia' },
           { id: 'calendario', label: 'Calendario' },
           { id: 'tendencia_productividad', label: 'Productividad' },
-          { id: 'gestion_operativa', label: 'Gestión Op.' },
           { id: 'config', label: 'Configuración' },
         ].map((navItem) => {
           const isAct = sidebarTab === navItem.id;
@@ -856,7 +956,6 @@ export default function App() {
       </nav>
 
       <div className="flex-1 flex flex-col md:flex-row relative">
-        {/* Barra lateral del mismo color que el fondo de las pestañas y sincronizada con tema y paleta */}
         <aside
           onMouseEnter={handleSidebarMouseEnter}
           onMouseLeave={handleSidebarMouseLeave}
@@ -905,7 +1004,7 @@ export default function App() {
               {sidebarExpanded && <span className="truncate">Dashboard</span>}
             </button>
 
-            {/* Grupo 1 (Alfabético): Analistas */}
+            {/* Grupo 1: Motor productivo */}
             <div className="pt-2 space-y-1">
               {sidebarExpanded && (
                 <div className="px-2 text-[11px] font-bold text-slate-500 dark:text-slate-400">
@@ -934,9 +1033,7 @@ export default function App() {
                       : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
                   }`}
                 >
-                  {sidebarExpanded && (
-                    <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
-                  )}
+                  {sidebarExpanded && <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />}
                   <Users className="w-4 h-4 shrink-0" />
                   {sidebarExpanded && <span className="truncate">Asistencia</span>}
                 </button>
@@ -956,9 +1053,7 @@ export default function App() {
                       : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
                   }`}
                 >
-                  {sidebarExpanded && (
-                    <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
-                  )}
+                  {sidebarExpanded && <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />}
                   <Clock className="w-4 h-4 shrink-0" />
                   {sidebarExpanded && <span className="truncate">Calendario</span>}
                 </button>
@@ -978,17 +1073,14 @@ export default function App() {
                       : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
                   }`}
                 >
-                  {sidebarExpanded && (
-                    <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
-                  )}
+                  {sidebarExpanded && <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />}
                   <TrendingUp className="w-4 h-4 shrink-0" />
                   {sidebarExpanded && <span className="truncate">Tendencia productividad</span>}
                 </button>
-
               </div>
             </div>
 
-            {/* Grupo 2 (Alfabético): Coordinación */}
+            {/* Grupo 2: Coordinación (Sin Gestión operativa + con Relevantes) */}
             <div className="pt-2 space-y-1">
               {sidebarExpanded && (
                 <div className="px-2 text-[11px] font-bold text-slate-500 dark:text-slate-400">
@@ -1017,9 +1109,7 @@ export default function App() {
                       : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
                   }`}
                 >
-                  {sidebarExpanded && (
-                    <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
-                  )}
+                  {sidebarExpanded && <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />}
                   <Award className="w-4 h-4 shrink-0" />
                   {sidebarExpanded && <span className="truncate">Cumplimiento WOW</span>}
                 </button>
@@ -1040,9 +1130,7 @@ export default function App() {
                       : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
                   }`}
                 >
-                  {sidebarExpanded && (
-                    <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
-                  )}
+                  {sidebarExpanded && <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />}
                   <Layers className="w-4 h-4 shrink-0" />
                   {sidebarExpanded && <span className="truncate">Faltante operativo</span>}
                 </button>
@@ -1050,28 +1138,26 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => {
-                    setSidebarTab('gestion_operativa');
+                    setSidebarTab('relevantes');
                     setSidebarExpanded(false);
                   }}
-                  title="Gestión operativa"
+                  title="Relevantes"
                   className={`w-full flex items-center ${
                     sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
                   } py-2 rounded-lg text-xs font-semibold transition ${
-                    sidebarTab === 'gestion_operativa'
+                    sidebarTab === 'relevantes'
                       ? 'bg-oxxoRed text-white shadow-sm'
                       : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
                   }`}
                 >
-                  {sidebarExpanded && (
-                    <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
-                  )}
-                  <Factory className="w-4 h-4 shrink-0" />
-                  {sidebarExpanded && <span className="truncate">Gestión operativa</span>}
+                  {sidebarExpanded && <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />}
+                  <Megaphone className="w-4 h-4 shrink-0" />
+                  {sidebarExpanded && <span className="truncate">Relevantes</span>}
                 </button>
               </div>
             </div>
 
-            {/* Grupo 3 (Alfabético): Mesa de control */}
+            {/* Grupo 3: Mesa de control */}
             <div className="pt-2 space-y-1">
               {sidebarExpanded && (
                 <div className="px-2 text-[11px] font-bold text-slate-500 dark:text-slate-400">
@@ -1100,13 +1186,9 @@ export default function App() {
                       : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
                   }`}
                 >
-                  {sidebarExpanded && (
-                    <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
-                  )}
+                  {sidebarExpanded && <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />}
                   <Store className="w-4 h-4 shrink-0" />
-                  {sidebarExpanded && (
-                    <span className="truncate">Aperturas / tiendas cerradas</span>
-                  )}
+                  {sidebarExpanded && <span className="truncate">Aperturas / tiendas cerradas</span>}
                 </button>
 
                 <button
@@ -1124,18 +1206,55 @@ export default function App() {
                       : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
                   }`}
                 >
-                  {sidebarExpanded && (
-                    <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />
-                  )}
+                  {sidebarExpanded && <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />}
                   <Factory className="w-4 h-4 shrink-0" />
                   {sidebarExpanded && <span className="truncate">Avance de producción</span>}
                 </button>
 
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSidebarTab('canastillas');
+                    setSidebarExpanded(false);
+                  }}
+                  title="Inventario de canastillas"
+                  className={`w-full flex items-center ${
+                    sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
+                  } py-2 rounded-lg text-xs font-semibold transition ${
+                    sidebarTab === 'canastillas'
+                      ? 'bg-sky-600 text-white shadow-sm'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
+                  }`}
+                >
+                  {sidebarExpanded && <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />}
+                  <Package className="w-4 h-4 shrink-0" />
+                  {sidebarExpanded && <span className="truncate">Inventario de canastillas</span>}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSidebarTab('reintegros');
+                    setSidebarExpanded(false);
+                  }}
+                  title="Pendientes por reintegrar"
+                  className={`w-full flex items-center ${
+                    sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
+                  } py-2 rounded-lg text-xs font-semibold transition ${
+                    sidebarTab === 'reintegros'
+                      ? 'bg-amber-600 text-white shadow-sm'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed'
+                  }`}
+                >
+                  {sidebarExpanded && <CornerDownRight className="w-3 h-3 shrink-0 opacity-60" />}
+                  <RotateCcw className="w-4 h-4 shrink-0" />
+                  {sidebarExpanded && <span className="truncate">Pendientes por reintegrar</span>}
+                </button>
               </div>
             </div>
           </div>
 
-          {/* Botón Configuración siempre visible en la barra lateral */}
+          {/* Botón Configuración */}
           <div className="w-full pt-3 mt-2 border-t border-slate-200 dark:border-slate-800 sticky bottom-2 bg-slate-100 dark:bg-slate-950">
             <button
               type="button"
@@ -1184,14 +1303,22 @@ export default function App() {
               activeShift={activeShift}
               avanceRules={avanceRules}
               beerStores={beerStores}
+              canastillasData={canastillasData}
               config={config}
-              gestionOperativaRaw={gestionOperativaRaw}
               history={history}
+              leaveCalendar={leaveCalendar}
               lneUpdatedAt={lneUpdatedAt}
               manualGoalsByShift={manualGoalsByShift}
+              onOpenConfigSection={(sec) => {
+                setConfigInitialSection(sec || 'cedis');
+                setSidebarTab('config');
+              }}
               personalization={personalization}
               productionData={productionData}
               productionUpdatedAt={productionUpdatedAt}
+              productivityUploads={productivityUploads}
+              reintegroData={reintegroData}
+              relevantesList={relevantesList}
               setManualGoalsByShift={setManualGoalsByShift}
               setSidebarTab={setSidebarTab}
               shiftsConfig={shiftsConfig}
@@ -1256,9 +1383,7 @@ export default function App() {
                   onReloadExcelClick={handleSelectLneExcelWithHandle}
                   onRefreshFromDiskClick={handleRefreshLneFromDisk}
                   onClearExcelClick={handleClearLneExcel}
-                  onExportExcelClick={() =>
-                    exportLneWorkbook(effectiveReports, activeShift.label)
-                  }
+                  onExportExcelClick={() => exportLneWorkbook(effectiveReports, activeShift.label)}
                   isGeneralShift={Boolean(activeShift.isGeneral)}
                 />
               )}
@@ -1283,9 +1408,7 @@ export default function App() {
                   onReloadExcelClick={handleSelectLneExcelWithHandle}
                   onRefreshFromDiskClick={handleRefreshLneFromDisk}
                   onClearExcelClick={handleClearLneExcel}
-                  onExportExcelClick={() =>
-                    exportLneWorkbook(effectiveReports, activeShift.label)
-                  }
+                  onExportExcelClick={() => exportLneWorkbook(effectiveReports, activeShift.label)}
                   isGeneralShift={Boolean(activeShift.isGeneral)}
                 />
               )}
@@ -1310,9 +1433,7 @@ export default function App() {
                   onReloadExcelClick={handleSelectLneExcelWithHandle}
                   onRefreshFromDiskClick={handleRefreshLneFromDisk}
                   onClearExcelClick={handleClearLneExcel}
-                  onExportExcelClick={() =>
-                    exportLneWorkbook(effectiveReports, activeShift.label)
-                  }
+                  onExportExcelClick={() => exportLneWorkbook(effectiveReports, activeShift.label)}
                   isGeneralShift={Boolean(activeShift.isGeneral)}
                 />
               )}
@@ -1326,9 +1447,7 @@ export default function App() {
               openingsStores={storesData.openingsStores}
               beerStores={beerStores}
               onAddBeerStore={(item) => setBeerStores((prev) => [item, ...prev])}
-              onDeleteBeerStore={(id) =>
-                setBeerStores((prev) => prev.filter((item) => item.id !== id))
-              }
+              onDeleteBeerStore={(id) => setBeerStores((prev) => prev.filter((item) => item.id !== id))}
               onUpdateBeerStore={(id, patch) =>
                 setBeerStores((prev) =>
                   prev.map((item) => (item.id === id ? { ...item, ...patch } : item))
@@ -1356,7 +1475,7 @@ export default function App() {
             />
           )}
 
-          {/* Vista: DEMANDA */}
+          {/* Vista: AVANCE DE PRODUCCIÓN */}
           {sidebarTab === 'produccion' && (
             <ProductionTab
               productionData={productionData}
@@ -1369,6 +1488,50 @@ export default function App() {
               onClearExcel={handleClearProductionExcel}
               error={productionError}
               fileName={productionFileName}
+            />
+          )}
+
+          {/* Vista: INVENTARIO DE CANASTILLAS */}
+          {sidebarTab === 'canastillas' && (
+            <CanastillasTab
+              canastillasData={canastillasData}
+              onUpdateCanastillas={setCanastillasData}
+              onFileLoaded={handleCanastillasFileLoaded}
+              onPickWithHandle={handleSelectCanastillasExcelWithHandle}
+              onRefreshFromDisk={handleRefreshCanastillasFromDisk}
+              onClearExcel={handleClearCanastillasExcel}
+              error={canastillasError}
+            />
+          )}
+
+          {/* Vista: RELEVANTES (COORDINACIÓN) */}
+          {sidebarTab === 'relevantes' && (
+            <RelevantesTab
+              relevantesList={relevantesList}
+              onAddRelevante={(item) => setRelevantesList((prev) => [item, ...prev])}
+              onToggleRelevante={(id) =>
+                setRelevantesList((prev) =>
+                  prev.map((item) =>
+                    item.id === id ? { ...item, activo: item.activo === false ? true : false } : item
+                  )
+                )
+              }
+              onDeleteRelevante={(id) =>
+                setRelevantesList((prev) => prev.filter((item) => item.id !== id))
+              }
+            />
+          )}
+
+          {/* Vista: TIENDAS PENDIENTES POR REINTEGRAR */}
+          {sidebarTab === 'reintegros' && (
+            <ReintegrosTab
+              reintegroData={reintegroData}
+              onUpdateReintegros={setReintegroData}
+              onFileLoaded={handleReintegrosFileLoaded}
+              onPickWithHandle={handleSelectReintegrosExcelWithHandle}
+              onRefreshFromDisk={handleRefreshReintegrosFromDisk}
+              onClearExcel={handleClearReintegrosExcel}
+              error={reintegrosError}
             />
           )}
 
@@ -1430,12 +1593,7 @@ export default function App() {
             <CumplimientoWowTab activeShift={activeShift} wowConfig={config.wowConfig} />
           )}
 
-          {/* Vista: Gestión operativa (en blanco) */}
-          {sidebarTab === 'gestion_operativa' && (
-            <div className="min-h-[60vh]" />
-          )}
-
-          {/* Vista 4: CONFIGURACIÓN */}
+          {/* Vista: CONFIGURACIÓN */}
           {sidebarTab === 'config' && (
             <ConfigPanel
               config={config}

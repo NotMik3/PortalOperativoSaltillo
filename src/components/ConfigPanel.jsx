@@ -31,7 +31,7 @@ import { DEFAULT_STORES_COMMENTS_CATALOG } from '../utils/storesProcessor';
 import { DEFAULT_SHIFTS_CONFIG } from '../utils/shiftUtils';
 import { DEFAULT_WOW_CONFIG } from '../config/defaults';
 import { FESTIVITY_OPTIONS } from './FestivityOverlay';
-import { DEFAULT_CEDIS_LIST, DEFAULT_DASHBOARD_CARDS, DEFAULT_PERSONALIZATION, COLOR_PALETTES, DEFAULT_AVANCE_RULES, PALETTE_BASE_COLORS } from '../config/defaults';
+import { DEFAULT_CEDIS_LIST, DEFAULT_DASHBOARD_CARDS, DEFAULT_PERSONALIZATION, COLOR_PALETTES, DEFAULT_AVANCE_RULES, DEFAULT_INCENTIVE_TIERS, PALETTE_BASE_COLORS } from '../config/defaults';
 export { DEFAULT_CEDIS_LIST, DEFAULT_DASHBOARD_CARDS, DEFAULT_PERSONALIZATION, COLOR_PALETTES, DEFAULT_AVANCE_RULES };
 
 
@@ -65,11 +65,15 @@ const ALL_CONFIG_TABS = CONFIG_GROUPS.flatMap((g) => g.items);
 const DASHBOARD_CARD_LABELS = [
   { key: 'avance', label: 'Avance de producción (Cajas / Piezas / Refri)' },
   { key: 'surtidores', label: 'Surtidores por área (Pase de lista)' },
-  { key: 'faltante', label: 'Faltante operativo y Tops' },
+  { key: 'faltante', label: 'Faltante operativo (minimizable)' },
   { key: 'cerradas', label: 'Tiendas cerradas' },
   { key: 'aperturas', label: 'Aperturas pendientes' },
+  { key: 'reintegros', label: 'Tiendas pendientes por reintegrar' },
+  { key: 'canastillas', label: 'Inventario de canastillas (Azul / Amarilla)' },
+  { key: 'relevantes', label: 'Temas relevantes (Coordinación)' },
+  { key: 'productividadTop', label: 'Tendencia productividad · TOP surtidores e incentivos' },
+  { key: 'calendario', label: 'Calendario semanal y próximas vacaciones' },
   { key: 'wow', label: 'Indicador Cumplimiento WOW' },
-  { key: 'gestion', label: 'Indicador Gestión Operativa' },
   { key: 'cerveza', label: 'Tiendas SAL sin cerveza' },
   { key: 'topFne', label: 'Tiendas TOP FNE' },
 ];
@@ -148,6 +152,15 @@ export default function ConfigPanel({
   const [prodLowRatePct, setProdLowRatePct] = useState(() =>
     String(Math.round((Number(config?.productivityConfig?.lowRateRatio ?? 0.65) || 0.65) * 100))
   );
+  const [incentiveTiers, setIncentiveTiers] = useState(() =>
+    Array.isArray(config?.productivityConfig?.incentiveTiers) && config.productivityConfig.incentiveTiers.length > 0
+      ? config.productivityConfig.incentiveTiers
+      : DEFAULT_INCENTIVE_TIERS
+  );
+  const [newIncLabel, setNewIncLabel] = useState('');
+  const [newIncMinQty, setNewIncMinQty] = useState('1500');
+  const [newIncReward, setNewIncReward] = useState('$500');
+  const [newIncColor, setNewIncColor] = useState('emerald');
 
   const [blurColors, setBlurColors] = useState(() => {
     try {
@@ -273,6 +286,10 @@ export default function ConfigPanel({
       showObservaciones: Boolean(prodShowObs),
       dropThreshold: Math.max(0.05, Math.min(0.95, (Number(prodDropPct) || 40) / 100)),
       lowRateRatio: Math.max(0.1, Math.min(1.0, (Number(prodLowRatePct) || 65) / 100)),
+      incentiveTiers: incentiveTiers.map((t) => ({
+        ...t,
+        minQty: Math.max(1, Number(t.minQty) || 0),
+      })),
     };
 
     if (onUpdateConfigState) {
@@ -1622,7 +1639,7 @@ export default function ConfigPanel({
 
           {/* 8. Tendencia productividad */}
           {activeConfigTab === 'productividad' && (
-            <div className="max-w-2xl space-y-4">
+            <div className="max-w-3xl space-y-5">
               <label className="flex items-center justify-between gap-3 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 text-xs font-bold">
                 <span>Mostrar columna y bloque de Observaciones por surtidor</span>
                 <input
@@ -1661,6 +1678,134 @@ export default function ConfigPanel({
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
                   />
                 </label>
+              </div>
+
+              {/* Configuración de Incentivos por Cantidad Surtida */}
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 p-4 space-y-3 text-xs">
+                <div>
+                  <div className="font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-100">
+                    Metas de Incentivo por Cantidad Surtida (Dashboard)
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Configura con cuánta cantidad surtida el colaborador alcanza cada nivel de incentivo.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={newIncLabel}
+                    onChange={(e) => setNewIncLabel(e.target.value)}
+                    placeholder="Nivel (ej. Bono Platino)"
+                    className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                  />
+                  <input
+                    type="number"
+                    min="1"
+                    value={newIncMinQty}
+                    onChange={(e) => setNewIncMinQty(e.target.value)}
+                    placeholder="Cantidad mínima"
+                    className="w-32 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+                  />
+                  <input
+                    type="text"
+                    value={newIncReward}
+                    onChange={(e) => setNewIncReward(e.target.value)}
+                    placeholder="Incentivo (ej. $800)"
+                    className="w-32 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold"
+                  />
+                  <select
+                    value={newIncColor}
+                    onChange={(e) => setNewIncColor(e.target.value)}
+                    className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold"
+                  >
+                    <option value="amber">Ámbar / Bronce</option>
+                    <option value="sky">Azul / Plata</option>
+                    <option value="emerald">Verde / Oro</option>
+                    <option value="purple">Morado / VIP</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const q = Number(newIncMinQty);
+                      if (!newIncLabel.trim() || !q || q <= 0) return;
+                      setIncentiveTiers((prev) =>
+                        [
+                          ...prev,
+                          {
+                            id: `inc-${Date.now()}`,
+                            label: newIncLabel.trim(),
+                            minQty: q,
+                            reward: newIncReward.trim() || 'Bono',
+                            color: newIncColor,
+                          },
+                        ].sort((a, b) => Number(a.minQty) - Number(b.minQty))
+                      );
+                      setNewIncLabel('');
+                    }}
+                    className="inline-flex items-center gap-1 px-3.5 py-2 rounded-lg font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Agregar nivel
+                  </button>
+                </div>
+
+                <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+                  {incentiveTiers.map((tier) => (
+                    <div
+                      key={tier.id}
+                      className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-white dark:bg-slate-900"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="text"
+                          value={tier.label}
+                          onChange={(e) =>
+                            setIncentiveTiers((prev) =>
+                              prev.map((x) => (x.id === tier.id ? { ...x, label: e.target.value } : x))
+                            )
+                          }
+                          className="w-32 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-bold"
+                        />
+                        <span>Meta:</span>
+                        <input
+                          type="number"
+                          min="1"
+                          value={tier.minQty}
+                          onChange={(e) =>
+                            setIncentiveTiers((prev) =>
+                              prev.map((x) =>
+                                x.id === tier.id ? { ...x, minQty: Number(e.target.value) || 0 } : x
+                              )
+                            )
+                          }
+                          className="w-24 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono font-bold text-right"
+                        />
+                        <span>Incentivo:</span>
+                        <input
+                          type="text"
+                          value={tier.reward}
+                          onChange={(e) =>
+                            setIncentiveTiers((prev) =>
+                              prev.map((x) => (x.id === tier.id ? { ...x, reward: e.target.value } : x))
+                            )
+                          }
+                          className="w-28 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-extrabold text-emerald-600"
+                        />
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setIncentiveTiers((prev) => prev.filter((x) => x.id !== tier.id))
+                        }
+                        className="p-1.5 text-slate-400 hover:text-red-600 rounded transition"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           )}
