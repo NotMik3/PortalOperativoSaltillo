@@ -40,7 +40,6 @@ export default function CierreTurnoModal({
     const isGeneral = Boolean(activeShift?.isGeneral);
     const shiftLabel = activeShift?.label || activeShift?.id || 'Turno';
 
-    // Faltante
     const { byShiftSummary, accumulated3Shifts, totalAreaBreakdown } = summarizeShifts(
       history,
       shiftsConfig,
@@ -55,7 +54,6 @@ export default function CierreTurnoModal({
       : matchedFaltante?.areaBreakdown || { cajas: 0, piezas: 0, refri: 0 };
     const faltanteLines = isGeneral ? accumulated3Shifts : matchedFaltante?.lines || 0;
 
-    // Producción
     const shiftKey = activeShift?.id || '1er Turno';
     const prodAreas = ['cajas', 'piezas', 'refri'].map((k) => {
       const val = isGeneral
@@ -67,30 +65,26 @@ export default function CierreTurnoModal({
       return `${k.toUpperCase()}: ${val.toLocaleString('es-MX')} / ${dem.toLocaleString('es-MX')}`;
     });
 
-    // Relevantes activos
     const activosRel = (relevantesList || []).filter((r) => r.activo !== false);
-
-    // Tiendas
     const cerradasCount = (storesData?.closedStores || []).length;
     const aperturasPend = (storesData?.openingsStores || []).filter(
       (o) => String(o.estatus || '').trim().toUpperCase() === 'PENDIENTE'
     ).length;
 
-    // Reintegros
     const reintegrosList = (reintegroData?.rows || [])
       .filter((r) => String(r.estatus || 'PENDIENTE').toUpperCase() !== 'REINTEGRADA')
       .map((r) => ({ ...r, elapsed: calcElapsedFromDate(r.fechaPendiente, r.horaPendiente) }));
 
-    // Canastillas
     const az = canastillasData?.azul || { limpias: 0, sucias: 0 };
     const am = canastillasData?.amarilla || { limpias: 0, sucias: 0 };
 
-    // Asistencia
     const totalStaff = (staffList || []).length;
     const presentStaff = (staffList || []).filter((s) => s.asistencia === 'ASISTIO').length;
 
-    // Productividad
-    const latestDay = Array.isArray(productivityUploads) && productivityUploads.length > 0 ? productivityUploads[0] : null;
+    const latestDay =
+      Array.isArray(productivityUploads) && productivityUploads.length > 0
+        ? productivityUploads[0]
+        : null;
 
     const map = {
       produccion: {
@@ -100,14 +94,21 @@ export default function CierreTurnoModal({
       faltante: {
         title: 'Faltante operativo',
         lines: [
-          `Líneas eliminadas (${isGeneral ? '3 turnos' : shiftLabel}): ${faltanteLines.toLocaleString('es-MX')} (Cajas: ${faltanteBd.cajas}, Piezas: ${faltanteBd.piezas}, Refri: ${faltanteBd.refri})`,
+          `Líneas eliminadas (${isGeneral ? '3 turnos' : shiftLabel}): ${faltanteLines.toLocaleString(
+            'es-MX'
+          )} (Cajas: ${faltanteBd.cajas}, Piezas: ${faltanteBd.piezas}, Refri: ${faltanteBd.refri})`,
         ],
       },
       relevantes: {
         title: 'Temas relevantes',
         lines:
           activosRel.length > 0
-            ? activosRel.map((r) => `[${String(r.prioridad || 'media').toUpperCase()}] ${r.titulo}${r.detalle ? ` — ${r.detalle}` : ''}`)
+            ? activosRel.map(
+                (r) =>
+                  `[${String(r.prioridad || 'media').toUpperCase()}] ${r.titulo}${
+                    r.detalle ? ` — ${r.detalle}` : ''
+                  }`
+              )
             : ['Sin temas relevantes activos.'],
       },
       tiendas: {
@@ -118,14 +119,20 @@ export default function CierreTurnoModal({
         title: 'Pendientes por reintegrar',
         lines:
           reintegrosList.length > 0
-            ? reintegrosList.slice(0, 6).map((rt) => `${rt.retek || '—'} ${rt.tienda || ''} (${rt.elapsed.label})`)
+            ? reintegrosList
+                .slice(0, 6)
+                .map((rt) => `${rt.retek || '—'} ${rt.tienda || ''} (${rt.elapsed.label})`)
             : ['Sin tiendas pendientes por reintegrar.'],
       },
       canastillas: {
         title: 'Inventario de canastillas',
         lines: [
-          `Azul: ${Number(az.limpias || 0).toLocaleString('es-MX')} limpias / ${Number(az.sucias || 0).toLocaleString('es-MX')} sucias`,
-          `Amarilla: ${Number(am.limpias || 0).toLocaleString('es-MX')} limpias / ${Number(am.sucias || 0).toLocaleString('es-MX')} sucias`,
+          `Azul: ${Number(az.limpias || 0).toLocaleString('es-MX')} limpias / ${Number(
+            az.sucias || 0
+          ).toLocaleString('es-MX')} sucias`,
+          `Amarilla: ${Number(am.limpias || 0).toLocaleString('es-MX')} limpias / ${Number(
+            am.sucias || 0
+          ).toLocaleString('es-MX')} sucias`,
         ],
       },
       asistencia: {
@@ -135,7 +142,11 @@ export default function CierreTurnoModal({
       productividad: {
         title: 'Tendencia de productividad',
         lines: latestDay
-          ? [`Último corte (${latestDay.date}): ${Number(latestDay.totalGeneral || 0).toLocaleString('es-MX')} surtidos · Prom. ${latestDay.promedioGeneral}`]
+          ? [
+              `Último corte (${latestDay.date}): ${Number(
+                latestDay.totalGeneral || 0
+              ).toLocaleString('es-MX')} surtidos · Prom. ${latestDay.promedioGeneral}`,
+            ]
           : ['Sin reporte de productividad cargado.'],
       },
     };
@@ -162,19 +173,21 @@ export default function CierreTurnoModal({
   ]);
 
   const plainTextReport = useMemo(() => {
-    const header = `CIERRE DE TURNO · PORTAL OPERATIVO ${String(cedisName || 'Saltillo').toUpperCase()}
-Turno: ${activeShift?.label || 'General'}
-Fecha: ${new Date().toLocaleString('es-MX')}
-----------------------------------------`;
+    const header = [
+      `CIERRE DE TURNO · PORTAL OPERATIVO ${String(cedisName || 'Saltillo').toUpperCase()}`,
+      `Turno: ${activeShift?.label || 'General'}`,
+      `Fecha: ${new Date().toLocaleString('es-MX')}`,
+      '----------------------------------------',
+    ].join('\n');
+
     const body = summarySections
-      .map((sec) => `
-■ ${sec.title.toUpperCase()}
-${sec.lines.map((l) => `  • ${l}`).join('
-')}`)
-      .join('
-');
-    return `${header}
-${body}`;
+      .map((sec) => {
+        const secLines = sec.lines.map((l) => `  • ${l}`).join('\n');
+        return `\n■ ${sec.title.toUpperCase()}\n${secLines}`;
+      })
+      .join('\n');
+
+    return `${header}\n${body}`;
   }, [cedisName, activeShift, summarySections]);
 
   const handleCopy = async () => {
