@@ -539,7 +539,7 @@ export default function DashboardTab({
     return { topUsers, remainingUsers, topItems, topUda, totalUda, topPosibleUda };
   }, [dashboardFaltanteInfo.activeReports, config]);
 
-  // 6. Tendencia de Productividad semanal por tripulación
+  // 6. Tendencia de Productividad: TOP surtidores por tripulación o General acumulado
   const dashboardTopProductivity = useMemo(() => {
     const uploads = Array.isArray(productivityUploads) ? productivityUploads : [];
     const latestDay = uploads[0] || null;
@@ -553,7 +553,7 @@ export default function DashboardTab({
       .sort((a, b) => Number(a.minQty) - Number(b.minQty));
 
     if (!latestDay) {
-      return { latestDate: '', weekLabel: '', tiers, byCrew: {}, scopedList: [] };
+      return { latestDate: '', weekLabel: '', tiers, generalTopList: [], scopedList: [] };
     }
 
     const targetWeekId = latestDay.weekId || getFridayToThursdayWeekId(latestDay.date);
@@ -570,22 +570,22 @@ export default function DashboardTab({
       if (idKey) staffCrewMap.set(idKey, crew);
     }
 
+    const resolveCrew = (rawName) => {
+      const low = String(rawName || '').trim().toLowerCase();
+      if (!low) return 'Sin asignar';
+      if (staffCrewMap.has(low)) return staffCrewMap.get(low);
+      for (const [k, v] of staffCrewMap.entries()) {
+        if (k.length >= 4 && (low.includes(k) || k.includes(low))) return v;
+      }
+      return 'Sin asignar';
+    };
+
     const weeklyUserTotals = new Map();
     for (const dayEntry of weekEntries) {
       for (const pk of dayEntry.pickers || []) {
         const rawName = String(pk.usuario || '').trim();
         if (!rawName) continue;
-        const low = rawName.toLowerCase();
-        let crew = staffCrewMap.get(low) || '';
-        if (!crew) {
-          for (const [k, v] of staffCrewMap.entries()) {
-            if (k.length >= 4 && (low.includes(k) || k.includes(low))) {
-              crew = v;
-              break;
-            }
-          }
-        }
-        if (!crew) crew = 'Sin asignar';
+        const crew = resolveCrew(rawName);
 
         if (!weeklyUserTotals.has(rawName)) {
           weeklyUserTotals.set(rawName, {
@@ -619,16 +619,12 @@ export default function DashboardTab({
       return { ...u, earned, nextGoal };
     });
 
-    const byCrew = {};
-    for (const tr of TRIPULACION_SHIFTS) {
-      byCrew[tr] = allUsers
-        .filter((x) => x.crew === tr)
-        .sort((a, b) => b.weeklyTotal - a.weeklyTotal)
-        .slice(0, 5);
-    }
+    const generalTopList = allUsers
+      .sort((a, b) => b.weeklyTotal - a.weeklyTotal)
+      .slice(0, 6);
 
     const scopedList = activeCrewScope.isGeneral
-      ? []
+      ? generalTopList
       : allUsers
           .filter((x) => x.crew === activeCrewScope.crew)
           .sort((a, b) => b.weeklyTotal - a.weeklyTotal)
@@ -638,7 +634,7 @@ export default function DashboardTab({
       latestDate: latestDay.date || '',
       weekLabel: latestDay.weekLabel || '',
       tiers,
-      byCrew,
+      generalTopList,
       scopedList,
     };
   }, [productivityUploads, staffList, config, activeCrewScope]);
@@ -1355,44 +1351,6 @@ export default function DashboardTab({
                 className="cursor-pointer py-3 text-center text-xs text-slate-400 my-auto"
               >
                 Sin reporte cargado · Clic para subir Excel
-              </div>
-            ) : activeCrewScope.isGeneral ? (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] overflow-y-auto">
-                {TRIPULACION_SHIFTS.map((tr) => {
-                  const list = dashboardTopProductivity.byCrew[tr] || [];
-                  return (
-                    <div key={`top-crew-${tr}`} className="space-y-1 rounded-lg border border-slate-200/70 dark:border-slate-800 p-1.5 bg-slate-50/50 dark:bg-slate-950/30">
-                      {list.length === 0 ? (
-                        <div className="text-[10px] text-slate-400">Sin registros</div>
-                      ) : (
-                        list.map((pk, i) => (
-                          <div
-                            key={pk.usuario}
-                            className="flex items-center justify-between gap-1 py-0.5 border-b last:border-b-0 border-slate-200/50 dark:border-slate-800/50"
-                          >
-                            <div className="truncate">
-                              <span className="font-extrabold text-slate-800 dark:text-slate-100">
-                                {i + 1}. {pk.usuario}
-                              </span>
-                              {pk.earned ? (
-                                <span className="ml-1 px-1 py-0.2 rounded bg-emerald-600 text-white text-[8px] font-extrabold">
-                                  {pk.earned.reward}
-                                </span>
-                              ) : pk.nextGoal ? (
-                                <span className="block text-[8px] text-slate-400">
-                                  -{(Number(pk.nextGoal.minQty) - pk.weeklyTotal).toLocaleString('es-MX')} p/{pk.nextGoal.reward}
-                                </span>
-                              ) : null}
-                            </div>
-                            <span className="font-mono font-black text-emerald-600 shrink-0">
-                              {pk.weeklyTotal.toLocaleString('es-MX')}
-                            </span>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  );
-                })}
               </div>
             ) : (
               <div className="space-y-1 text-xs overflow-y-auto">

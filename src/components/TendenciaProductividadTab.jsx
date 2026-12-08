@@ -14,12 +14,55 @@ import { useSyncedState } from '../data/useSyncedState';
 import { KEYS, opts } from '../data/storageKeys';
 import { DEFAULT_INCENTIVE_TIERS, TRIPULACION_SHIFTS, DEFAULT_SHIFT_CREWS } from '../config/defaults';
 
-
 function parseNum(val) {
   if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
   const cleaned = String(val ?? '').replace(/[^0-9.-]/g, '');
   const n = parseFloat(cleaned);
   return Number.isFinite(n) ? n : 0;
+}
+
+function normalizeDateToken(rawVal, fallbackDateStr) {
+  if (rawVal instanceof Date && !Number.isNaN(rawVal.getTime())) {
+    return `${rawVal.getFullYear()}-${String(rawVal.getMonth() + 1).padStart(2, '0')}-${String(
+      rawVal.getDate()
+    ).padStart(2, '0')}`;
+  }
+  if (typeof rawVal === 'number' && Number.isFinite(rawVal) && rawVal > 20000 && rawVal < 80000) {
+    // Excel serial date
+    const utcDays = Math.floor(rawVal - 25569);
+    const dt = new Date(utcDays * 86400 * 1000);
+    if (!Number.isNaN(dt.getTime())) {
+      return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(
+        dt.getUTCDate()
+      ).padStart(2, '0')}`;
+    }
+  }
+  const s = String(rawVal ?? '').trim();
+  if (!s) return fallbackDateStr;
+
+  // YYYY-MM-DD or YYYY/MM/DD
+  const isoMatch = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+  if (isoMatch) {
+    return `${isoMatch[1]}-${String(Number(isoMatch[2])).padStart(2, '0')}-${String(
+      Number(isoMatch[3])
+    ).padStart(2, '0')}`;
+  }
+
+  // DD/MM/YYYY or DD-MM-YYYY
+  const dmyMatch = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+  if (dmyMatch) {
+    return `${dmyMatch[3]}-${String(Number(dmyMatch[2])).padStart(2, '0')}-${String(
+      Number(dmyMatch[1])
+    ).padStart(2, '0')}`;
+  }
+
+  const parsed = new Date(s);
+  if (!Number.isNaN(parsed.getTime())) {
+    return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(
+      parsed.getDate()
+    ).padStart(2, '0')}`;
+  }
+  return fallbackDateStr;
 }
 
 function getFridayToThursdayWeekKey(dateStr) {
@@ -31,7 +74,6 @@ function getFridayToThursdayWeekKey(dateStr) {
   if (Number.isNaN(d.getTime())) {
     return { weekId: 'sin-fecha', label: 'Sin fecha', startStr: '', endStr: '' };
   }
-  // Friday = 5. Days since Friday: (day + 2) % 7
   const dow = d.getDay();
   const daysSinceFriday = (dow + 2) % 7;
   const friday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - daysSinceFriday);
@@ -52,13 +94,13 @@ function getFridayToThursdayWeekKey(dateStr) {
   };
 }
 
-function parseDailyProductivityWorkbook(workbook, selectedDate) {
+function parseDailyProductivityWorkbook(workbook, fallbackDate) {
   const sheetName = workbook.SheetNames?.[0];
   if (!sheetName) {
     throw new Error('El archivo Excel no contiene hojas válidas.');
   }
   const ws = workbook.Sheets[sheetName];
-  const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+  const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', cellDates: true });
   if (!aoa || aoa.length < 2) {
     throw new Error('El archivo no contiene filas suficientes de productividad.');
   }
@@ -87,6 +129,7 @@ function parseDailyProductivityWorkbook(workbook, selectedDate) {
   let userCol = 0;
   let totalCol = -1;
   let avgCol = -1;
+  let dateCol = -1;
   const hourCols = [];
 
   headerRow.forEach((cellVal, idx) => {
@@ -100,6 +143,8 @@ function parseDailyProductivityWorkbook(workbook, selectedDate) {
       low.includes('nombre')
     ) {
       userCol = idx;
+    } else if (low === 'fecha' || low.includes('fecha') || low === 'date') {
+      dateCol = idx;
     } else if (low === 'total' || low.startsWith('total ')) {
       totalCol = idx;
     } else if (
@@ -118,10 +163,9 @@ function parseDailyProductivityWorkbook(workbook, selectedDate) {
     }
   });
 
-  // Fallback if hour columns weren't matched by text pattern: numeric columns between userCol and total/avg
   if (hourCols.length === 0) {
     for (let c = 0; c < headerRow.length; c++) {
-      if (c === userCol || c === totalCol || c === avgCol) continue;
+      if (c === userCol || c === totalCol || c === avgCol || c === dateCol) continue;
       const lbl = String(headerRow[c] ?? '').trim();
       if (lbl) {
         hourCols.push({ colIdx: c, label: lbl });
@@ -129,13 +173,19 @@ function parseDailyProductivityWorkbook(workbook, selectedDate) {
     }
   }
 
-  const pickers = [];
+  const rowsByDate = new Map();
+
   for (let r = headerIdx + 1; r < aoa.length; r++) {
     const row = aoa[r] || [];
     const name = String(row[userCol] ?? '').trim();
     if (!name) continue;
     const lowName = name.toLowerCase();
     if (lowName === 'total' || lowName === 'promedio' || lowName === 'general') continue;
+
+    const rowDate =
+      dateCol !== -1
+        ? normalizeDateToken(row[dateCol], fallbackDate)
+        : fallbackDate;
 
     const hourly = hourCols.map((hc) => ({
       hour: hc.label,
@@ -151,52 +201,140 @@ function parseDailyProductivityWorkbook(workbook, selectedDate) {
         ? parseNum(row[avgCol])
         : Number((total / divisor).toFixed(2));
 
-    pickers.push({
-      id: `pk-${selectedDate}-${r}-${name}`,
+    if (!rowsByDate.has(rowDate)) {
+      rowsByDate.set(rowDate, []);
+    }
+    rowsByDate.get(rowDate).push({
+      id: `pk-${rowDate}-${r}-${name}`,
       usuario: name,
+      fecha: rowDate,
       hourly,
       total,
       average,
     });
   }
 
-  if (pickers.length === 0) {
-    throw new Error(
-      'No se encontraron filas de surtidores en el archivo Excel.'
+  const entries = [];
+  for (const [dtStr, pickers] of rowsByDate.entries()) {
+    if (pickers.length === 0) continue;
+    const totalGeneral = pickers.reduce((s, p) => s + p.total, 0);
+    const promedioGeneral = Number(
+      (pickers.reduce((s, p) => s + p.average, 0) / pickers.length).toFixed(2)
     );
+    const hourTotalsMap = new Map();
+    for (const p of pickers) {
+      for (const h of p.hourly || []) {
+        hourTotalsMap.set(h.hour, (hourTotalsMap.get(h.hour) || 0) + (Number(h.value) || 0));
+      }
+    }
+    const hourlyTotals = Array.from(hourTotalsMap.entries()).map(([hour, total]) => ({
+      hour,
+      total,
+    }));
+    const weekInfo = getFridayToThursdayWeekKey(dtStr);
+
+    entries.push({
+      id: `day-${dtStr}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      date: dtStr,
+      weekId: weekInfo.weekId,
+      weekLabel: weekInfo.label,
+      sheetName,
+      pickers,
+      hourlyTotals,
+      totalGeneral,
+      promedioGeneral,
+      uploadedAt: new Date().toISOString(),
+    });
   }
 
-  const totalGeneral = pickers.reduce((s, p) => s + p.total, 0);
-  const promedioGeneral = Number(
-    (pickers.reduce((s, p) => s + p.average, 0) / pickers.length).toFixed(2)
+  if (entries.length === 0) {
+    throw new Error('No se encontraron filas de surtidores en el archivo Excel.');
+  }
+
+  return entries;
+}
+
+function mergeDayEntries(existingList, incomingEntries, fileName) {
+  const byDate = new Map(
+    (existingList || []).map((item) => [
+      item.date,
+      {
+        ...item,
+        pickers: [...(item.pickers || [])],
+        files: [...(item.files || (item.fileName ? [item.fileName] : []))],
+      },
+    ])
   );
 
-  // Aggregate hourly totals across all pickers
-  const hourTotalsMap = new Map();
-  for (const p of pickers) {
-    for (const h of p.hourly || []) {
-      hourTotalsMap.set(h.hour, (hourTotalsMap.get(h.hour) || 0) + (Number(h.value) || 0));
+  for (const inc of incomingEntries) {
+    const cur = byDate.get(inc.date);
+    if (!cur) {
+      byDate.set(inc.date, {
+        ...inc,
+        fileName,
+        files: fileName ? [fileName] : [],
+      });
+    } else {
+      const mergedPickers = [...cur.pickers];
+      for (const p of inc.pickers || []) {
+        const idx = mergedPickers.findIndex(
+          (x) => String(x.usuario || '').trim().toLowerCase() === String(p.usuario || '').trim().toLowerCase()
+        );
+        if (idx === -1) {
+          mergedPickers.push(p);
+        } else {
+          const prevP = mergedPickers[idx];
+          const hourMap = new Map((prevP.hourly || []).map((h) => [h.hour, Number(h.value) || 0]));
+          for (const h of p.hourly || []) {
+            hourMap.set(h.hour, (hourMap.get(h.hour) || 0) + (Number(h.value) || 0));
+          }
+          const combinedHourly = Array.from(hourMap.entries()).map(([hour, value]) => ({ hour, value }));
+          const combinedTotal = (Number(prevP.total) || 0) + (Number(p.total) || 0);
+          const combinedAvg = Number(
+            (((Number(prevP.average) || 0) + (Number(p.average) || 0)) / 2).toFixed(2)
+          );
+          mergedPickers[idx] = {
+            ...prevP,
+            hourly: combinedHourly,
+            total: combinedTotal,
+            average: combinedAvg,
+          };
+        }
+      }
+
+      const hourTotalsMap = new Map();
+      for (const p of mergedPickers) {
+        for (const h of p.hourly || []) {
+          hourTotalsMap.set(h.hour, (hourTotalsMap.get(h.hour) || 0) + (Number(h.value) || 0));
+        }
+      }
+      const hourlyTotals = Array.from(hourTotalsMap.entries()).map(([hour, total]) => ({ hour, total }));
+      const totalGeneral = mergedPickers.reduce((s, p) => s + (Number(p.total) || 0), 0);
+      const promedioGeneral =
+        mergedPickers.length > 0
+          ? Number(
+              (
+                mergedPickers.reduce((s, p) => s + (Number(p.average) || 0), 0) /
+                mergedPickers.length
+              ).toFixed(2)
+            )
+          : 0;
+      const nextFiles = Array.from(new Set([...(cur.files || []), ...(fileName ? [fileName] : [])]));
+
+      byDate.set(inc.date, {
+        ...cur,
+        pickers: mergedPickers,
+        hourlyTotals,
+        totalGeneral,
+        promedioGeneral,
+        fileName: nextFiles.join(', '),
+        files: nextFiles,
+        uploadedAt: new Date().toISOString(),
+      });
     }
   }
-  const hourlyTotals = Array.from(hourTotalsMap.entries()).map(([hour, total]) => ({
-    hour,
-    total,
-  }));
 
-  const weekInfo = getFridayToThursdayWeekKey(selectedDate);
-
-  return {
-    id: `day-${selectedDate}-${Date.now()}`,
-    date: selectedDate,
-    weekId: weekInfo.weekId,
-    weekLabel: weekInfo.label,
-    sheetName,
-    pickers,
-    hourlyTotals,
-    totalGeneral,
-    promedioGeneral,
-    uploadedAt: new Date().toISOString(),
-  };
+  return Array.from(byDate.values()).sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }
 
 const EMPTY_UPLOADS = [];
@@ -210,7 +348,7 @@ export default function TendenciaProductividadTab({
 }) {
   const inputRef = useRef(null);
   const [dragging, setDragging] = useState(false);
-  const [uploadDate, setUploadDate] = useState(() => {
+  const [fallbackDate, setFallbackDate] = useState(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
       now.getDate()
@@ -226,18 +364,17 @@ export default function TendenciaProductividadTab({
   const [selectedDayId, setSelectedDayId] = useState(() => dailyUploads[0]?.id || '');
   const [selectedPickerId, setSelectedPickerId] = useState('');
 
-  // Si llegan cargas desde otro dispositivo (o se borra la seleccionada), elegir una válida
   useEffect(() => {
     if (dailyUploads.length > 0 && !dailyUploads.some((d) => d.id === selectedDayId)) {
       setSelectedDayId(dailyUploads[0].id);
     }
   }, [dailyUploads, selectedDayId]);
+
   const [customObservations, setCustomObservations] = useSyncedState(KEYS.productivityObs.key, EMPTY_OBS, {
     ...opts(KEYS.productivityObs),
     normalize: (v) => (v && typeof v === 'object' ? v : EMPTY_OBS),
   });
 
-  // Visibilidad de observaciones: preferencia de este dispositivo (la gobierna también Configuración)
   const [obsVisibleLocal, setObsVisibleLocal] = useSyncedState(KEYS.prodObsVisible.key, true, {
     ...opts(KEYS.prodObsVisible),
     normalize: (v) => Boolean(v),
@@ -248,13 +385,6 @@ export default function TendenciaProductividadTab({
       setObsVisibleLocal(productivityConfig.showObservaciones);
     }
   }, [productivityConfig?.showObservaciones]);
-
-
-  useEffect(() => {
-    if (!selectedDayId && dailyUploads.length > 0) {
-      setSelectedDayId(dailyUploads[0].id);
-    }
-  }, [dailyUploads, selectedDayId]);
 
   const isGeneralScope = Boolean(activeShift?.isGeneral);
   const activeCrewName = useMemo(() => {
@@ -296,14 +426,18 @@ export default function TendenciaProductividadTab({
     const filteredPickers = (rawActiveDayEntry.pickers || []).filter(
       (pk) => resolvePickerCrew(pk.usuario) === activeCrewName
     );
-    const sourcePickers = filteredPickers.length > 0 ? filteredPickers : [];
-    const totalGeneral = sourcePickers.reduce((s, p) => s + (Number(p.total) || 0), 0);
+    const totalGeneral = filteredPickers.reduce((s, p) => s + (Number(p.total) || 0), 0);
     const promedioGeneral =
-      sourcePickers.length > 0
-        ? Number((sourcePickers.reduce((s, p) => s + (Number(p.average) || 0), 0) / sourcePickers.length).toFixed(2))
+      filteredPickers.length > 0
+        ? Number(
+            (
+              filteredPickers.reduce((s, p) => s + (Number(p.average) || 0), 0) /
+              filteredPickers.length
+            ).toFixed(2)
+          )
         : 0;
     const hourTotalsMap = new Map();
-    for (const p of sourcePickers) {
+    for (const p of filteredPickers) {
       for (const h of p.hourly || []) {
         hourTotalsMap.set(h.hour, (hourTotalsMap.get(h.hour) || 0) + (Number(h.value) || 0));
       }
@@ -311,31 +445,34 @@ export default function TendenciaProductividadTab({
     const hourlyTotals = Array.from(hourTotalsMap.entries()).map(([hour, total]) => ({ hour, total }));
     return {
       ...rawActiveDayEntry,
-      pickers: sourcePickers,
+      pickers: filteredPickers,
       hourlyTotals,
       totalGeneral,
       promedioGeneral,
     };
   }, [rawActiveDayEntry, isGeneralScope, activeCrewName, staffCrewMap]);
 
-  const handleFileLoaded = async (file) => {
-    if (!file) return;
+  const handleFilesLoaded = async (fileList) => {
+    const files = Array.from(fileList || []).filter(Boolean);
+    if (files.length === 0) return;
     setError('');
     try {
-      const buf = await file.arrayBuffer();
-      const wb = XLSX.read(buf, { type: 'array' });
-      const parsed = parseDailyProductivityWorkbook(wb, uploadDate);
-      const entryWithFile = { ...parsed, fileName: file.name };
-
-      setDailyUploads((prev) => {
-        const withoutSameDate = prev.filter((item) => item.date !== uploadDate);
-        return [entryWithFile, ...withoutSameDate].sort((a, b) =>
-          String(b.date).localeCompare(String(a.date))
-        );
-      });
-      setSelectedDayId(entryWithFile.id);
+      let currentList = [...dailyUploads];
+      let firstNewId = '';
+      for (const file of files) {
+        const buf = await file.arrayBuffer();
+        const wb = XLSX.read(buf, { type: 'array', cellDates: true });
+        const parsedEntries = parseDailyProductivityWorkbook(wb, fallbackDate);
+        currentList = mergeDayEntries(currentList, parsedEntries, file.name);
+        if (!firstNewId && parsedEntries[0]) {
+          const match = currentList.find((x) => x.date === parsedEntries[0].date);
+          if (match) firstNewId = match.id;
+        }
+      }
+      setDailyUploads(currentList);
+      if (firstNewId) setSelectedDayId(firstNewId);
     } catch (err) {
-      setError(err?.message || 'No se pudo procesar el Excel de productividad.');
+      setError(err?.message || 'No se pudo procesar el archivo Excel de productividad.');
     }
   };
 
@@ -351,16 +488,11 @@ export default function TendenciaProductividadTab({
     const peakHour = [...hourly].sort((a, b) => b.total - a.total)[0] || null;
     const maxHourVal = Math.max(...hourly.map((h) => h.total), 1);
 
-    const teamAvgTotal =
-      sortedPickers.length > 0
-        ? sortedPickers.reduce((s, p) => s + (Number(p.total) || 0), 0) / sortedPickers.length
-        : 0;
     const teamAvgRate =
       sortedPickers.length > 0
         ? sortedPickers.reduce((s, p) => s + (Number(p.average) || 0), 0) / sortedPickers.length
         : 0;
 
-    // Detect operational hours where at least 2 pickers had activity
     const activeOperativeHours = new Set();
     for (const hObj of hourly) {
       const countWithProd = (activeDayEntry.pickers || []).filter((p) => {
@@ -392,19 +524,25 @@ export default function TendenciaProductividadTab({
         inconsistencies.push(`0 en hora operativa (${zeroInOperative.join(', ')})`);
       }
 
-      // Sharp drop > 60% between consecutive active hours
       for (let i = 1; i < hList.length; i++) {
         const prevVal = Number(hList[i - 1]?.value) || 0;
         const curVal = Number(hList[i]?.value) || 0;
-        if (prevVal >= 200 && curVal < prevVal * (Number(productivityConfig?.dropThreshold ?? 0.4) || 0.4)) {
+        if (
+          prevVal >= 200 &&
+          curVal < prevVal * (Number(productivityConfig?.dropThreshold ?? 0.4) || 0.4)
+        ) {
           inconsistencies.push(
             `Caída de ${prevVal} (${hList[i - 1].hour}) a ${curVal} (${hList[i].hour})`
           );
         }
       }
 
-      if (teamAvgRate > 0 && Number(pk.average || 0) < teamAvgRate * (Number(productivityConfig?.lowRateRatio ?? 0.65) || 0.65)) {
-        inconsistencies.push('Promedio/hr por debajo del 65% del equipo');
+      if (
+        teamAvgRate > 0 &&
+        Number(pk.average || 0) <
+          teamAvgRate * (Number(productivityConfig?.lowRateRatio ?? 0.65) || 0.65)
+      ) {
+        inconsistencies.push('Promedio/hr por debajo del umbral del equipo');
       }
 
       const vsTeamPct =
@@ -421,7 +559,9 @@ export default function TendenciaProductividadTab({
 
       return {
         ...pk,
-        bestHourLabel: bestEntry ? `${bestEntry.hour} (${Number(bestEntry.value).toLocaleString('es-MX')})` : '—',
+        bestHourLabel: bestEntry
+          ? `${bestEntry.hour} (${Number(bestEntry.value).toLocaleString('es-MX')})`
+          : '—',
         lowestActiveLabel: lowestActiveEntry
           ? `${lowestActiveEntry.hour} (${Number(lowestActiveEntry.value).toLocaleString('es-MX')})`
           : '—',
@@ -435,7 +575,6 @@ export default function TendenciaProductividadTab({
     return {
       sortedPickers,
       detailedPickers,
-      teamAvgTotal,
       teamAvgRate,
       topPicker,
       lowPicker,
@@ -443,9 +582,8 @@ export default function TendenciaProductividadTab({
       peakHour,
       maxHourVal,
     };
-  }, [activeDayEntry]);
+  }, [activeDayEntry, productivityConfig]);
 
-  // Weeks (Viernes inicio -> Jueves fin)
   const weeksList = useMemo(() => {
     const map = new Map();
     for (const item of dailyUploads) {
@@ -478,19 +616,21 @@ export default function TendenciaProductividadTab({
   }, [weeksList, selectedWeekId, currentWeekId]);
 
   const incentiveTiers = useMemo(() => {
-    const raw = Array.isArray(productivityConfig?.incentiveTiers) && productivityConfig.incentiveTiers.length > 0
-      ? productivityConfig.incentiveTiers
-      : DEFAULT_INCENTIVE_TIERS;
+    const raw =
+      Array.isArray(productivityConfig?.incentiveTiers) &&
+      productivityConfig.incentiveTiers.length > 0
+        ? productivityConfig.incentiveTiers
+        : DEFAULT_INCENTIVE_TIERS;
     return [...raw].sort((a, b) => Number(a.minQty) - Number(b.minQty));
   }, [productivityConfig]);
 
-  // Análisis semanal por usuario (Viernes -> Jueves) + Incentivo ganado por total surtido semanal
   const weeklyUserAnalysis = useMemo(() => {
     if (!activeWeekObj) return [];
     const userMap = new Map();
 
     for (const dayEntry of activeWeekObj.entries || []) {
       for (const pk of dayEntry.pickers || []) {
+        if (!isGeneralScope && resolvePickerCrew(pk.usuario) !== activeCrewName) continue;
         const key = String(pk.usuario || '').trim();
         if (!key) continue;
         if (!userMap.has(key)) {
@@ -535,7 +675,7 @@ export default function TendenciaProductividadTab({
         };
       })
       .sort((a, b) => b.totalProd - a.totalProd);
-  }, [activeWeekObj, incentiveTiers]);
+  }, [activeWeekObj, incentiveTiers, isGeneralScope, activeCrewName, staffCrewMap]);
 
   const handleDeleteDay = (id) => {
     setDailyUploads((prev) => prev.filter((item) => item.id !== id));
@@ -550,16 +690,16 @@ export default function TendenciaProductividadTab({
         ref={inputRef}
         type="file"
         accept=".xlsx,.xls,.xlsm,.csv"
+        multiple
         className="hidden"
         onChange={(e) => {
-          if (e.target.files?.[0]) {
-            handleFileLoaded(e.target.files[0]);
+          if (e.target.files && e.target.files.length > 0) {
+            handleFilesLoaded(e.target.files);
             e.target.value = '';
           }
         }}
       />
 
-      {/* Encabezado y carga diaria */}
       <div className="rounded-xl overflow-hidden shadow-sm border border-slate-200 dark:border-slate-800">
         <div className="bg-oxxoRed text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider">
@@ -570,11 +710,11 @@ export default function TendenciaProductividadTab({
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <label className="inline-flex items-center gap-1.5 bg-black/25 px-3 py-1.5 rounded-lg font-bold">
               <Calendar className="w-3.5 h-3.5 text-oxxoYellow" />
-              <span>Día del reporte:</span>
+              <span>Fecha respaldo:</span>
               <input
                 type="date"
-                value={uploadDate}
-                onChange={(e) => setUploadDate(e.target.value)}
+                value={fallbackDate}
+                onChange={(e) => setFallbackDate(e.target.value)}
                 className="bg-transparent text-white font-mono font-bold focus:outline-none"
               />
             </label>
@@ -585,7 +725,7 @@ export default function TendenciaProductividadTab({
               className="inline-flex items-center gap-1.5 bg-white text-oxxoRed hover:bg-red-50 text-xs font-bold px-3.5 py-2 rounded-lg transition shadow-sm"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
-              Subir Excel del día
+              Subir Excel(es)
             </button>
 
             {dailyUploads.length > 0 && (
@@ -596,11 +736,11 @@ export default function TendenciaProductividadTab({
                     handleDeleteDay(activeDayEntry.id);
                   }
                 }}
-                title="Quitar el Excel del día seleccionado"
+                title="Quitar el día seleccionado"
                 className="inline-flex items-center gap-1.5 bg-black/25 hover:bg-black/40 text-white text-xs font-bold px-3 py-2 rounded-lg transition"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                Quitar Excel
+                Quitar día
               </button>
             )}
           </div>
@@ -608,7 +748,7 @@ export default function TendenciaProductividadTab({
 
         <div className="bg-oxxoDark text-white px-5 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
           <span>
-            Días cargados: <strong className="text-oxxoYellow">{dailyUploads.length}</strong>
+            Días registrados: <strong className="text-oxxoYellow">{dailyUploads.length}</strong>
           </span>
           <span className="text-slate-300">
             Semana operativa: <strong>Viernes (inicio) → Jueves (fin)</strong>
@@ -623,7 +763,6 @@ export default function TendenciaProductividadTab({
         </div>
       )}
 
-      {/* Zona de carga / selector de días subidos */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-4">
         <div
           onDragOver={(e) => {
@@ -634,7 +773,9 @@ export default function TendenciaProductividadTab({
           onDrop={(e) => {
             e.preventDefault();
             setDragging(false);
-            if (e.dataTransfer.files?.[0]) handleFileLoaded(e.dataTransfer.files[0]);
+            if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+              handleFilesLoaded(e.dataTransfer.files);
+            }
           }}
           onClick={() => inputRef.current?.click()}
           className={`cursor-pointer border-2 border-dashed rounded-xl p-6 text-center transition ${
@@ -645,10 +786,10 @@ export default function TendenciaProductividadTab({
         >
           <UploadCloud className="w-7 h-7 mx-auto text-oxxoRed mb-2" />
           <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
-            Subir archivo Excel del día
+            Arrastra o selecciona uno o varios archivos Excel (toma la fecha de la columna del Excel)
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Fecha: <strong className="font-mono">{uploadDate}</strong> ({getFridayToThursdayWeekKey(uploadDate).label})
+            Si el Excel no trae columna de fecha, usa: <strong className="font-mono">{fallbackDate}</strong>
           </p>
         </div>
 
@@ -690,7 +831,6 @@ export default function TendenciaProductividadTab({
         )}
       </div>
 
-      {/* Análisis del día seleccionado */}
       {activeDayEntry && dailyAnalysis && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -747,7 +887,6 @@ export default function TendenciaProductividadTab({
             </div>
           </div>
 
-          {/* Tabla diaria + tendencia por hora */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
             <div className="lg:col-span-8 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
               <div className="bg-oxxoDark text-white px-4 py-2.5 text-xs font-bold flex items-center justify-between">
@@ -769,27 +908,35 @@ export default function TendenciaProductividadTab({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                    {dailyAnalysis.sortedPickers.map((pk) => (
-                      <tr key={pk.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                        <td className="py-2 px-3 font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
-                          {pk.usuario}
-                        </td>
-                        {(pk.hourly || []).map((h, i) => (
-                          <td
-                            key={`${pk.id}-h-${i}`}
-                            className="py-2 px-2.5 text-right font-mono text-slate-700 dark:text-slate-200"
-                          >
-                            {Number(h.value || 0).toLocaleString('es-MX')}
-                          </td>
-                        ))}
-                        <td className="py-2 px-3 text-right font-mono font-extrabold text-oxxoRed">
-                          {Number(pk.total || 0).toLocaleString('es-MX')}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono font-bold text-emerald-600">
-                          {Number(pk.average || 0).toLocaleString('es-MX')}
+                    {dailyAnalysis.sortedPickers.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="py-6 text-center text-slate-400">
+                          Sin surtidores en este día para el filtro activo.
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      dailyAnalysis.sortedPickers.map((pk) => (
+                        <tr key={pk.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                          <td className="py-2 px-3 font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                            {pk.usuario}
+                          </td>
+                          {(pk.hourly || []).map((h, i) => (
+                            <td
+                              key={`${pk.id}-h-${i}`}
+                              className="py-2 px-2.5 text-right font-mono text-slate-700 dark:text-slate-200"
+                            >
+                              {Number(h.value || 0).toLocaleString('es-MX')}
+                            </td>
+                          ))}
+                          <td className="py-2 px-3 text-right font-mono font-extrabold text-oxxoRed">
+                            {Number(pk.total || 0).toLocaleString('es-MX')}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono font-bold text-emerald-600">
+                            {Number(pk.average || 0).toLocaleString('es-MX')}
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -830,7 +977,7 @@ export default function TendenciaProductividadTab({
         </div>
       )}
 
-      {/* Análisis semanal por usuario (Viernes inicio -> Jueves fin) */}
+      {/* Análisis semanal por usuario */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
         <div className="bg-oxxoRed text-white px-5 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider">
