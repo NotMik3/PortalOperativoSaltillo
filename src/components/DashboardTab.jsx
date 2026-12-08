@@ -746,7 +746,7 @@ export default function DashboardTab({
     const isBlurred = focusedModuleId !== null && !isFocused;
     const isDragTarget = editMode && dragOverId === id && draggedId !== id;
     const spanClass = isFocused
-      ? 'fixed inset-2 sm:inset-4 md:inset-6 w-[calc(100vw-1rem)] sm:w-[calc(100vw-2rem)] md:w-[calc(100vw-3rem)] max-w-none h-[calc(100vh-1rem)] sm:h-[calc(100vh-2rem)] md:h-[calc(100vh-3rem)] max-h-none m-auto p-4 sm:p-6 overflow-y-auto ring-2 ring-oxxoRed shadow-2xl z-50'
+      ? 'focused-center-bubble p-4 sm:p-6 ring-2 ring-oxxoRed shadow-2xl'
       : SPAN_CLASSES[modItem.span] || SPAN_CLASSES[3];
 
     const isExpandedModule =
@@ -760,7 +760,7 @@ export default function DashboardTab({
       (id === 'productividadTop' && (showMoreProdTopDash || isFocused));
 
     const cardInlineStyle = isFocused
-      ? { minHeight: 'calc(100vh - 3rem)' }
+      ? { minHeight: '340px' }
       : isExpandedModule
       ? { minHeight: `${modItem.heightPx}px` }
       : { height: `${modItem.heightPx}px` };

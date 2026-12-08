@@ -612,3 +612,37 @@ body {
     animation: none !important;
   }
 }
+
+/* === ENFOQUE TIPO BURBUJA EN EL MERO CENTRO === */
+@keyframes focusBubblePopIn {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.45);
+    border-radius: 9999px;
+  }
+  65% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.02);
+    border-radius: 1.5rem;
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+    border-radius: 1.25rem;
+  }
+}
+
+.focused-center-bubble {
+  position: fixed !important;
+  top: 50% !important;
+  left: 50% !important;
+  transform: translate(-50%, -50%) !important;
+  margin: 0 !important;
+  width: min(94vw, 1040px) !important;
+  height: min(86vh, 760px) !important;
+  max-width: none !important;
+  max-height: none !important;
+  z-index: 50 !important;
+  overflow-y: auto !important;
+  animation: focusBubblePopIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
