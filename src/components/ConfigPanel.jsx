@@ -44,7 +44,7 @@ const CONFIG_GROUPS = [
     groupLabel: 'General del Portal',
     items: [
       { id: 'cedis', label: 'CEDIS', desc: 'Sucursales y centro activo', icon: Building2 },
-      { id: 'apariencia', label: 'Personalización', desc: 'Temas RGB, festividades, proyector y respaldo', icon: Palette },
+      { id: 'apariencia', label: 'Personalización', desc: 'Temas RGB, festividades, tarjetas y respaldo', icon: Palette },
       { id: 'turnos', label: 'Rol de turnos', desc: 'Horarios y detección de turno', icon: Clock },
     ],
   },
@@ -713,77 +713,41 @@ export default function ConfigPanel({
           {/* 2. Personalización completa */}
           {activeConfigTab === 'apariencia' && (
             <div className="max-w-4xl space-y-5">
-              {/* Bloque A: Tema Claro / Oscuro + Densidad / Modo Proyector */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950 p-4 space-y-3">
-                  <div>
-                    <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
-                      Modo de interfaz
-                    </div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Alterna entre tema claro y tema oscuro.
-                    </div>
+              {/* Bloque A: Tema Claro / Oscuro */}
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950 p-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                    Modo de interfaz
                   </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onToggleDarkMode && onToggleDarkMode(false)}
-                      className={`flex-1 inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-bold border transition ${
-                        !darkMode
-                          ? 'bg-oxxoYellow text-slate-900 border-oxxoYellow shadow-sm'
-                          : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
-                      }`}
-                    >
-                      <Sun className="w-4 h-4" />
-                      Claro
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onToggleDarkMode && onToggleDarkMode(true)}
-                      className={`flex-1 inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-bold border transition ${
-                        darkMode
-                          ? 'bg-oxxoRed text-white border-oxxoRed shadow-sm'
-                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
-                      }`}
-                    >
-                      <Moon className="w-4 h-4" />
-                      Oscuro
-                    </button>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Alterna entre tema claro y tema oscuro.
                   </div>
                 </div>
-
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950 p-4 space-y-3">
-                  <div className="flex items-center gap-1.5">
-                    <Monitor className="w-4 h-4 text-oxxoRed" />
-                    <div>
-                      <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
-                        Densidad y Modo Proyector
-                      </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                        Ajusta espacios y tamaño de texto para pantalla o celular.
-                      </div>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-3 gap-1.5 text-xs">
-                    {[
-                      { id: 'compact', label: 'Proyector' },
-                      { id: 'normal', label: 'Normal' },
-                      { id: 'wide', label: 'Amplia' },
-                    ].map((dOpt) => (
-                      <button
-                        key={dOpt.id}
-                        type="button"
-                        onClick={() => patchPersonalization({ density: dOpt.id })}
-                        className={`py-2 px-2 rounded-lg font-bold border transition ${
-                          pState.density === dOpt.id
-                            ? 'bg-oxxoRed text-white border-oxxoRed shadow-sm'
-                            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'
-                        }`}
-                      >
-                        {dOpt.label}
-                      </button>
-                    ))}
-                  </div>
+                <div className="flex items-center gap-2 min-w-[220px]">
+                  <button
+                    type="button"
+                    onClick={() => onToggleDarkMode && onToggleDarkMode(false)}
+                    className={`flex-1 inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-bold border transition ${
+                      !darkMode
+                        ? 'bg-oxxoYellow text-slate-900 border-oxxoYellow shadow-sm'
+                        : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+                    }`}
+                  >
+                    <Sun className="w-4 h-4" />
+                    Claro
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onToggleDarkMode && onToggleDarkMode(true)}
+                    className={`flex-1 inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-bold border transition ${
+                      darkMode
+                        ? 'bg-oxxoRed text-white border-oxxoRed shadow-sm'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Moon className="w-4 h-4" />
+                    Oscuro
+                  </button>
                 </div>
               </div>
 
@@ -1680,73 +1644,53 @@ export default function ConfigPanel({
                 </label>
               </div>
 
-              {/* Configuración de Incentivos por Cantidad Surtida */}
+              {/* Configuración de Incentivos por Total Surtido Semanal */}
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 p-4 space-y-3 text-xs">
                 <div>
                   <div className="font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-100">
-                    Metas de Incentivo por Cantidad Surtida (Dashboard)
+                    Tabla de Incentivos por Total Surtido en la Semana
                   </div>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Configura con cuánta cantidad surtida el colaborador alcanza cada nivel de incentivo.
+                    Define la meta de surtido acumulado de la semana (Viernes a Jueves) y el monto de incentivo que se lleva cada surtidor.
                   </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
                   <input
-                    type="text"
-                    value={newIncLabel}
-                    onChange={(e) => setNewIncLabel(e.target.value)}
-                    placeholder="Nivel (ej. Bono Platino)"
-                    className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
-                  />
-                  <input
                     type="number"
                     min="1"
                     value={newIncMinQty}
                     onChange={(e) => setNewIncMinQty(e.target.value)}
-                    placeholder="Cantidad mínima"
-                    className="w-32 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+                    placeholder="Meta semanal surtida"
+                    className="w-40 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
                   />
                   <input
                     type="text"
                     value={newIncReward}
                     onChange={(e) => setNewIncReward(e.target.value)}
-                    placeholder="Incentivo (ej. $800)"
-                    className="w-32 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold"
+                    placeholder="Incentivo (ej. $500)"
+                    className="w-36 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold"
                   />
-                  <select
-                    value={newIncColor}
-                    onChange={(e) => setNewIncColor(e.target.value)}
-                    className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold"
-                  >
-                    <option value="amber">Ámbar / Bronce</option>
-                    <option value="sky">Azul / Plata</option>
-                    <option value="emerald">Verde / Oro</option>
-                    <option value="purple">Morado / VIP</option>
-                  </select>
                   <button
                     type="button"
                     onClick={() => {
                       const q = Number(newIncMinQty);
-                      if (!newIncLabel.trim() || !q || q <= 0) return;
+                      if (!q || q <= 0) return;
                       setIncentiveTiers((prev) =>
                         [
                           ...prev,
                           {
                             id: `inc-${Date.now()}`,
-                            label: newIncLabel.trim(),
                             minQty: q,
-                            reward: newIncReward.trim() || 'Bono',
-                            color: newIncColor,
+                            reward: newIncReward.trim() || '$0',
                           },
                         ].sort((a, b) => Number(a.minQty) - Number(b.minQty))
                       );
-                      setNewIncLabel('');
                     }}
                     className="inline-flex items-center gap-1 px-3.5 py-2 rounded-lg font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    Agregar nivel
+                    Agregar meta
                   </button>
                 </div>
 
@@ -1757,17 +1701,7 @@ export default function ConfigPanel({
                       className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-white dark:bg-slate-900"
                     >
                       <div className="flex flex-wrap items-center gap-2">
-                        <input
-                          type="text"
-                          value={tier.label}
-                          onChange={(e) =>
-                            setIncentiveTiers((prev) =>
-                              prev.map((x) => (x.id === tier.id ? { ...x, label: e.target.value } : x))
-                            )
-                          }
-                          className="w-32 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-bold"
-                        />
-                        <span>Meta:</span>
+                        <span className="font-semibold text-slate-600 dark:text-slate-300">Meta semanal:</span>
                         <input
                           type="number"
                           min="1"
@@ -1779,9 +1713,9 @@ export default function ConfigPanel({
                               )
                             )
                           }
-                          className="w-24 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono font-bold text-right"
+                          className="w-28 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono font-bold text-right"
                         />
-                        <span>Incentivo:</span>
+                        <span className="font-semibold text-slate-600 dark:text-slate-300">Incentivo:</span>
                         <input
                           type="text"
                           value={tier.reward}
@@ -1790,7 +1724,7 @@ export default function ConfigPanel({
                               prev.map((x) => (x.id === tier.id ? { ...x, reward: e.target.value } : x))
                             )
                           }
-                          className="w-28 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-extrabold text-emerald-600"
+                          className="w-32 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-extrabold text-emerald-600"
                         />
                       </div>
 

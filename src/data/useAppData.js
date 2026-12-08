@@ -39,6 +39,9 @@ const normalizePersonalization = (p) => ({
   ...DEFAULT_PERSONALIZATION,
   ...(p || {}),
   dashboardCards: { ...DEFAULT_PERSONALIZATION.dashboardCards, ...(p?.dashboardCards || {}) },
+  dashboardLayout: Array.isArray(p?.dashboardLayout) && p.dashboardLayout.length > 0
+    ? p.dashboardLayout
+    : DEFAULT_PERSONALIZATION.dashboardLayout,
 });
 const normalizeConfig = (p) => ({
   ...DEFAULT_CONFIG,

@@ -148,7 +148,6 @@ export default function App() {
     root.setAttribute('data-palette', paletteId);
     const festivity = resolveFestivityId(personalization?.festivityId || 'auto');
     root.setAttribute('data-mexico-festivity', festivity);
-    root.setAttribute('data-density', personalization?.density || 'normal');
     root.setAttribute('data-blink', personalization?.globalBlink === false ? 'off' : 'on');
     root.setAttribute('data-alert-style', personalization?.alertStyle || 'card');
     root.setAttribute('data-icon-anim', personalization?.animateDashboardIcons === false ? 'off' : 'on');
@@ -1314,6 +1313,7 @@ export default function App() {
                 setSidebarTab('config');
               }}
               personalization={personalization}
+              setPersonalization={setPersonalization}
               productionData={productionData}
               productionUpdatedAt={productionUpdatedAt}
               productivityUploads={productivityUploads}
@@ -1623,6 +1623,7 @@ export default function App() {
               paletteColors={paletteColors}
               onChangePaletteColors={setPaletteColors}
               personalization={personalization}
+              setPersonalization={setPersonalization}
               onUpdatePersonalization={setPersonalization}
               initialSection={configInitialSection}
             />

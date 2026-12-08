@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useSyncedState } from '../data/useSyncedState';
 import { KEYS, opts } from '../data/storageKeys';
+import { DEFAULT_INCENTIVE_TIERS } from '../config/defaults';
 
 
 function parseNum(val) {
@@ -414,7 +415,14 @@ export default function TendenciaProductividadTab({ productivityConfig = {} }) {
     return weeksList.find((w) => w.weekId === targetId) || weeksList[0];
   }, [weeksList, selectedWeekId, currentWeekId]);
 
-  // Análisis semanal por usuario (Viernes -> Jueves)
+  const incentiveTiers = useMemo(() => {
+    const raw = Array.isArray(productivityConfig?.incentiveTiers) && productivityConfig.incentiveTiers.length > 0
+      ? productivityConfig.incentiveTiers
+      : DEFAULT_INCENTIVE_TIERS;
+    return [...raw].sort((a, b) => Number(a.minQty) - Number(b.minQty));
+  }, [productivityConfig]);
+
+  // Análisis semanal por usuario (Viernes -> Jueves) + Incentivo ganado por total surtido semanal
   const weeklyUserAnalysis = useMemo(() => {
     if (!activeWeekObj) return [];
     const userMap = new Map();
@@ -438,16 +446,34 @@ export default function TendenciaProductividadTab({ productivityConfig = {} }) {
       }
     }
 
+    const getEarnedIncentive = (totalQty) => {
+      let earned = null;
+      let nextGoal = null;
+      for (const t of incentiveTiers) {
+        if (totalQty >= Number(t.minQty || 0)) {
+          earned = t;
+        } else if (!nextGoal) {
+          nextGoal = t;
+        }
+      }
+      return { earned, nextGoal };
+    };
+
     return Array.from(userMap.values())
-      .map((u) => ({
-        usuario: u.usuario,
-        daysCount: u.daysCount,
-        totalProd: u.totalProd,
-        avgProductivity:
-          u.daysCount > 0 ? Number((u.avgSum / u.daysCount).toFixed(2)) : 0,
-      }))
+      .map((u) => {
+        const { earned, nextGoal } = getEarnedIncentive(u.totalProd);
+        return {
+          usuario: u.usuario,
+          daysCount: u.daysCount,
+          totalProd: u.totalProd,
+          avgProductivity:
+            u.daysCount > 0 ? Number((u.avgSum / u.daysCount).toFixed(2)) : 0,
+          earned,
+          nextGoal,
+        };
+      })
       .sort((a, b) => b.totalProd - a.totalProd);
-  }, [activeWeekObj]);
+  }, [activeWeekObj, incentiveTiers]);
 
   const handleDeleteDay = (id) => {
     setDailyUploads((prev) => prev.filter((item) => item.id !== id));
@@ -557,11 +583,10 @@ export default function TendenciaProductividadTab({ productivityConfig = {} }) {
         >
           <UploadCloud className="w-7 h-7 mx-auto text-oxxoRed mb-2" />
           <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
-            Arrastra aquí el Excel diario con productividades por hora, total y promedio
+            Subir archivo Excel del día
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Fecha asignada a la carga: <strong className="font-mono">{uploadDate}</strong> (
-            {getFridayToThursdayWeekKey(uploadDate).label})
+            Fecha: <strong className="font-mono">{uploadDate}</strong> ({getFridayToThursdayWeekKey(uploadDate).label})
           </p>
         </div>
 
@@ -774,13 +799,14 @@ export default function TendenciaProductividadTab({ productivityConfig = {} }) {
                 <th className="py-2.5 px-3 font-bold text-center">Días reportados</th>
                 <th className="py-2.5 px-3 font-bold text-right">Total acumulado semanal</th>
                 <th className="py-2.5 px-3 font-bold text-right">Promedio semanal</th>
+                <th className="py-2.5 px-3 font-bold text-right">Incentivo semanal</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
               {weeklyUserAnalysis.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="py-8 text-center text-slate-400">
-                    Sube reportes diarios para ver el análisis semanal (Viernes a Jueves) por usuario.
+                  <td colSpan={5} className="py-8 text-center text-slate-400">
+                    Sube reportes diarios para ver el acumulado semanal y el incentivo correspondiente.
                   </td>
                 </tr>
               ) : (
@@ -795,6 +821,19 @@ export default function TendenciaProductividadTab({ productivityConfig = {} }) {
                     </td>
                     <td className="py-2 px-3 text-right font-mono font-bold text-emerald-600">
                       {u.avgProductivity.toLocaleString('es-MX')}
+                    </td>
+                    <td className="py-2 px-3 text-right whitespace-nowrap">
+                      {u.earned ? (
+                        <span className="inline-block px-2.5 py-0.5 rounded bg-emerald-600 text-white font-extrabold text-[11px]">
+                          {u.earned.reward}
+                        </span>
+                      ) : u.nextGoal ? (
+                        <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                          Faltan {(Number(u.nextGoal.minQty) - u.totalProd).toLocaleString('es-MX')} p/{u.nextGoal.reward}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
                     </td>
                   </tr>
                 ))

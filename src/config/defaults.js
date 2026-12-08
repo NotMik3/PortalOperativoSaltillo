@@ -16,8 +16,21 @@ export const DEFAULT_DASHBOARD_CARDS = {
   cerveza: true,
   topFne: true,
 };
+export const DEFAULT_DASHBOARD_LAYOUT = [
+  { id: 'avance', span: 4, order: 0 },
+  { id: 'surtidores', span: 4, order: 1 },
+  { id: 'canastillas', span: 4, order: 2 },
+  { id: 'faltante', span: 6, order: 3 },
+  { id: 'productividadTop', span: 6, order: 4 },
+  { id: 'cerradas', span: 4, order: 5 },
+  { id: 'aperturas', span: 4, order: 6 },
+  { id: 'reintegros', span: 4, order: 7 },
+  { id: 'wow', span: 4, order: 8 },
+  { id: 'calendario', span: 8, order: 9 },
+  { id: 'cerveza', span: 6, order: 10 },
+  { id: 'topFne', span: 6, order: 11 },
+];
 export const DEFAULT_PERSONALIZATION = {
-  density: 'normal',
   globalBlink: true,
   alertStyle: 'card',
   numberLocale: 'es-MX',
@@ -27,6 +40,7 @@ export const DEFAULT_PERSONALIZATION = {
   festivityEmojis: true,
   animateDashboardIcons: true,
   dashboardCards: DEFAULT_DASHBOARD_CARDS,
+  dashboardLayout: DEFAULT_DASHBOARD_LAYOUT,
 };
 export const COLOR_PALETTES = [
   { id: 'oxxo-clasico', name: 'OXXO Clásico', swatchA: '#E30613', swatchB: '#FBB017', swatchC: '#FFFFFF' },
@@ -63,10 +77,11 @@ export const DEFAULT_WOW_CONFIG = {
   includeSaturdayT1: true,
 };
 
+// Metas semanales de incentivo (total surtido en la semana Vie -> Jue)
 export const DEFAULT_INCENTIVE_TIERS = [
-  { id: 'inc-1', label: 'Bronce', minQty: 1200, reward: '$300', color: 'amber' },
-  { id: 'inc-2', label: 'Plata', minQty: 1600, reward: '$600', color: 'sky' },
-  { id: 'inc-3', label: 'Oro', minQty: 2000, reward: '$1,000', color: 'emerald' },
+  { id: 'inc-1', minQty: 6000, reward: '$300' },
+  { id: 'inc-2', minQty: 8000, reward: '$600' },
+  { id: 'inc-3', minQty: 10000, reward: '$1,000' },
 ];
 
 export const PALETTE_BASE_COLORS = {
