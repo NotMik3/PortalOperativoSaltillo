@@ -114,6 +114,7 @@ export default function DashboardTab({
   const [showMoreOpeningsDash, setShowMoreOpeningsDash] = useState(false);
   const [showMoreFaltanteDash, setShowMoreFaltanteDash] = useState(false);
   const [showFullCalendarDash, setShowFullCalendarDash] = useState(false);
+  const [showMoreProdTopDash, setShowMoreProdTopDash] = useState(false);
   const [prodViewMode, setProdViewMode] = useState('week'); // 'week' (Viernes a Jueves) | 'day' (día en curso)
 
   const formatLastUpdated = (isoStr) => {
@@ -624,8 +625,7 @@ export default function DashboardTab({
     });
 
     const generalTopList = allUsers
-      .sort((a, b) => b.weeklyTotal - a.weeklyTotal)
-      .slice(0, 6);
+      .sort((a, b) => b.weeklyTotal - a.weeklyTotal);
 
     const hasCrewInRoster = (staffList || []).some(
       (s) => (s.turno || 'Tripulacion A') === activeCrewScope.crew
@@ -635,8 +635,7 @@ export default function DashboardTab({
         ? generalTopList
         : allUsers
             .filter((x) => x.crew === activeCrewScope.crew)
-            .sort((a, b) => b.weeklyTotal - a.weeklyTotal)
-            .slice(0, 6);
+            .sort((a, b) => b.weeklyTotal - a.weeklyTotal);
 
     return {
       latestDate: latestDay.date || '',
@@ -751,12 +750,13 @@ export default function DashboardTab({
 
     const isExpandedModule =
       isFocused ||
-      (id === 'avance' && showMoreDemandaDash) ||
-      (id === 'surtidores' && showMorePlantillaDash) ||
-      (id === 'faltante' && showMoreFaltanteDash) ||
-      (id === 'calendario' && showFullCalendarDash) ||
-      (id === 'cerradas' && showMoreClosedDash) ||
-      (id === 'aperturas' && showMoreOpeningsDash);
+      (id === 'avance' && (showMoreDemandaDash || isFocused)) ||
+      (id === 'surtidores' && (showMorePlantillaDash || isFocused)) ||
+      (id === 'faltante' && (showMoreFaltanteDash || isFocused)) ||
+      (id === 'calendario' && (showFullCalendarDash || isFocused)) ||
+      (id === 'cerradas' && (showMoreClosedDash || isFocused)) ||
+      (id === 'aperturas' && (showMoreOpeningsDash || isFocused)) ||
+      (id === 'productividadTop' && (showMoreProdTopDash || isFocused));
 
     const cardInlineStyle = isExpandedModule
       ? { minHeight: `${modItem.heightPx}px` }
@@ -983,7 +983,7 @@ export default function DashboardTab({
                       </span>
                     </div>
 
-                    {showMoreDemandaDash && (
+                    {(showMoreDemandaDash || isFocused) && (
                       <div className="text-[10px] font-mono font-bold text-slate-600 dark:text-slate-300 truncate">
                         Ruta: {ar.recentRoutes?.length > 0 ? ar.recentRoutes.slice(-3).join(' · ') : ar.currentRoute}
                       </div>
@@ -1048,7 +1048,7 @@ export default function DashboardTab({
                 ))}
               </div>
 
-              {showMorePlantillaDash && (
+              {(showMorePlantillaDash || isFocused) && (
                 <div className="pt-1.5 space-y-1.5 border-t border-slate-200/80 dark:border-slate-800/80 text-[11px]">
                   {dashboardPlantillaStats.porAreaResumen.map((arInfo) => (
                     <div key={`more-area-${arInfo.area}`} className="space-y-0.5">
@@ -1253,7 +1253,7 @@ export default function DashboardTab({
               </div>
             </div>
 
-            {showMoreFaltanteDash && (
+            {(showMoreFaltanteDash || isFocused) && (
               <div onClick={() => setSidebarTab('faltante')} className="cursor-pointer space-y-2 pt-2 border-t border-slate-200/70 dark:border-slate-800/70 text-xs">
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
@@ -1441,42 +1441,76 @@ export default function DashboardTab({
                     Sin surtidores registrados
                   </div>
                 ) : (
-                  dashboardTopProductivity.scopedList.map((pk, i) => (
-                    <div
-                      key={pk.usuario}
-                      className="flex items-center justify-between gap-2 py-1 px-2 rounded bg-white/80 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800"
-                    >
-                      <div className="truncate">
-                        <span className="font-extrabold text-slate-800 dark:text-slate-100">
-                          {i + 1}. {pk.usuario}
-                        </span>
-                        {pk.earned ? (
-                          <span className="ml-1.5 px-1.5 py-0.2 rounded bg-emerald-600 text-white text-[9px] font-extrabold">
-                            Incentivo: {pk.earned.reward}
+                  <>
+                    {(showMoreProdTopDash || isFocused
+                      ? dashboardTopProductivity.scopedList
+                      : dashboardTopProductivity.scopedList.slice(0, 5)
+                    ).map((pk, i) => {
+                      const medalEmoji =
+                        i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i < 5 ? '🏅' : '•';
+                      const rowHighlight =
+                        i === 0
+                          ? 'bg-amber-50/90 dark:bg-amber-950/35 border-amber-300 dark:border-amber-700'
+                          : i === 1
+                          ? 'bg-slate-100/90 dark:bg-slate-800/60 border-slate-300 dark:border-slate-700'
+                          : i === 2
+                          ? 'bg-orange-50/80 dark:bg-orange-950/30 border-orange-300 dark:border-orange-800'
+                          : 'bg-white/80 dark:bg-slate-950/50 border-slate-200/70 dark:border-slate-800';
+                      return (
+                        <div
+                          key={pk.usuario}
+                          className={`flex items-center justify-between gap-2 py-1 px-2 rounded-lg border transition ${rowHighlight}`}
+                        >
+                          <div className="flex items-center gap-1.5 truncate">
+                            <span className="medal-badge-anim text-sm shrink-0" aria-hidden="true">
+                              {medalEmoji}
+                            </span>
+                            <span className="font-extrabold text-slate-800 dark:text-slate-100 truncate">
+                              {i + 1}. {pk.usuario}
+                            </span>
+                            {pk.earned ? (
+                              <span className="ml-1 px-1.5 py-0.2 rounded bg-emerald-600 text-white text-[9px] font-extrabold shrink-0">
+                                {pk.earned.reward}
+                              </span>
+                            ) : pk.nextGoal ? (
+                              <span className="hidden sm:inline ml-1 text-[9px] font-semibold text-slate-500 truncate">
+                                Faltan {(Number(pk.nextGoal.minQty) - pk.weeklyTotal).toLocaleString('es-MX')} p/ {pk.nextGoal.reward}
+                              </span>
+                            ) : null}
+                          </div>
+                          <span className="font-mono font-black text-emerald-600 shrink-0">
+                            {pk.weeklyTotal.toLocaleString('es-MX')}
                           </span>
-                        ) : pk.nextGoal ? (
-                          <span className="ml-1.5 text-[9px] font-semibold text-slate-500">
-                            Faltan {(Number(pk.nextGoal.minQty) - pk.weeklyTotal).toLocaleString('es-MX')} p/ {pk.nextGoal.reward}
-                          </span>
-                        ) : null}
-                      </div>
-                      <span className="font-mono font-black text-emerald-600 shrink-0">
-                        {pk.weeklyTotal.toLocaleString('es-MX')}
-                      </span>
-                    </div>
-                  ))
+                        </div>
+                      );
+                    })}
+                  </>
                 )}
               </div>
             )}
 
             <div className="flex items-center justify-between pt-1 border-t border-slate-200/60 dark:border-slate-800/60 text-[9px] text-slate-400 shrink-0">
-              <button
-                type="button"
-                onClick={() => setSidebarTab('tendencia_productividad')}
-                className="font-bold text-oxxoRed hover:underline"
-              >
-                Ver detalle semanal
-              </button>
+              <div className="flex items-center gap-2">
+                {dashboardTopProductivity.scopedList.length > 5 && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setShowMoreProdTopDash((prev) => !prev);
+                    }}
+                    className="font-extrabold text-oxxoRed hover:underline"
+                  >
+                    {showMoreProdTopDash ? 'Mostrar menos' : `Mostrar más (${dashboardTopProductivity.scopedList.length - 5})`}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSidebarTab('tendencia_productividad')}
+                  className="font-bold text-slate-500 hover:text-oxxoRed hover:underline"
+                >
+                  Detalle
+                </button>
+              </div>
               <div className="flex items-center gap-1.5">
                 <span className="truncate">{dashboardTopProductivity.weekLabel || ''}</span>
                 {focusBottomBtn}
@@ -1759,7 +1793,7 @@ export default function DashboardTab({
               </button>
             </div>
 
-            {!showFullCalendarDash ? (
+            {!(showFullCalendarDash || isFocused) ? (
               <div className="grid grid-cols-7 gap-1 text-center text-xs">
                 {dashboardCalendarInfo.weekDays.map((wd) => (
                   <div

@@ -537,3 +537,22 @@ body {
   transform-origin: center;
   animation: pieChartSpinIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+
+/* === ANIMACIÓN DE MEDALLAS Y PODIO EN TOP SURTIDORES === */
+@keyframes medalFloatGlow {
+  0%, 100% {
+    transform: translateY(0) scale(1);
+    filter: drop-shadow(0 0 0 rgba(250, 204, 21, 0));
+  }
+  50% {
+    transform: translateY(-2.5px) scale(1.08);
+    filter: drop-shadow(0 2px 6px rgba(250, 204, 21, 0.55));
+  }
+}
+
+.medal-badge-anim {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation: medalFloatGlow 2.4s ease-in-out infinite;
+}
