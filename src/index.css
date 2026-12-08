@@ -491,3 +491,31 @@ body {
 @media (prefers-reduced-motion: reduce) {
   [data-icon-anim='on'] [class*='ico-'] { animation: none !important; }
 }
+
+/* === ANIMACIÓN SUAVE EN GRÁFICAS Y BARRAS === */
+@keyframes chartBarGrow {
+  0% {
+    transform: scaleX(0);
+    opacity: 0.4;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+.theme-gradient-bar,
+.theme-gradient-bar-alt {
+  transform-origin: left center;
+  animation: chartBarGrow 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* === MODO PRESENTACIÓN / VISTA LIMPIA === */
+[data-presentation='on'] aside,
+[data-presentation='on'] nav {
+  display: none !important;
+}
+[data-presentation='on'] main {
+  max-width: 100% !important;
+  padding: 0.5rem 0.75rem !important;
+}

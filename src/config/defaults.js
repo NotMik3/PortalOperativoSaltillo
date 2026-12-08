@@ -97,3 +97,21 @@ export const PALETTE_BASE_COLORS = {
   'full-rgb-led':      { light: { primary: '#ff0055', secondary: '#00e5ff', dark: '#090d16' }, dark: { primary: '#ff0055', secondary: '#00e5ff', dark: '#090d16' } },
   'estaciones-mexico': { light: { primary: '#15803D', secondary: '#FBBF24', dark: '#1E293B' }, dark: { primary: '#15803D', secondary: '#FBBF24', dark: '#1E293B' } },
 };
+
+export const DEFAULT_ALERT_THRESHOLDS = {
+  reintegroWarnDays: 1,
+  reintegroCriticalDays: 3,
+  canastillasLowClean: 100,
+  faltanteHighLines: 50,
+};
+
+export const SHIFT_CLOSE_MODULES = [
+  { id: 'produccion', label: 'Avance de producción' },
+  { id: 'faltante', label: 'Faltante operativo' },
+  { id: 'relevantes', label: 'Temas relevantes' },
+  { id: 'tiendas', label: 'Tiendas cerradas y aperturas' },
+  { id: 'reintegros', label: 'Pendientes por reintegrar' },
+  { id: 'canastillas', label: 'Inventario de canastillas' },
+  { id: 'asistencia', label: 'Asistencia y surtidores' },
+  { id: 'productividad', label: 'Tendencia de productividad' },
+];
