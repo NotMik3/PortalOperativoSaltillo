@@ -116,6 +116,37 @@ export default function DashboardTab({
   const [showFullCalendarDash, setShowFullCalendarDash] = useState(false);
   const [showMoreProdTopDash, setShowMoreProdTopDash] = useState(false);
   const [showIncentiveCol, setShowIncentiveCol] = useState(true);
+  const setMoreStateForModule = (modId, val) => {
+    if (modId === 'avance') setShowMoreDemandaDash(val);
+    else if (modId === 'surtidores') setShowMorePlantillaDash(val);
+    else if (modId === 'faltante') setShowMoreFaltanteDash(val);
+    else if (modId === 'calendario') setShowFullCalendarDash(val);
+    else if (modId === 'cerradas') setShowMoreClosedDash(val);
+    else if (modId === 'aperturas') setShowMoreOpeningsDash(val);
+    else if (modId === 'productividadTop') setShowMoreProdTopDash(val);
+  };
+
+  const handleToggleFocusModule = (modId) => {
+    setFocusedModuleId((prev) => {
+      const opening = prev !== modId;
+      if (opening) {
+        setMoreStateForModule(modId, true);
+        return modId;
+      }
+      if (prev) {
+        setMoreStateForModule(prev, false);
+      }
+      return null;
+    });
+  };
+
+  const clearFocusAndCollapse = () => {
+    if (focusedModuleId) {
+      setMoreStateForModule(focusedModuleId, false);
+    }
+    setFocusedModuleId(null);
+  };
+
   const [prodViewMode, setProdViewMode] = useState('week'); // 'week' (Viernes a Jueves) | 'day' (día en curso)
 
   const formatLastUpdated = (isoStr) => {
@@ -790,7 +821,7 @@ export default function DashboardTab({
         type="button"
         onClick={(e) => {
           e.stopPropagation();
-          setFocusedModuleId((prev) => (prev === id ? null : id));
+          handleToggleFocusModule(id);
         }}
         title={isFocused ? 'Quitar enfoque' : 'Enfocar módulo'}
         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold transition shrink-0 ${
@@ -995,6 +1026,75 @@ export default function DashboardTab({
                 );
               })}
             </div>
+
+            {isFocused && Array.isArray(productionData?.routes) && productionData.routes.length > 0 && (
+              <div className="mt-2 pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-black uppercase tracking-wider text-slate-800 dark:text-white">
+                    Plan pintado por ruta ({productionData.routes.length} rutas)
+                  </span>
+                  <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                    1er: Amarillo · 2do: Verde · 3er: Azul
+                  </span>
+                </div>
+                <div className="overflow-x-auto max-h-64 rounded-lg border border-slate-200 dark:border-slate-800">
+                  <table className="w-full text-center border-collapse text-[11px]">
+                    <thead className="bg-oxxoDark text-white sticky top-0">
+                      <tr>
+                        <th className="py-1.5 px-2.5 font-bold">Ruta</th>
+                        <th className="py-1.5 px-2.5 font-bold">Cajas</th>
+                        <th className="py-1.5 px-2.5 font-bold">Piezas</th>
+                        <th className="py-1.5 px-2.5 font-bold">Refri</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                      {productionData.routes.map((rt) => {
+                        const cellPaint = (shiftName, hexCode) => {
+                          if (shiftName === '1er Turno') {
+                            return { backgroundColor: '#FFFF00', color: '#0f172a', fontWeight: 800 };
+                          }
+                          if (shiftName === '2do Turno') {
+                            return { backgroundColor: '#00FF00', color: '#0f172a', fontWeight: 800 };
+                          }
+                          if (shiftName === '3er Turno') {
+                            return { backgroundColor: '#00B0F0', color: '#0f172a', fontWeight: 800 };
+                          }
+                          if (hexCode && /^[0-9A-F]{6}$/.test(hexCode) && hexCode !== 'FFFFFF' && hexCode !== '000000') {
+                            return { backgroundColor: `#${hexCode}`, color: '#0f172a', fontWeight: 800 };
+                          }
+                          return undefined;
+                        };
+                        return (
+                          <tr key={rt.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                            <td className="py-1 px-2.5 font-mono font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                              {rt.ruta}
+                            </td>
+                            <td
+                              style={cellPaint(rt.cajasShift, rt.cajasHex)}
+                              className="py-1 px-2.5 font-mono whitespace-nowrap"
+                            >
+                              {Number(rt.cajas || 0).toLocaleString('es-MX')}
+                            </td>
+                            <td
+                              style={cellPaint(rt.piezasShift, rt.piezasHex)}
+                              className="py-1 px-2.5 font-mono whitespace-nowrap"
+                            >
+                              {Number(rt.piezas || 0).toLocaleString('es-MX')}
+                            </td>
+                            <td
+                              style={cellPaint(rt.refriShift, rt.refriHex)}
+                              className="py-1 px-2.5 font-mono whitespace-nowrap"
+                            >
+                              {Number(rt.refri || 0).toLocaleString('es-MX')}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
 
             <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/60 dark:border-slate-800/60 shrink-0">
               <button
@@ -1891,10 +1991,13 @@ export default function DashboardTab({
                 <div className="py-2 text-slate-400">Sin tiendas.</div>
               ) : (
                 dashboardStoresByShift.beerFiltered.map((b) => (
-                  <div key={b.id} className="py-1 flex items-center justify-between gap-1">
-                    <span className="truncate font-mono font-bold text-slate-800 dark:text-slate-100">
-                      {b.retek || b.tienda || '—'}
-                    </span>
+                  <div key={b.id} className="py-1 flex items-center justify-between gap-1.5">
+                    <div className="truncate text-slate-800 dark:text-slate-100">
+                      <span className="font-mono font-bold mr-1">{b.retek || '—'}</span>
+                      {b.tienda && (
+                        <span className="text-slate-600 dark:text-slate-300">{b.tienda}</span>
+                      )}
+                    </div>
                     <span className="text-[9px] font-bold text-amber-700 dark:text-amber-300 shrink-0">
                       {b.estatus || ''}
                     </span>
@@ -1928,10 +2031,13 @@ export default function DashboardTab({
                 <div className="py-2 text-slate-400">Sin tiendas.</div>
               ) : (
                 dashboardStoresByShift.topFneFiltered.map((fne) => (
-                  <div key={fne.id} className="py-1 flex items-center justify-between gap-1">
-                    <span className="truncate font-mono font-bold text-slate-800 dark:text-slate-100">
-                      {fne.retek || fne.tienda || '—'}
-                    </span>
+                  <div key={fne.id} className="py-1 flex items-center justify-between gap-1.5">
+                    <div className="truncate text-slate-800 dark:text-slate-100">
+                      <span className="font-mono font-bold mr-1">{fne.retek || '—'}</span>
+                      {fne.tienda && (
+                        <span className="text-slate-600 dark:text-slate-300">{fne.tienda}</span>
+                      )}
+                    </div>
                     <span className="text-[9px] font-bold text-slate-600 dark:text-slate-300 shrink-0">
                       {fne.estatus || ''}
                     </span>
@@ -2005,7 +2111,7 @@ export default function DashboardTab({
           {focusedModuleId && (
             <button
               type="button"
-              onClick={() => setFocusedModuleId(null)}
+              onClick={clearFocusAndCollapse}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-oxxoRed text-white shadow-md"
             >
               <X className="w-3.5 h-3.5" />
@@ -2053,7 +2159,7 @@ export default function DashboardTab({
 
       {focusedModuleId && (
         <div
-          onClick={() => setFocusedModuleId(null)}
+          onClick={clearFocusAndCollapse}
           className="fixed inset-0 bg-black/55 backdrop-blur-sm z-40"
         />
       )}
