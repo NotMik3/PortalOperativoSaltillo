@@ -23,6 +23,7 @@ import {
   RotateCcw,
   Menu,
   X,
+  ClipboardCheck,
 } from 'lucide-react';
 import { pickExcelWithHandle, readFileFromSavedHandle, removeFileHandle, supportsFileSystemAccess } from './utils/fileHandleStore';
 import { useAppData } from './data/useAppData';
@@ -921,15 +922,6 @@ export default function App() {
           <div className="hidden md:flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setCierreOpen(true)}
-              title="Generar cierre de turno con módulos elegibles"
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-extrabold bg-black/25 hover:bg-black/40 text-white transition"
-            >
-              <span>Cierre de turno</span>
-            </button>
-
-            <button
-              type="button"
               onClick={() => setPresentationMode((prev) => !prev)}
               title="Alternar vista limpia / presentación para pantalla o proyector"
               className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-extrabold transition ${
@@ -1012,14 +1004,26 @@ export default function App() {
                 <span className="text-xs font-black uppercase tracking-wider text-oxxoRed">
                   Módulos
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setMobileDrawerOpen(false)}
-                  aria-label="Cerrar barra lateral"
-                  className="p-1 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileDrawerOpen(false);
+                      setCierreOpen(true);
+                    }}
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-oxxoYellow text-slate-900"
+                  >
+                    Cierre
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMobileDrawerOpen(false)}
+                    aria-label="Cerrar barra lateral"
+                    className="p-1 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
               {[
@@ -1229,8 +1233,23 @@ export default function App() {
             </div>
           </div>
 
-          {/* Configuración hasta abajo */}
-          <div className="w-full pt-2 border-t border-slate-200/80 dark:border-slate-800/80">
+          {/* Cierre de turno y Configuración hasta abajo */}
+          <div className="w-full pt-2 border-t border-slate-200/80 dark:border-slate-800/80 space-y-1">
+            <button
+              type="button"
+              onClick={() => {
+                setSidebarExpanded(false);
+                setCierreOpen(true);
+              }}
+              title="Cierre de turno"
+              className={`w-full flex items-center ${
+                sidebarExpanded ? 'gap-2.5 px-2.5' : 'justify-center px-0'
+              } py-2 rounded-lg text-xs font-extrabold transition text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-900 hover:text-oxxoRed`}
+            >
+              <ClipboardCheck className="w-4 h-4 shrink-0 text-oxxoYellow" />
+              {sidebarExpanded && <span className="truncate">Cierre de turno</span>}
+            </button>
+
             <button
               type="button"
               onClick={() => {

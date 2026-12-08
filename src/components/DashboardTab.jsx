@@ -1585,9 +1585,22 @@ export default function DashboardTab({
               ) : (
                 dashboardReintegros.slice(0, 5).map((rt) => (
                   <div key={rt.id} className="py-1 flex items-center justify-between gap-1">
-                    <span className="truncate font-mono font-bold text-slate-800 dark:text-slate-100">
-                      {rt.retek || rt.tienda || '—'}
-                    </span>
+                    <div className="truncate">
+                      <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
+                        {rt.retek || rt.tienda || '—'}
+                      </span>
+                      <span className="ml-1 text-[9px] font-semibold text-amber-700 dark:text-amber-300">
+                        {(() => {
+                          const ar = rt.areas || {};
+                          const missing = [
+                            !ar.cajas ? 'Cajas' : null,
+                            !ar.piezas ? 'Piezas' : null,
+                            !ar.refri ? 'Refri' : null,
+                          ].filter(Boolean);
+                          return missing.length > 0 && missing.length < 3 ? `(${missing.join('/')})` : '';
+                        })()}
+                      </span>
+                    </div>
                     <span
                       className={`inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded font-mono text-[9px] font-extrabold shrink-0 ${
                         rt.elapsed.days >= 3
