@@ -143,7 +143,15 @@ function parseDailyProductivityWorkbook(workbook, fallbackDate) {
       low.includes('nombre')
     ) {
       userCol = idx;
-    } else if (low === 'fecha' || low.includes('fecha') || low === 'date' || low === 'día' || low === 'dia') {
+    } else if (
+      low === 'fecha' ||
+      low.includes('fecha') ||
+      low === 'date' ||
+      low === 'día' ||
+      low === 'dia' ||
+      low.includes('día') ||
+      low.includes('dia')
+    ) {
       dateCol = idx;
     } else if (low === 'total' || low.startsWith('total ')) {
       totalCol = idx;
@@ -162,6 +170,11 @@ function parseDailyProductivityWorkbook(workbook, fallbackDate) {
       hourCols.push({ colIdx: idx, label: raw || `Hr ${idx}` });
     }
   });
+
+  // Por lo general la fecha viene en la 4ta columna (índice 3)
+  if (dateCol === -1 && headerRow.length >= 4) {
+    dateCol = 3;
+  }
 
   if (hourCols.length === 0) {
     for (let c = 0; c < headerRow.length; c++) {

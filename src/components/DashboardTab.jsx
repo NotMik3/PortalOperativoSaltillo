@@ -114,6 +114,7 @@ export default function DashboardTab({
   const [showMoreOpeningsDash, setShowMoreOpeningsDash] = useState(false);
   const [showMoreFaltanteDash, setShowMoreFaltanteDash] = useState(false);
   const [showFullCalendarDash, setShowFullCalendarDash] = useState(false);
+  const [prodViewMode, setProdViewMode] = useState('week'); // 'week' (Viernes a Jueves) | 'day' (día en curso)
 
   const formatLastUpdated = (isoStr) => {
     if (!isoStr) return 'Sin act.';
@@ -557,9 +558,12 @@ export default function DashboardTab({
     }
 
     const targetWeekId = latestDay.weekId || getFridayToThursdayWeekId(latestDay.date);
-    const weekEntries = uploads.filter(
-      (u) => (u.weekId || getFridayToThursdayWeekId(u.date)) === targetWeekId
-    );
+    const weekEntries =
+      prodViewMode === 'day'
+        ? [latestDay]
+        : uploads.filter(
+            (u) => (u.weekId || getFridayToThursdayWeekId(u.date)) === targetWeekId
+          );
 
     const staffCrewMap = new Map();
     for (const s of staffList || []) {
@@ -641,7 +645,7 @@ export default function DashboardTab({
       generalTopList,
       scopedList,
     };
-  }, [productivityUploads, staffList, config, activeCrewScope]);
+  }, [productivityUploads, staffList, config, activeCrewScope, prodViewMode]);
 
   // 7. Calendario filtrado por tripulación activa
   const dashboardCalendarInfo = useMemo(() => {
@@ -1337,16 +1341,29 @@ export default function DashboardTab({
                 </span>
               </div>
 
-              {onOpenConfigSection && (
+              <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
-                  onClick={() => onOpenConfigSection('productividad')}
-                  title="Configurar tabla de incentivos semanales"
-                  className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 hover:text-oxxoRed shrink-0"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setProdViewMode((prev) => (prev === 'week' ? 'day' : 'week'));
+                  }}
+                  title="Cambiar entre acumulado semanal (Vie-Jue) y solo día en curso"
+                  className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-oxxoRed hover:text-white transition"
                 >
-                  <Sliders className="w-3.5 h-3.5" />
+                  {prodViewMode === 'week' ? 'Sem. Vie-Jue' : 'Día actual'}
                 </button>
-              )}
+                {onOpenConfigSection && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenConfigSection('productividad')}
+                    title="Configurar tabla de incentivos semanales"
+                    className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 hover:text-oxxoRed shrink-0"
+                  >
+                    <Sliders className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
 
             {!dashboardTopProductivity.latestDate ? (
