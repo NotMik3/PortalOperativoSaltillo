@@ -740,11 +740,16 @@ export default function DashboardTab({
     return { weekDays, upcomingVacations, monthCells, monthLabel };
   }, [leaveCalendar, activeCrewScope]);
 
-  // 8. Tiendas pendientes por reintegrar
+  // 8. Tiendas pendientes por reintegrar (excluye las ya marcadas como REINTEGRADA o con 3/3 áreas completas)
   const dashboardReintegros = useMemo(() => {
     const rows = Array.isArray(reintegroData?.rows) ? reintegroData.rows : [];
     return rows
-      .filter((r) => String(r.estatus || 'PENDIENTE').toUpperCase() !== 'REINTEGRADA')
+      .filter((r) => {
+        if (String(r.estatus || 'PENDIENTE').toUpperCase() === 'REINTEGRADA') return false;
+        const ar = r?.areas;
+        if (ar && typeof ar === 'object' && ar.cajas && ar.piezas && ar.refri) return false;
+        return true;
+      })
       .map((r) => ({
         ...r,
         elapsed: calcElapsedFromDate(r.fechaPendiente, r.horaPendiente),

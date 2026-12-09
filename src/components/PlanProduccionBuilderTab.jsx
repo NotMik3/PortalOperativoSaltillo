@@ -17,35 +17,70 @@ import {
   RotateCcw,
 } from 'lucide-react';
 
-const ROUTE_CODE_RE = /^(?:[A-Z]{1,8}[-_ ]?[A-Z0-9]{0,8}|[0-9]{1,4}[-_ ]?[A-Z]{1,6}[A-Z0-9]{0,4}|[A-Z]{1,4}[0-9]{1,5})$/;
-const NON_ROUTE_WORDS = new Set([
-  'ZONE', 'INQUIRY', 'FECHA', 'CONSULTA', 'FROM', 'TSP', 'TSF', 'LINEA', 'DE',
-  'SURTIDO', 'TOTAL', 'ROUTE', 'RUTA', 'CREATION', 'DATE', 'DEST', 'DISTROS',
-  'RETEK', 'STORE', 'TIENDA', 'FOLIO', 'PAGINA', 'PAGE', 'HOJA', 'HORA', 'TIME',
-  'CA', 'F1', 'F5', 'F3', 'RE', 'CH', 'FV', 'C9', 'EC', 'CC', 'CE', 'P1',
-  'PV', 'CN', 'EV', 'PO', 'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
-  'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC', 'ENE', 'ABR', 'AGO', 'DIC',
+// ============================================================================
+// EXTRACCIÓN UNIFICADA ZONE INQUIRY (PDF RDM + EXCEL ABLE2EXTRACT)
+// ============================================================================
+// Mapeo de zonas / columnas del reporte ZONE INQUIRY:
+// - T/D, Route, Creation Date, Dest, Distros
+// - Zonas: C9, CA, F1 / P1, P5 (y F5), F3, RE, CH, FV, CN, EV, PO
+// Consolidación por área operativa del plan de producción:
+//   * CAJAS -> CA
+//   * SECOS -> F1 + P1 + F5 + P5 + F3
+//   * REFRI -> RE + CH
+// ============================================================================
+
+const ALL_ZONE_TOKENS = new Set([
+  'C9', 'CA', 'F1', 'P1', 'F5', 'P5', 'F3', 'RE', 'CH', 'FV', 'CN', 'EV', 'PO', 'EC', 'CC', 'CE', 'PV',
 ]);
 
+const NON_ROUTE_WORDS = new Set([
+  'ZONE', 'INQUIRY', 'FECHA', 'CONSULTA', 'FROM', 'TSP', 'TSF', 'LINEA', 'DE',
+  'SURTIDO', 'TOTAL', 'TOTAL:', 'SUBTOTAL', 'ROUTE', 'RUTA', 'CREATION', 'DATE',
+  'DEST', 'DISTROS', 'RETEK', 'STORE', 'TIENDA', 'FOLIO', 'PAGINA', 'PAGE',
+  'HOJA', 'HORA', 'TIME', 'TD', 'T/D', 'JAN', 'FEB', 'MAR', 'APR', 'MAY',
+  'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC', 'ENE', 'ABR', 'AGO', 'DIC',
+  ...ALL_ZONE_TOKENS,
+]);
+
+const DATE_STR_RE = /^\d{1,2}-[A-Z]{3}-\d{2,4}$/i;
+const DISTRO_RE = /^\d{8,12}$/;
+const ROUTE_CODE_RE = /^(?:[A-Z]{1,8}[-_ ]?[A-Z0-9]{0,8}|[0-9]{1,4}[-_ ]?[A-Z]{1,6}[A-Z0-9]{0,4}|[A-Z]{1,4}[0-9]{1,5})$/;
+
 function isRouteToken(rawStr) {
-  const up = String(rawStr || '').trim().toUpperCase();
+  const up = String(rawStr || '').trim().toUpperCase().replace(/:$/, '');
   if (!up || up.length < 2 || up.length > 14) return false;
   if (NON_ROUTE_WORDS.has(up)) return false;
   if (DATE_STR_RE.test(up) || DISTRO_RE.test(up)) return false;
   if (/^[-+]?\d+(?:[.,]\d+)?$/.test(up)) return false;
   return ROUTE_CODE_RE.test(up);
 }
-const DATE_STR_RE = /^\d{1,2}-[A-Z]{3}-\d{2}$/i;
-const DISTRO_RE = /^\d{8,12}$/;
 
+function normalizeZoneColName(rawHeader) {
+  const up = String(rawHeader || '').trim().toUpperCase().replace(/\s+/g, '');
+  if (up === 'F1/P1' || up === 'P1/F1') return 'F1';
+  return up;
+}
+
+function numVal(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+  const cleaned = String(v ?? '').replace(/[^0-9.-]/g, '');
+  const n = parseFloat(cleaned);
+  return Number.isFinite(n) ? n : 0;
+}
+
+/**
+ * Localiza la fila de encabezados en una matriz AOA (proveniente de Excel o PDF)
+ * y devuelve los índices de Route y de cada zona presente.
+ */
 function findHeaderAndCols(rows) {
   let headerRowIdx = -1;
   let colRouteIdx = -1;
 
-  for (let r = 0; r < Math.min(rows.length, 25); r++) {
+  for (let r = 0; r < Math.min(rows.length, 35); r++) {
     const row = rows[r] || [];
     for (let c = 0; c < row.length; c++) {
-      if (String(row[c] ?? '').trim().toUpperCase() === 'ROUTE') {
+      const cellUp = String(row[c] ?? '').trim().toUpperCase();
+      if (cellUp === 'ROUTE' || cellUp === 'RUTA') {
         headerRowIdx = r;
         colRouteIdx = c;
         break;
@@ -55,31 +90,113 @@ function findHeaderAndCols(rows) {
   }
 
   if (headerRowIdx === -1 || colRouteIdx === -1) {
-    throw new Error("No se encontró el encabezado 'Route'.");
+    throw new Error("No se encontró el encabezado 'Route' en el archivo.");
   }
 
   const headerRow = rows[headerRowIdx] || [];
   const colIndexByName = {};
   for (let c = 0; c < headerRow.length; c++) {
-    const key = String(headerRow[c] ?? '').trim().toUpperCase();
+    const key = normalizeZoneColName(headerRow[c]);
     if (key && colIndexByName[key] === undefined) {
       colIndexByName[key] = c;
     }
   }
 
-  
-  const required = ['CA', 'F1', 'F3', 'RE', 'CH'];
-  const missing = required.filter((k) => colIndexByName[k] === undefined);
-  if (missing.length > 0) {
-    throw new Error(`Faltan columnas requeridas: ${missing.join(', ')}.`);
-  }
-
-  if (colIndexByName.F5 === undefined) {
-    colIndexByName.F5 = colIndexByName.F3;
+  // Valida que exista al menos CA y alguna zona de secos o refri
+  const hasAnyZone = ['CA', 'F1', 'P1', 'F5', 'P5', 'F3', 'RE', 'CH'].some(
+    (z) => colIndexByName[z] !== undefined
+  );
+  if (!hasAnyZone) {
+    throw new Error('No se encontraron columnas de zonas válidas (CA, F1/P1, P5/F5, F3, RE, CH).');
   }
 
   return { headerRowIdx, colRouteIdx, colIndexByName };
 }
+
+/**
+ * Consolida una matriz unificada [encabezados, ...filas] en rutas únicas sumadas
+ * (equivalente a tabla dinámica por Route).
+ */
+function consolidateUnifiedAoaToPlan(aoa) {
+  const { headerRowIdx, colRouteIdx, colIndexByName } = findHeaderAndCols(aoa);
+
+  const getCell = (row, name) => {
+    const idx = colIndexByName[name];
+    return idx !== undefined ? numVal(row[idx]) : 0;
+  };
+
+  const mapRutas = new Map();
+  let lastValidRoute = '';
+
+  for (let r = headerRowIdx + 1; r < aoa.length; r++) {
+    const row = aoa[r] || [];
+    const rawCell = String(row[colRouteIdx] ?? '').trim();
+    const upperCell = rawCell.toUpperCase().replace(/\s+/g, '');
+
+    // Ignorar encabezados repetidos, totales y líneas vacías sin datos
+    if (
+      upperCell === 'ROUTE' ||
+      upperCell === 'RUTA' ||
+      upperCell.startsWith('TOTAL') ||
+      upperCell.startsWith('SUBTOTAL') ||
+      upperCell === 'NAN'
+    ) {
+      continue;
+    }
+
+    const valCajas = getCell(row, 'CA');
+    const valSecos =
+      getCell(row, 'F1') +
+      getCell(row, 'P1') +
+      getCell(row, 'F5') +
+      getCell(row, 'P5') +
+      getCell(row, 'F3');
+    const valRefri = getCell(row, 'RE') + getCell(row, 'CH');
+
+    const hasNumericLoad = valCajas !== 0 || valSecos !== 0 || valRefri !== 0;
+
+    // En ZONE INQUIRY las filas de una misma ruta pueden venir agrupadas (Route solo en el 1er renglón)
+    let ruta = '';
+    if (upperCell !== '' && upperCell !== '0' && isRouteToken(upperCell)) {
+      ruta = upperCell;
+      lastValidRoute = ruta;
+    } else if (upperCell === '' && hasNumericLoad && lastValidRoute) {
+      ruta = lastValidRoute;
+    } else {
+      continue;
+    }
+
+    if (!hasNumericLoad && !mapRutas.has(ruta)) {
+      mapRutas.set(ruta, { ruta, cajas: 0, secos: 0, refri: 0 });
+      continue;
+    }
+
+    const prevPivot = mapRutas.get(ruta);
+    if (!prevPivot) {
+      mapRutas.set(ruta, {
+        ruta,
+        cajas: valCajas,
+        secos: valSecos,
+        refri: valRefri,
+      });
+    } else {
+      prevPivot.cajas += valCajas;
+      prevPivot.secos += valSecos;
+      prevPivot.refri += valRefri;
+    }
+  }
+
+  return Array.from(mapRutas.values())
+    .sort((a, b) => a.ruta.localeCompare(b.ruta, 'es', { numeric: true }))
+    .map((item, idx) => ({
+      id: `plan-${idx}-${item.ruta}`,
+      ...item,
+    }));
+}
+
+// ============================================================================
+// PARSER NATIVO DE PDF (ZONE INQUIRY MULTIPÁGINA SIN DEPENDENCIAS EXTERNAS)
+// ============================================================================
 
 async function decompressFlateBytes(compressedBytes) {
   if (typeof DecompressionStream === 'undefined') return null;
@@ -98,10 +215,55 @@ async function decompressFlateBytes(compressedBytes) {
   return null;
 }
 
+function decodePdfLiteralString(rawLiteral) {
+  return rawLiteral
+    .replace(/\\n/g, '\n')
+    .replace(/\\r/g, '\r')
+    .replace(/\\t/g, '\t')
+    .replace(/\\([()\\])/g, '$1')
+    .replace(/\\([0-7]{1,3})/g, (_, oct) => String.fromCharCode(parseInt(oct, 8)));
+}
+
+function decodePdfHexString(hexStr) {
+  const clean = hexStr.replace(/\s+/g, '');
+  if (!clean) return '';
+  const padded = clean.length % 2 === 1 ? `${clean}0` : clean;
+  // Detecta UTF-16BE con BOM FEFF o pares 00XX típicos de reportes RDM/Oracle
+  if (padded.startsWith('FEFF') || (padded.length >= 4 && padded.slice(0, 2) === '00')) {
+    let out = '';
+    for (let i = padded.startsWith('FEFF') ? 4 : 0; i + 3 < padded.length; i += 4) {
+      const code = parseInt(padded.slice(i, i + 4), 16);
+      if (code > 0) out += String.fromCharCode(code);
+    }
+    return out;
+  }
+  let out = '';
+  for (let i = 0; i + 1 < padded.length; i += 2) {
+    const code = parseInt(padded.slice(i, i + 2), 16);
+    if (code >= 32) out += String.fromCharCode(code);
+  }
+  return out;
+}
+
+function parsePdfTextShowArgs(argBody) {
+  // Soporta literales (texto) y cadenas hexadecimales <0041...> dentro de Tj o [...] TJ
+  const tokens = [];
+  const re = /\((?:\\.|[^()\\])*\)|<([0-9A-Fa-f\s]+)>/g;
+  let m;
+  while ((m = re.exec(argBody)) !== null) {
+    if (m[0].startsWith('(')) {
+      tokens.push(decodePdfLiteralString(m[0].slice(1, -1)));
+    } else if (m[1]) {
+      tokens.push(decodePdfHexString(m[1]));
+    }
+  }
+  return tokens.join('');
+}
+
 async function extractPdfContentStreamsText(arrayBuffer) {
   const bytes = new Uint8Array(arrayBuffer);
   const rawStr = new TextDecoder('latin1').decode(bytes);
-  const pagesLines = [];
+  const pagesItems = [];
 
   let pos = 0;
   while (pos < rawStr.length) {
@@ -114,7 +276,7 @@ async function extractPdfContentStreamsText(arrayBuffer) {
     const endIdx = rawStr.indexOf('endstream', dataStart);
     if (endIdx === -1) break;
 
-    const dictLookback = rawStr.slice(Math.max(0, streamIdx - 300), streamIdx);
+    const dictLookback = rawStr.slice(Math.max(0, streamIdx - 350), streamIdx);
     const isFlate = /\/FlateDecode/.test(dictLookback);
     let contentStr = rawStr.slice(dataStart, endIdx);
 
@@ -127,329 +289,323 @@ async function extractPdfContentStreamsText(arrayBuffer) {
       if (decompressed) contentStr = decompressed;
     }
 
-    // Extrae operadores de texto PDF con coordenadas Tm / Td / Tj / TJ
     const positionedItems = [];
     let curX = 0;
     let curY = 0;
+    let lineStartX = 0;
+    let leadingY = 12;
+    let fontSize = 8;
+
     const btBlocks = contentStr.match(/BT[\s\S]*?ET/g) || [];
     for (const block of btBlocks) {
-      const ops = block.split(/\r?\n/);
-      for (const op of ops) {
-        const tmMatch = op.match(/([-0-9.]+)\s+([-0-9.]+)\s+([-0-9.]+)\s+([-0-9.]+)\s+([-0-9.]+)\s+([-0-9.]+)\s+Tm/);
-        if (tmMatch) {
-          curX = parseFloat(tmMatch[5]) || 0;
-          curY = parseFloat(tmMatch[6]) || 0;
-        }
-        const tdMatch = op.match(/([-0-9.]+)\s+([-0-9.]+)\s+T[dD]/);
-        if (tdMatch) {
-          curX += parseFloat(tdMatch[1]) || 0;
-          curY += parseFloat(tdMatch[2]) || 0;
-        }
-        const tjArrMatch = op.match(/\[([\s\S]*?)\]\s*TJ/);
-        if (tjArrMatch) {
-          const parts = [];
-          const inner = tjArrMatch[1];
-          const segRe = /\(([^()\\]|\\.)*\)/g;
-          let sm;
-          while ((sm = segRe.exec(inner)) !== null) {
-            parts.push(sm[1].replace(/\\([()\\])/g, '$1'));
+      // Tokeniza operadores de posicionamiento y texto dentro del bloque BT..ET
+      const opRe =
+        /([-0-9.]+)\s+([-0-9.]+)\s+([-0-9.]+)\s+([-0-9.]+)\s+([-0-9.]+)\s+([-0-9.]+)\s+Tm|([-0-9.]+)\s+([-0-9.]+)\s+TD|([-0-9.]+)\s+([-0-9.]+)\s+Td|([-0-9.]+)\s+TL|\/[A-Za-z0-9_.-]+\s+([-0-9.]+)\s+Tf|T\*|(\[(?:\\.|[^\]])*\])\s*TJ|((?:\((?:\\.|[^()\\])*\)|<[0-9A-Fa-f\s]+>))\s*Tj|((?:\((?:\\.|[^()\\])*\)|<[0-9A-Fa-f\s]+>))\s*'/g;
+
+      let om;
+      while ((om = opRe.exec(block)) !== null) {
+        if (om[5] !== undefined && om[6] !== undefined) {
+          // Tm
+          curX = parseFloat(om[5]) || 0;
+          curY = parseFloat(om[6]) || 0;
+          lineStartX = curX;
+        } else if (om[7] !== undefined && om[8] !== undefined) {
+          // TD
+          const tx = parseFloat(om[7]) || 0;
+          const ty = parseFloat(om[8]) || 0;
+          leadingY = -ty;
+          lineStartX += tx;
+          curX = lineStartX;
+          curY += ty;
+        } else if (om[9] !== undefined && om[10] !== undefined) {
+          // Td
+          const tx = parseFloat(om[9]) || 0;
+          const ty = parseFloat(om[10]) || 0;
+          lineStartX += tx;
+          curX = lineStartX;
+          curY += ty;
+        } else if (om[11] !== undefined) {
+          // TL
+          leadingY = parseFloat(om[11]) || leadingY;
+        } else if (om[12] !== undefined) {
+          // Tf
+          const fs = parseFloat(om[12]);
+          if (fs > 0 && fs < 72) fontSize = fs;
+        } else if (om[0] === 'T*') {
+          curX = lineStartX;
+          curY -= leadingY;
+        } else if (om[13] !== undefined || om[14] !== undefined || om[15] !== undefined) {
+          if (om[15] !== undefined) {
+            curX = lineStartX;
+            curY -= leadingY;
           }
-          const joinedTj = parts.join('');
-          if (joinedTj.trim()) {
+          const rawArg = om[13] ?? om[14] ?? om[15];
+          const text = parsePdfTextShowArgs(rawArg);
+          const charW = Math.max(fontSize * 0.55, 3.8);
+          const estWidth = Math.max(text.length * charW, 4);
+          if (text.trim()) {
             positionedItems.push({
               x: curX,
               y: curY,
-              width: Math.max(joinedTj.length * 5, 10),
-              str: joinedTj,
+              width: estWidth,
+              str: text,
             });
           }
-        } else {
-          const strMatches = op.match(/\(([^()\\]|\\.)*\)/g) || [];
-          if (strMatches.length > 0) {
-            const joined = strMatches
-              .map((m) => m.slice(1, -1).replace(/\\([()\\])/g, '$1'))
-              .join('');
-            if (joined.trim()) {
-              positionedItems.push({
-                x: curX,
-                y: curY,
-                width: Math.max(joined.length * 5, 10),
-                str: joined,
-              });
-            }
-          }
+          curX += estWidth;
         }
       }
     }
 
     if (positionedItems.length > 0) {
-      pagesLines.push(positionedItems);
+      pagesItems.push(positionedItems);
     }
 
     pos = endIdx + 9;
   }
 
-  return pagesLines;
+  return pagesItems;
 }
 
+/**
+ * Convierte los elementos posicionados (x, y) de todas las páginas del PDF
+ * en una tabla AOA unificada con columnas:
+ * ['Route', 'C9', 'CA', 'F1', 'P1', 'P5', 'F5', 'F3', 'RE', 'CH', 'FV', 'CN', 'EV', 'PO']
+ */
 function buildAoaFromPositionedItems(pagesItems) {
-  const columns = ['Route', 'CA', 'F1', 'F5', 'F3', 'RE', 'CH'];
+  const columns = ['Route', 'C9', 'CA', 'F1', 'P1', 'P5', 'F5', 'F3', 'RE', 'CH', 'FV', 'CN', 'EV', 'PO'];
   const parsedRows = [];
   let persistedColRanges = null;
-  let persistedRetekRange = null;
+  let persistedIgnoreRanges = [];
   let lastRouteForContinuation = null;
 
   const allPreparedPages = [];
 
   for (const pageItems of pagesItems) {
-    const linesMap = new Map();
-    for (const it of pageItems) {
+    // Agrupa por coordenada Y con tolerancia de ±2.5 pt para alinear renglones de la tabla
+    const sortedByY = [...pageItems].sort((a, b) => b.y - a.y || a.x - b.x);
+    const yBuckets = [];
+
+    for (const it of sortedByY) {
       const rawStr = String(it.str || '');
       if (!rawStr.trim()) continue;
-      const totalLen = Math.max(rawStr.length, 1);
-      const totalWidth = it.width && it.width > 0 ? it.width : totalLen * 5.2;
-      const charW = totalWidth / totalLen;
-
-      const regex = /\S+/g;
-      let m;
-      while ((m = regex.exec(rawStr)) !== null) {
-        const tok = m[0];
-        const tokStartX = it.x + m.index * charW;
-        const tokWidth = tok.length * charW;
-        const tokCenterX = tokStartX + tokWidth / 2;
-        const tokRightX = tokStartX + tokWidth;
-        const yKey = Math.round(it.y / 4) * 4;
-        if (!linesMap.has(yKey)) linesMap.set(yKey, []);
-        linesMap.get(yKey).push({
-          x: tokStartX,
-          centerX: tokCenterX,
-          rightX: tokRightX,
-          str: tok,
-        });
+      let bucket = yBuckets.find((b) => Math.abs(b.y - it.y) <= 2.6);
+      if (!bucket) {
+        bucket = { y: it.y, items: [] };
+        yBuckets.push(bucket);
       }
+      bucket.items.push(it);
     }
 
-    const sortedYs = Array.from(linesMap.keys()).sort((a, b) => b - a);
-    const lines = sortedYs.map((y) => linesMap.get(y).sort((a, b) => a.x - b.x));
+    const lines = yBuckets.map((bucket) => {
+      const tokens = [];
+      for (const it of bucket.items) {
+        const rawStr = String(it.str || '');
+        const totalLen = Math.max(rawStr.length, 1);
+        const totalWidth = it.width && it.width > 0 ? it.width : totalLen * 4.6;
+        const charW = totalWidth / totalLen;
+
+        const regex = /\S+/g;
+        let m;
+        while ((m = regex.exec(rawStr)) !== null) {
+          const tok = m[0];
+          const tokStartX = it.x + m.index * charW;
+          const tokWidth = tok.length * charW;
+          tokens.push({
+            x: tokStartX,
+            centerX: tokStartX + tokWidth / 2,
+            rightX: tokStartX + tokWidth,
+            str: tok,
+          });
+        }
+      }
+      return tokens.sort((a, b) => a.x - b.x);
+    });
+
     allPreparedPages.push(lines);
   }
 
-  // Si ninguna página tiene encabezado explícito, infiere posiciones X de columnas desde filas con ruta y números
-  const hasExplicitHeaderAnywhere = allPreparedPages.some((lines) =>
-    lines.some((ln) => {
-      const ups = new Set(ln.map((t) => t.str.toUpperCase()));
-      const hasRt = ups.has('ROUTE') || ups.has('RUTA');
-      const zoneHits = ['CA', 'F1', 'F5', 'F3', 'RE', 'CH'].filter((z) => ups.has(z)).length;
-      return hasRt && zoneHits >= 2;
-    })
-  );
-
-  let inferredRanges = null;
-  if (!hasExplicitHeaderAnywhere) {
-    const sampleDataLines = [];
-    for (const lines of allPreparedPages) {
-      for (const ln of lines) {
-        const rt = ln.find((t) => isRouteToken(t.str));
-        const nums = ln.filter((t) => {
-          if (t === rt) return false;
-          const up = t.str.toUpperCase();
-          if (DATE_STR_RE.test(up) || DISTRO_RE.test(up)) return false;
-          return /^[-+]?\d+(?:,\d{3})*(?:\.\d+)?$/.test(t.str);
-        });
-        if (rt && nums.length >= 1) {
-          sampleDataLines.push({ rt, nums });
-        }
-      }
-    }
-    if (sampleDataLines.length > 0) {
-      const sortedNums = sampleDataLines[0].nums.slice().sort((a, b) => a.centerX - b.centerX);
-      const zoneNames = ['CA', 'F1', 'F5', 'F3', 'RE', 'CH'];
-      const ordered = [
-        { name: 'ROUTE', x: sampleDataLines[0].rt.x, centerX: sampleDataLines[0].rt.centerX, rightX: sampleDataLines[0].rt.rightX },
-        ...sortedNums.slice(0, zoneNames.length).map((n, i) => ({
-          name: zoneNames[i],
-          x: n.x,
-          centerX: n.centerX,
-          rightX: n.rightX,
-        })),
-      ].sort((a, b) => a.centerX - b.centerX);
-
-      inferredRanges = ordered.map((h, idx) => {
-        const prev = ordered[idx - 1];
-        const next = ordered[idx + 1];
-        const leftBound = prev ? (prev.centerX + h.centerX) / 2 : h.x - 50;
-        const rightBound = next ? (h.centerX + next.centerX) / 2 : h.rightX + 50;
-        return { name: h.name, leftBound, rightBound, centerX: h.centerX };
-      });
-    }
-  }
-
   for (const lines of allPreparedPages) {
+    // 1. Detecta fila de encabezados en la página (Route + zonas como C9, CA, F1/P1, P5, F3, RE, CH, etc.)
     let headerCols = null;
-    let retekHeaderTok = null;
+    let ignoreCols = [];
+
     for (const ln of lines) {
       const found = {};
-      let foundRetek = null;
+      const ignored = [];
       for (const t of ln) {
-        const up = t.str.toUpperCase();
-        if ((up === 'ROUTE' || up === 'RUTA') && !found.ROUTE) found.ROUTE = t;
-        if ((up === 'RETEK' || up === 'STORE' || up === 'TIENDA') && !foundRetek) {
-          foundRetek = t;
+        const up = normalizeZoneColName(t.str);
+        if ((up === 'ROUTE' || up === 'RUTA') && !found.ROUTE) {
+          found.ROUTE = t;
+        } else if (ALL_ZONE_TOKENS.has(up) && !found[up]) {
+          found[up] = t;
+        } else if (
+          up === 'T/D' ||
+          up === 'TD' ||
+          up === 'DEST' ||
+          up === 'RETEK' ||
+          up === 'STORE' ||
+          up === 'DISTROS' ||
+          up === 'CREATION' ||
+          up === 'DATE'
+        ) {
+          ignored.push(t);
         }
-        if (up === 'CA' && !found.CA) found.CA = t;
-        if (up === 'F1' && !found.F1) found.F1 = t;
-        if (up === 'F5' && !found.F5) found.F5 = t;
-        if (up === 'F3' && !found.F3) found.F3 = t;
-        if (up === 'RE' && !found.RE) found.RE = t;
-        if (up === 'CH' && !found.CH) found.CH = t;
       }
-      const zoneCount = ['CA', 'F1', 'F5', 'F3', 'RE', 'CH'].filter((k) => Boolean(found[k])).length;
-      if (found.ROUTE && zoneCount >= 1) {
+      const zoneCount = Object.keys(found).filter((k) => k !== 'ROUTE').length;
+      if (found.ROUTE && zoneCount >= 2) {
         headerCols = found;
-        retekHeaderTok = foundRetek;
+        ignoreCols = ignored;
         break;
       }
     }
 
     if (headerCols) {
-      const orderedHeaders = Object.entries(headerCols)
-        .map(([name, tok]) => ({
+      // Construye fronteras X usando tanto las columnas objetivo como las columnas a ignorar (T/D, Dest, Distros)
+      const allMarkers = [
+        ...Object.entries(headerCols).map(([name, tok]) => ({
           name,
+          isZoneOrRoute: true,
           x: tok.x,
           centerX: tok.centerX,
           rightX: tok.rightX,
-        }))
-        .sort((a, b) => a.centerX - b.centerX);
+        })),
+        ...ignoreCols.map((tok) => ({
+          name: `IGNORE_${tok.str}`,
+          isZoneOrRoute: false,
+          x: tok.x,
+          centerX: tok.centerX,
+          rightX: tok.rightX,
+        })),
+      ].sort((a, b) => a.centerX - b.centerX);
 
-      persistedColRanges = orderedHeaders.map((h, idx) => {
-        const prev = orderedHeaders[idx - 1];
-        const next = orderedHeaders[idx + 1];
-        const leftBound = prev ? (prev.centerX + h.centerX) / 2 : h.x - 45;
-        const rightBound = next ? (h.centerX + next.centerX) / 2 : h.rightX + 45;
-        return { name: h.name, leftBound, rightBound, centerX: h.centerX };
+      const computedRanges = allMarkers.map((h, idx) => {
+        const prev = allMarkers[idx - 1];
+        const next = allMarkers[idx + 1];
+        const leftBound = prev ? (prev.centerX + h.centerX) / 2 : h.x - 40;
+        const rightBound = next ? (h.centerX + next.centerX) / 2 : h.rightX + 40;
+        return { ...h, leftBound, rightBound };
       });
 
-      if (retekHeaderTok) {
-        persistedRetekRange = {
-          leftBound: retekHeaderTok.x - 25,
-          rightBound: retekHeaderTok.rightX + 25,
-        };
-      }
+      persistedColRanges = computedRanges.filter((r) => r.isZoneOrRoute);
+      persistedIgnoreRanges = computedRanges.filter((r) => !r.isZoneOrRoute);
     }
 
-    let colRanges = persistedColRanges || inferredRanges;
-    if (!colRanges) {
-      // Respaldo posicional si no hay encabezados ni muestras previas
-      colRanges = [
-        { name: 'ROUTE', leftBound: -9999, rightBound: 140, centerX: 50 },
-        { name: 'CA', leftBound: 140, rightBound: 220, centerX: 180 },
-        { name: 'F1', leftBound: 220, rightBound: 290, centerX: 255 },
-        { name: 'F5', leftBound: 290, rightBound: 360, centerX: 325 },
-        { name: 'F3', leftBound: 360, rightBound: 430, centerX: 395 },
-        { name: 'RE', leftBound: 430, rightBound: 500, centerX: 465 },
-        { name: 'CH', leftBound: 500, rightBound: 9999, centerX: 540 },
-      ];
-    }
+    if (!persistedColRanges) continue;
 
-    const routeRange = colRanges.find((r) => r.name === 'ROUTE') || null;
+    const routeRange = persistedColRanges.find((r) => r.name === 'ROUTE') || null;
+    const zoneRanges = persistedColRanges.filter((r) => r.name !== 'ROUTE');
 
     for (const ln of lines) {
+      if (!ln || ln.length === 0) continue;
+
+      // Descarta fila de encabezados o fila final de Total:
+      const lineJoinedUpper = ln.map((t) => t.str.toUpperCase()).join(' ');
+      if (
+        lineJoinedUpper.includes('ZONE INQUIRY') ||
+        lineJoinedUpper.includes('CREATION DATE') ||
+        /\bTOTAL\s*:?/.test(lineJoinedUpper) ||
+        /\bSUBTOTAL\b/.test(lineJoinedUpper)
+      ) {
+        continue;
+      }
+
+      // Busca token de Route dentro de la columna Route
       let routeTok = null;
       if (routeRange) {
         routeTok =
           ln.find(
             (t) =>
               isRouteToken(t.str) &&
-              t.centerX >= routeRange.leftBound - 25 &&
-              t.centerX <= routeRange.rightBound + 25
+              t.centerX >= routeRange.leftBound - 12 &&
+              t.centerX <= routeRange.rightBound + 12
           ) || null;
       }
-      if (!routeTok) {
-        routeTok =
-          ln.find((t) => {
-            if (!isRouteToken(t.str)) return false;
-            if (
-              persistedRetekRange &&
-              t.centerX >= persistedRetekRange.leftBound &&
-              t.centerX <= persistedRetekRange.rightBound
-            ) {
-              return false;
-            }
-            return true;
-          }) || null;
-      }
 
-      const lineNumsByCol = { CA: 0, F1: 0, F5: 0, F3: 0, RE: 0, CH: 0 };
+      const lineNumsByCol = {
+        C9: 0, CA: 0, F1: 0, P1: 0, P5: 0, F5: 0, F3: 0, RE: 0, CH: 0, FV: 0, CN: 0, EV: 0, PO: 0,
+      };
       let foundAnyNumOnLine = false;
-      const numericTokens = [];
 
       for (const t of ln) {
         if (routeTok && t === routeTok) continue;
         const up = t.str.toUpperCase();
         if (DATE_STR_RE.test(up) || DISTRO_RE.test(up)) continue;
 
-        if (
-          persistedRetekRange &&
-          t.centerX >= persistedRetekRange.leftBound &&
-          t.centerX <= persistedRetekRange.rightBound
-        ) {
-          continue;
-        }
+        // Ignora valores que caigan dentro de T/D, Dest o Distros
+        const inIgnoredCol = persistedIgnoreRanges.some(
+          (ir) => t.centerX >= ir.leftBound && t.centerX <= ir.rightBound
+        );
+        if (inIgnoredCol) continue;
 
         const cleanedNum = t.str.replace(/,/g, '');
         if (!/^[-+]?\d+(\.\d+)?$/.test(cleanedNum)) continue;
         const val = parseFloat(cleanedNum);
         if (!Number.isFinite(val)) continue;
 
-        numericTokens.push({ ...t, val });
-        foundAnyNumOnLine = true;
-
-        const matchedRange =
-          colRanges.find(
+        // Asigna el número a la zona cuya banda X contenga su centro o borde derecho
+        let matchedRange =
+          zoneRanges.find(
             (r) =>
-              r.name !== 'ROUTE' &&
-              ((t.centerX >= r.leftBound && t.centerX <= r.rightBound) ||
-                (t.rightX >= r.leftBound && t.rightX <= r.rightBound))
+              (t.centerX >= r.leftBound && t.centerX <= r.rightBound) ||
+              (t.rightX >= r.leftBound && t.rightX <= r.rightBound)
           ) || null;
+
+        // Si cae ligeramente fuera del borde por alineación derecha, busca la zona más cercana dentro de 28 pt
+        if (!matchedRange && zoneRanges.length > 0) {
+          let best = null;
+          let bestDist = Infinity;
+          for (const r of zoneRanges) {
+            const dist = Math.min(Math.abs(t.centerX - r.centerX), Math.abs(t.rightX - r.centerX));
+            if (dist < bestDist) {
+              bestDist = dist;
+              best = r;
+            }
+          }
+          if (best && bestDist <= 28) matchedRange = best;
+        }
 
         if (matchedRange && lineNumsByCol[matchedRange.name] !== undefined) {
           lineNumsByCol[matchedRange.name] += val;
+          foundAnyNumOnLine = true;
         }
-      }
-
-      // Si las columnas detectadas no cubrieron ningún número de la línea, reparte los números en orden de zonas
-      const sumMappedZones = Object.values(lineNumsByCol).reduce((a, b) => a + b, 0);
-      if (foundAnyNumOnLine && sumMappedZones === 0 && numericTokens.length > 0) {
-        const zoneOrder = ['CA', 'F1', 'F5', 'F3', 'RE', 'CH'];
-        numericTokens.slice(0, zoneOrder.length).forEach((nt, i) => {
-          lineNumsByCol[zoneOrder[i]] += nt.val;
-        });
       }
 
       if (routeTok) {
         const ruta = routeTok.str.toUpperCase().replace(/\s+/g, '');
         lastRouteForContinuation = ruta;
-        if (foundAnyNumOnLine) {
-          parsedRows.push([
-            ruta,
-            lineNumsByCol.CA,
-            lineNumsByCol.F1,
-            lineNumsByCol.F5,
-            lineNumsByCol.F3,
-            lineNumsByCol.RE,
-            lineNumsByCol.CH,
-          ]);
-        }
-      } else if (foundAnyNumOnLine) {
-        const activeRoute = lastRouteForContinuation || 'RUTA';
         parsedRows.push([
-          activeRoute,
+          ruta,
+          lineNumsByCol.C9,
           lineNumsByCol.CA,
           lineNumsByCol.F1,
+          lineNumsByCol.P1,
+          lineNumsByCol.P5,
           lineNumsByCol.F5,
           lineNumsByCol.F3,
           lineNumsByCol.RE,
           lineNumsByCol.CH,
+          lineNumsByCol.FV,
+          lineNumsByCol.CN,
+          lineNumsByCol.EV,
+          lineNumsByCol.PO,
+        ]);
+      } else if (foundAnyNumOnLine && lastRouteForContinuation) {
+        // Fila agrupada perteneciente a la ruta anterior (sin repetir el código de ruta)
+        parsedRows.push([
+          lastRouteForContinuation,
+          lineNumsByCol.C9,
+          lineNumsByCol.CA,
+          lineNumsByCol.F1,
+          lineNumsByCol.P1,
+          lineNumsByCol.P5,
+          lineNumsByCol.F5,
+          lineNumsByCol.F3,
+          lineNumsByCol.RE,
+          lineNumsByCol.CH,
+          lineNumsByCol.FV,
+          lineNumsByCol.CN,
+          lineNumsByCol.EV,
+          lineNumsByCol.PO,
         ]);
       }
     }
@@ -459,30 +615,57 @@ function buildAoaFromPositionedItems(pagesItems) {
   return [columns, ...parsedRows];
 }
 
-async function extractTextFromPdfBuffer(arrayBuffer) {
+async function extractUnifiedAoaFromPdf(arrayBuffer) {
   const pagesItems = await extractPdfContentStreamsText(arrayBuffer);
   const structured = buildAoaFromPositionedItems(pagesItems);
   if (structured && structured.length > 1) {
     return structured;
   }
-
   throw new Error(
-    'No se pudieron alinear las columnas Route, CA, F1, F5, F3, RE y CH en el PDF.'
+    'No se pudieron extraer las filas de rutas y zonas del PDF ZONE INQUIRY. Verifica que sea el reporte tabular de RDM y no una imagen escaneada.'
   );
 }
 
-function numVal(v) {
-  if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
-  const cleaned = String(v ?? '').replace(/[^0-9.-]/g, '');
-  const n = parseFloat(cleaned);
-  return Number.isFinite(n) ? n : 0;
+function extractUnifiedAoaFromExcel(arrayBuffer) {
+  const wb = XLSX.read(arrayBuffer, { type: 'array', cellDates: true });
+  if (!wb.SheetNames || wb.SheetNames.length === 0) {
+    throw new Error('No se encontró ninguna hoja válida en el archivo Excel.');
+  }
+
+  const sheetsToScan = wb.Sheets['PEGAR INFO']
+    ? [wb.Sheets['PEGAR INFO']]
+    : wb.SheetNames.map((name) => wb.Sheets[name]).filter(Boolean);
+
+  const combinedAoa = [];
+  let sharedHeader = null;
+
+  for (const ws of sheetsToScan) {
+    const sheetAoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+    if (!sheetAoa || sheetAoa.length === 0) continue;
+    try {
+      const parsedCols = findHeaderAndCols(sheetAoa);
+      if (!sharedHeader) {
+        sharedHeader = parsedCols;
+        combinedAoa.push(...sheetAoa);
+      } else {
+        // Hojas siguientes cortadas: toma solo las filas posteriores a su encabezado
+        combinedAoa.push(...sheetAoa.slice(parsedCols.headerRowIdx + 1));
+      }
+    } catch {
+      if (sharedHeader) {
+        combinedAoa.push(...sheetAoa);
+      }
+    }
+  }
+
+  return combinedAoa;
 }
 
-// Agrupa y suma por ruta repetida (estilo tabla dinámica) y por zona: CAJAS, SECOS, REFRI
 export default function PlanProduccionBuilderTab() {
   const inputRef = useRef(null);
   const [dragging, setDragging] = useState(false);
   const [fileName, setFileName] = useState('');
+  const [sourceFormat, setSourceFormat] = useState(''); // 'PDF' | 'EXCEL'
   const [error, setError] = useState('');
   const [planRows, setPlanRows] = useState([]);
   const [dragRowId, setDragRowId] = useState(null);
@@ -505,110 +688,24 @@ export default function PlanProduccionBuilderTab() {
       const isPdf =
         file.type === 'application/pdf' || String(file.name || '').toLowerCase().endsWith('.pdf');
 
-      let aoa = [];
-      if (isPdf) {
-        aoa = await extractTextFromPdfBuffer(buffer);
-        if (!aoa || aoa.length === 0) {
-          throw new Error(
-            'No se pudo extraer texto tabular del PDF. Si el PDF es escaneado o una imagen, súbelo en Excel (.xlsx).'
-          );
-        }
-      } else {
-        const wb = XLSX.read(buffer, { type: 'array', cellDates: true });
-        if (!wb.SheetNames || wb.SheetNames.length === 0) {
-          throw new Error('No se encontró ninguna hoja válida en el archivo Excel.');
-        }
+      // Ambos formatos producen la misma estructura tabular unificada (AOA)
+      const unifiedAoa = isPdf
+        ? await extractUnifiedAoaFromPdf(buffer)
+        : extractUnifiedAoaFromExcel(buffer);
 
-        const sheetsToScan = wb.Sheets['PEGAR INFO']
-          ? [wb.Sheets['PEGAR INFO']]
-          : wb.SheetNames.map((name) => wb.Sheets[name]).filter(Boolean);
-
-        const combinedAoa = [];
-        let sharedHeader = null;
-
-        for (const ws of sheetsToScan) {
-          const sheetAoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
-          if (!sheetAoa || sheetAoa.length === 0) continue;
-          try {
-            const parsedCols = findHeaderAndCols(sheetAoa);
-            if (!sharedHeader) {
-              sharedHeader = parsedCols;
-              combinedAoa.push(...sheetAoa);
-            } else {
-              // Hojas siguientes cortadas: toma solo las filas posteriores a su encabezado
-              combinedAoa.push(...sheetAoa.slice(parsedCols.headerRowIdx + 1));
-            }
-          } catch {
-            // Si una hoja secundaria no repite encabezado pero tiene columnas en las mismas posiciones que la primera
-            if (sharedHeader) {
-              combinedAoa.push(...sheetAoa);
-            }
-          }
-        }
-
-        aoa = combinedAoa;
-      }
-      if (!aoa || aoa.length === 0) {
-        throw new Error('La hoja no contiene datos.');
+      if (!unifiedAoa || unifiedAoa.length === 0) {
+        throw new Error('El archivo no contiene datos tabulares válidos.');
       }
 
-      const { headerRowIdx, colRouteIdx, colIndexByName } = findHeaderAndCols(aoa);
-      const cCA = colIndexByName.CA;
-      const cF1 = colIndexByName.F1;
-      const cF5 = colIndexByName.F5;
-      const cF3 = colIndexByName.F3;
-      const cCH = colIndexByName.CH;
-      const cRE = colIndexByName.RE;
-
-      const mapRutas = new Map();
-
-      // Consolidación tipo tabla dinámica por columna Route:
-      // Suma por cada ruta repetida su cantidad en cada zona (CAJAS, SECOS, REFRI)
-      for (let r = headerRowIdx + 1; r < aoa.length; r++) {
-        const row = aoa[r] || [];
-        const rutaRaw = String(row[colRouteIdx] ?? '').trim();
-        const rutaUpper = rutaRaw.toUpperCase().replace(/\s+/g, '');
-
-        if (
-          rutaUpper !== '' &&
-          rutaUpper !== 'ROUTE' &&
-          rutaUpper !== 'NAN' &&
-          rutaUpper !== '0'
-        ) {
-          const valCajas = numVal(row[cCA]);
-          const valSecos = numVal(row[cF1]) + numVal(row[cF5]) + numVal(row[cF3]);
-          const valRefri = numVal(row[cRE]) + numVal(row[cCH]);
-
-          const prevPivot = mapRutas.get(rutaUpper);
-          if (!prevPivot) {
-            mapRutas.set(rutaUpper, {
-              ruta: rutaUpper,
-              cajas: valCajas,
-              secos: valSecos,
-              refri: valRefri,
-            });
-          } else {
-            prevPivot.cajas += valCajas;
-            prevPivot.secos += valSecos;
-            prevPivot.refri += valRefri;
-          }
-        }
-      }
-
-      const sortedRows = Array.from(mapRutas.values())
-        .sort((a, b) => a.ruta.localeCompare(b.ruta, 'es', { numeric: true }))
-        .map((item, idx) => ({
-          id: `plan-${idx}-${item.ruta}`,
-          ...item,
-        }));
-
+      const sortedRows = consolidateUnifiedAoaToPlan(unifiedAoa);
       if (sortedRows.length === 0) {
-        throw new Error('No hay datos válidos debajo del encabezado de Route.');
+        throw new Error('No se encontraron rutas válidas debajo del encabezado Route.');
       }
 
       setPlanRows(sortedRows);
       setColFilters({ ruta: '', cajas: '', secos: '', refri: '' });
       setFileName(file.name);
+      setSourceFormat(isPdf ? 'PDF ZONE INQUIRY' : 'Excel');
     } catch (err) {
       setError(err?.message || 'Error al procesar el archivo.');
     }
@@ -617,6 +714,7 @@ export default function PlanProduccionBuilderTab() {
   const handleClearAll = () => {
     setPlanRows([]);
     setFileName('');
+    setSourceFormat('');
     setError('');
     setCustomOrderActive(false);
     setDragRowId(null);
@@ -772,7 +870,7 @@ export default function PlanProduccionBuilderTab() {
               className="inline-flex items-center gap-1.5 bg-white text-oxxoRed hover:bg-red-50 text-xs font-bold px-3 py-2 rounded-lg transition shadow-sm"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              Cargar Excel / PDF
+              Cargar PDF o Excel
             </button>
 
             <button
@@ -816,6 +914,11 @@ export default function PlanProduccionBuilderTab() {
               Rutas: <strong className="text-oxxoYellow">{filteredRows.length}</strong> de{' '}
               {planRows.length}
             </span>
+            {sourceFormat && (
+              <span className="px-2 py-0.5 rounded bg-white/10 text-oxxoYellow font-bold text-[11px]">
+                {sourceFormat}
+              </span>
+            )}
             {fileName && <span className="text-slate-300">{fileName}</span>}
             {hasActiveFilters && (
               <button
@@ -839,13 +942,6 @@ export default function PlanProduccionBuilderTab() {
               className="w-full bg-white text-slate-800 rounded-md pl-8 pr-3 py-1 text-xs focus:outline-none"
             />
           </div>
-        </div>
-      </div>
-
-      <div className="flex items-start gap-2.5 bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 px-4 py-2.5 rounded-lg text-xs font-semibold">
-        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
-        <div>
-          El método de carga por PDF aún no está listo. Para mejores resultados, sube tu EXCEL acomodado con Able2Extract.
         </div>
       </div>
 
@@ -886,19 +982,16 @@ export default function PlanProduccionBuilderTab() {
               Crear plan de producción
             </h2>
             <p className="text-sm text-slate-600 dark:text-slate-300 mt-1.5 max-w-xl mx-auto">
-              Sube tu PDF descargado de RDM de la pestaña route por zona, o sube tu EXCEL acomodado con Able2Extract.
+              Sube directamente el <strong>PDF ZONE INQUIRY</strong> descargado de RDM o el{' '}
+              <strong>Excel (.xlsx)</strong> procesado con Able2Extract. Ambos se consolidan automáticamente por ruta y zona.
             </p>
-            <div className="mt-3 inline-flex items-center gap-2 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 px-3.5 py-2 text-xs font-bold text-amber-900 dark:text-amber-200">
-              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-              <span>Aviso: El método por PDF aún no está listo; utiliza preferentemente el archivo EXCEL acomodado con Able2Extract.</span>
-            </div>
             <div>
               <button
                 type="button"
                 className="mt-5 inline-flex items-center gap-2 bg-oxxoRed hover:bg-red-700 text-white font-semibold text-sm px-5 py-2.5 rounded-lg transition shadow-sm"
               >
                 <FileSpreadsheet className="w-4 h-4" />
-                Seleccionar archivo (Excel o PDF)
+                Seleccionar PDF o Excel
               </button>
             </div>
           </div>
