@@ -388,7 +388,7 @@ function buildAoaFromPositionedItems(pagesItems) {
     for (const it of sortedByY) {
       const rawStr = String(it.str || '');
       if (!rawStr.trim()) continue;
-      let bucket = yBuckets.find((b) => Math.abs(b.y - it.y) <= 2.6);
+      let bucket = yBuckets.find((b) => Math.abs(b.y - it.y) <= 4.0);
       if (!bucket) {
         bucket = { y: it.y, items: [] };
         yBuckets.push(bucket);
