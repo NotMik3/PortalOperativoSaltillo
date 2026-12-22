@@ -1,5 +1,17 @@
 {
   "functions": {
-    "api/state.js": { "maxDuration": 10 }
-  }
+    "api/state.js": {
+      "maxDuration": 10
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/$1"
+    },
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
+    }
+  ]
 }
