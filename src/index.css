@@ -828,3 +828,237 @@ table tbody tr {
     animation: none !important;
   }
 }
+
+
+/* ==========================================================================
+   GRÁFICOS DEL DASHBOARD CON ANIMACIÓN ADAPTADA AL TEMA ACTIVO
+   ========================================================================== */
+
+@keyframes chartGradientFlow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes chartSheenSweep {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+@keyframes pieThemeBreathe {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-chart-start, #E30613) 25%, transparent);
+  }
+  50% {
+    transform: scale(1.03);
+    box-shadow: 0 0 16px 2px color-mix(in srgb, var(--color-chart-end, #FBB017) 35%, transparent);
+  }
+}
+
+/* Barras de progreso y gráficas: flujo continuo con los colores del tema activo */
+.theme-gradient-bar,
+.theme-gradient-bar-alt {
+  position: relative;
+  overflow: hidden;
+  background-size: 220% 220%;
+  animation:
+    chartBarGrow 0.65s cubic-bezier(0.22, 1, 0.36, 1) both,
+    chartGradientFlow 5.5s ease-in-out infinite;
+}
+
+/* Destello luminoso sutil recorriendo las barras */
+.theme-gradient-bar::after,
+.theme-gradient-bar-alt::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.28) 50%,
+    transparent 100%
+  );
+  animation: chartSheenSweep 3.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* Gráficas de pastel / anillos: entrada + respiración luminosa con colores del tema */
+.canastillas-pie-anim,
+.chart-pie-animated,
+.pie-theme-ring {
+  animation:
+    pieConicReveal 0.65s cubic-bezier(0.22, 1, 0.36, 1) both,
+    pieThemeBreathe 4.2s ease-in-out 0.65s infinite;
+}
+
+/* Variaciones específicas por tema */
+[data-palette='obsidiana-pro'] .theme-gradient-bar,
+[data-palette='obsidiana-pro'] .theme-gradient-bar-alt {
+  background-image: linear-gradient(90deg, #0284c7, #38bdf8, #818cf8, #0284c7);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
+}
+
+[data-palette='obsidiana-pro'] .pie-theme-ring,
+[data-palette='obsidiana-pro'] .canastillas-pie-anim {
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.28), 0 0 20px rgba(99, 102, 241, 0.2);
+}
+
+[data-palette='oxxo-clasico'] .theme-gradient-bar,
+[data-palette='carmesi-intenso'] .theme-gradient-bar {
+  background-image: linear-gradient(90deg, var(--color-chart-start), var(--color-chart-end), var(--color-chart-start));
+}
+
+[data-palette='mono-negro-blanco'] .theme-gradient-bar,
+[data-palette='mono-blanco-negro'] .theme-gradient-bar {
+  background-image: linear-gradient(90deg, var(--color-chart-start), var(--color-chart-end), var(--color-chart-start));
+}
+
+[data-palette='oxxo-blur-animado'] .theme-gradient-bar,
+[data-palette='oxxo-blur-animado'] .theme-gradient-bar-alt {
+  background-image: linear-gradient(90deg, var(--blur-color-1), var(--blur-color-2), var(--blur-color-3), var(--blur-color-1));
+  background-size: 260% 260%;
+  animation:
+    chartBarGrow 0.65s cubic-bezier(0.22, 1, 0.36, 1) both,
+    oxxoBlurShift 7s ease-in-out infinite;
+}
+
+[data-palette='estaciones-mexico'] .theme-gradient-bar,
+[data-palette='estaciones-mexico'] .theme-gradient-bar-alt {
+  background-image: linear-gradient(90deg, var(--color-chart-start), var(--color-secondary), var(--color-chart-end), var(--color-chart-start));
+  background-size: 260% 260%;
+  animation:
+    chartBarGrow 0.65s cubic-bezier(0.22, 1, 0.36, 1) both,
+    mexicoFestivityFlow 6s ease-in-out infinite;
+}
+
+/* Respetar desactivación de animaciones o preferencia del sistema */
+[data-blink='off'] .theme-gradient-bar,
+[data-blink='off'] .theme-gradient-bar-alt,
+[data-blink='off'] .theme-gradient-bar::after,
+[data-blink='off'] .theme-gradient-bar-alt::after,
+[data-blink='off'] .canastillas-pie-anim,
+[data-blink='off'] .chart-pie-animated,
+[data-blink='off'] .pie-theme-ring {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-gradient-bar,
+  .theme-gradient-bar-alt,
+  .theme-gradient-bar::after,
+  .theme-gradient-bar-alt::after,
+  .canastillas-pie-anim,
+  .chart-pie-animated,
+  .pie-theme-ring {
+    animation: none !important;
+  }
+}
+
+
+/* ==========================================================================
+   GARANTÍA DE CONTRASTE Y LEGIBILIDAD EN TODOS LOS TEMAS (CLARO Y OSCURO)
+   ========================================================================== */
+
+/* 1. Evitar que .dark .text-slate-900 vuelva blanco el texto sobre fondos claros/amarillos */
+.dark .bg-oxxoYellow,
+.dark .bg-oxxoYellow .text-slate-900,
+.dark .bg-oxxoYellow .text-slate-800,
+.dark .bg-oxxoYellow select,
+.dark .bg-amber-500,
+.dark .bg-amber-400,
+.dark .bg-yellow-400,
+.dark .bg-emerald-100,
+.dark .bg-amber-100,
+.dark .bg-red-100,
+.dark .bg-sky-100 {
+  color: #0f172a !important;
+}
+
+/* En fondos bg-oxxoYellow, respetar el color de texto óptimo de cada paleta */
+.bg-oxxoYellow,
+.bg-oxxoYellow select,
+.bg-oxxoYellow span,
+.bg-oxxoYellow svg {
+  color: var(--color-on-secondary, #0f172a) !important;
+}
+
+/* 2. Monocromático B/N (claro): fondo primario es blanco (#f8fafc), asegurar texto oscuro */
+[data-palette='mono-blanco-negro'] {
+  --color-on-primary: #0f172a;
+  --color-on-secondary: #f8fafc;
+}
+[data-palette='mono-blanco-negro'] .bg-oxxoRed,
+[data-palette='mono-blanco-negro'] .bg-oxxoRed .text-white,
+[data-palette='mono-blanco-negro'] .bg-oxxoRed .text-red-100,
+[data-palette='mono-blanco-negro'] .bg-oxxoRed button:not(.bg-oxxoYellow):not(.bg-emerald-600) {
+  color: #0f172a !important;
+}
+[data-palette='mono-blanco-negro'] .bg-oxxoRed .bg-white\/15,
+[data-palette='mono-blanco-negro'] .bg-oxxoRed .bg-white\/25 {
+  background-color: rgba(15, 23, 42, 0.08) !important;
+  border-color: rgba(15, 23, 42, 0.18) !important;
+}
+[data-palette='mono-blanco-negro'] .text-oxxoRed {
+  color: #0f172a !important;
+}
+
+/* 3. Monocromático B/N (oscuro) y Monocromático N/B (oscuro): asegurar contraste en text-oxxoRed */
+.dark[data-palette='mono-blanco-negro'] {
+  --color-on-primary: #f8fafc;
+  --color-on-secondary: #0f172a;
+}
+.dark[data-palette='mono-blanco-negro'] .text-oxxoRed,
+.dark[data-palette='mono-negro-blanco'] .text-oxxoRed,
+.dark[data-palette='obsidiana-pro'] .text-oxxoRed {
+  color: #38bdf8 !important;
+}
+.dark[data-palette='mono-negro-blanco'] .text-oxxoRed {
+  color: #e2e8f0 !important;
+}
+
+/* 4. Obsidiana Pro (claro y oscuro): contraste en encabezados, botones y etiquetas */
+[data-palette='obsidiana-pro'] {
+  --color-on-primary: #f8fafc;
+  --color-on-secondary: #ffffff;
+}
+.dark[data-palette='obsidiana-pro'] {
+  --color-on-primary: #f8fafc;
+  --color-on-secondary: #04101d;
+}
+.dark[data-palette='obsidiana-pro'] .text-oxxoYellow {
+  color: #38bdf8 !important;
+}
+
+/* 5. Animado Blur y Full RGB: sombra sutil en texto de barras para que nunca se pierda sobre tonos claros */
+[data-palette='oxxo-blur-animado'] .bg-oxxoRed,
+[data-palette='full-rgb-led'] .bg-oxxoRed,
+[data-palette='estaciones-mexico'] .bg-oxxoRed {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+[data-palette='oxxo-blur-animado'] .bg-oxxoRed .bg-oxxoYellow,
+[data-palette='full-rgb-led'] .bg-oxxoRed .bg-oxxoYellow,
+[data-palette='estaciones-mexico'] .bg-oxxoRed .bg-oxxoYellow {
+  text-shadow: none;
+}
+
+/* 6. Opciones dentro de <select> siempre legibles en cualquier navegador y tema */
+select option {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+.dark select option {
+  background-color: #0f172a;
+  color: #f8fafc;
+}
