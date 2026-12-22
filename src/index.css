@@ -828,22 +828,3 @@ table tbody tr {
     animation: none !important;
   }
 }
-
-
-/* ==========================================================================
-   DASHBOARD: INFORMACIÓN ORGANIZADA POR COLUMNAS EN CADA MÓDULO
-   ========================================================================== */
-@media (min-width: 640px) {
-  .dashboard-cards-grid > div .space-y-2,
-  .dashboard-cards-grid > div .space-y-1\.5 {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
-    gap: 0.5rem;
-    align-items: stretch;
-  }
-
-  .dashboard-cards-grid > div .space-y-2 > :not([hidden]) ~ :not([hidden]),
-  .dashboard-cards-grid > div .space-y-1\.5 > :not([hidden]) ~ :not([hidden]) {
-    margin-top: 0 !important;
-  }
-}

@@ -2110,7 +2110,7 @@ export default function DashboardTab({
       {/* Rejilla modular ordenada (grid-flow-row-dense mantiene acomodo compacto sin huecos) */}
       <div
         ref={gridRef}
-        className="dashboard-cards-grid grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 grid-flow-row-dense gap-2.5 items-stretch"
+        className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 grid-flow-row-dense gap-2.5 items-stretch"
       >
         {visibleModules.map((mod) => renderModuleCard(mod))}
       </div>
