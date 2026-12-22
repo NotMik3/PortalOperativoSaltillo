@@ -536,7 +536,6 @@ export default function App() {
   };
 
   const handleClearCanastillasExcel = async () => {
-    await removeFileHandle('canastillas_excel');
     setCanastillasData({
       azul: { limpias: 0, sucias: 0 },
       amarilla: { limpias: 0, sucias: 0 },
@@ -546,6 +545,7 @@ export default function App() {
     });
     setCanastillasError('');
     showTempRefreshNotice('Inventario de canastillas reiniciado');
+    removeFileHandle('canastillas_excel').catch(() => {});
   };
 
   // --- Carga Tiendas pendientes por reintegrar ---
@@ -596,10 +596,10 @@ export default function App() {
   };
 
   const handleClearReintegrosExcel = async () => {
-    await removeFileHandle('reintegros_excel');
     setReintegroData({ rows: [], sourceFile: '', updatedAt: '' });
     setReintegrosError('');
     showTempRefreshNotice('Listado de reintegros reiniciado');
+    removeFileHandle('reintegros_excel').catch(() => {});
   };
 
   // --- Botón Global Refresh ---
@@ -747,31 +747,47 @@ export default function App() {
   };
 
   const handleClearLneExcel = async () => {
-    await removeFileHandle('lne_excel');
+    // Quitar también la entrada activa (o el historial si se está en General) para que la vista vuelva al cargador
+    if (activeShift?.isGeneral) {
+      setHistory([]);
+    } else if (activeHistoryId) {
+      setHistory((prev) => prev.filter((item) => item.id !== activeHistoryId));
+    } else {
+      setHistory((prev) => {
+        const picked = pickShiftReport(
+          prev,
+          { id: activeShift.id, shortLabel: activeShift.shortLabel },
+          null
+        );
+        return picked?.entry ? prev.filter((item) => item.id !== picked.entry.id) : [];
+      });
+    }
     setBaseRecords(null);
     setFileName('');
     setReports(null);
     setActiveHistoryId(null);
     setLneUpdatedAt('');
     setError('');
+    if (lneFileInputRef.current) lneFileInputRef.current.value = '';
     showTempRefreshNotice('Archivo Excel de Faltante operativo quitado');
+    removeFileHandle('lne_excel').catch(() => {});
   };
 
   const handleClearProductionExcel = async () => {
-    await removeFileHandle('production_excel');
     setProductionData(null);
     setProductionFileName('');
     setProductionUpdatedAt('');
     setProductionError('');
     showTempRefreshNotice('Archivo Excel de Avance de producción quitado');
+    removeFileHandle('production_excel').catch(() => {});
   };
 
   const handleClearStoresExcel = async () => {
-    await removeFileHandle('stores_excel');
     setStoresData({ closedStores: [], openingsStores: [], sourceFile: '' });
     setStoresUpdatedAt('');
     setStoresError('');
     showTempRefreshNotice('Archivo Excel de Tiendas quitado');
+    removeFileHandle('stores_excel').catch(() => {});
   };
 
   const handleClearHistory = () => {
