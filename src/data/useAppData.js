@@ -103,8 +103,6 @@ export function useAppData() {
   const [manualDemandByShift, setManualDemandByShift] = useSyncedState(KEYS.manualDemand.key, DEFAULT_MANUAL, { ...opts(KEYS.manualDemand), normalize: objectOr(DEFAULT_MANUAL) });
   const [manualGoalsByShift, setManualGoalsByShift] = useSyncedState(KEYS.manualGoals.key, DEFAULT_MANUAL, { ...opts(KEYS.manualGoals), normalize: objectOr(DEFAULT_MANUAL) });
 
-  const [wowEmployees] = useSyncedState(KEYS.wowEmployees.key, EMPTY_LIST, { ...opts(KEYS.wowEmployees), normalize: anyArray });
-
   // Canastillas (Azul / Amarillo - Limpias / Sucias)
   const [canastillasData, setCanastillasData] = useSyncedState(KEYS.canastillasData.key, EMPTY_CANASTILLAS, {
     ...opts(KEYS.canastillasData),
@@ -189,6 +187,6 @@ export function useAppData() {
     manualDemandByShift, setManualDemandByShift, manualGoalsByShift, setManualGoalsByShift,
     storesData, setStoresData, storesUpdatedAt, setStoresUpdatedAt,
     productionData, setProductionData, productionFileName, setProductionFileName,
-    productionUpdatedAt, setProductionUpdatedAt, wowEmployees,
+    productionUpdatedAt, setProductionUpdatedAt,
   };
 }

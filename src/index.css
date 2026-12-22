@@ -698,7 +698,6 @@ body {
   animation: none !important;
 }
 
-
 /* ==========================================================================
    MEJORA VISUAL: OBSIDIANA PRO, TIPOGRAFÍA, MICRO-INTERACCIONES Y TABLAS
    ========================================================================== */
@@ -718,15 +717,13 @@ body {
 @keyframes portalTabFadeIn {
   0% {
     opacity: 0;
-    transform: translateY(6px);
   }
   100% {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
-/* Paleta Obsidiana Pro (Minimalista con resplandor ambiental sutil) */
+/* Paleta Obsidiana Pro (Minimalista con alto contraste de texto) */
 [data-palette='obsidiana-pro'] {
   --color-primary: #0f172a;
   --color-secondary: #0284c7;
@@ -758,9 +755,9 @@ body {
   animation: obsidianAmbientShift 22s ease-in-out infinite;
 }
 
-/* Transición suave al entrar a módulos */
+/* Transición suave de opacidad (sin transform para no afectar modales ni elementos fijos) */
 .portal-main-view > * {
-  animation: portalTabFadeIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: portalTabFadeIn 0.2s ease-out both;
 }
 
 /* Alineación numérica limpia (tabular-nums) en KPIs y tablas */
@@ -774,23 +771,22 @@ th,
   font-variant-numeric: tabular-nums;
 }
 
-/* Superficies y bordes más limpios en Modo Oscuro (menos ruido visual) */
+/* Superficies y bordes más limpios en Modo Oscuro */
 .dark [class*='bg-slate-900'],
 .dark [class*='bg-slate-800'] {
-  border-color: rgba(255, 255, 255, 0.07) !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
 }
 
 .dark[data-palette='obsidiana-pro'] [class*='bg-slate-900'],
 .dark[data-palette='obsidiana-pro'] [class*='bg-slate-950'] {
-  background-color: rgba(11, 15, 25, 0.82);
-  backdrop-filter: blur(12px);
+  background-color: rgba(11, 15, 25, 0.92);
 }
 
 /* Micro-interacción sutil en tarjetas */
 .portal-main-view section,
 .portal-main-view [class*='rounded-2xl'],
 .portal-main-view [class*='rounded-xl'] {
-  transition: border-color 0.2s ease, box-shadow 0.22s ease, transform 0.2s ease;
+  transition: border-color 0.2s ease, box-shadow 0.22s ease;
 }
 
 .dark .portal-main-view [class*='rounded-2xl']:hover:not(.focused-center-bubble) {
@@ -798,20 +794,13 @@ th,
   box-shadow: 0 10px 28px -12px rgba(0, 0, 0, 0.65);
 }
 
-/* Tablas más legibles: encabezados sticky con vidrio esmerilado y hover discreto */
-table thead th {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  backdrop-filter: blur(8px);
-}
-
+/* Hover discreto en filas de tablas (sin encimar textos al hacer scroll) */
 table tbody tr {
   transition: background-color 0.15s ease;
 }
 
 .dark table tbody tr:hover {
-  background-color: rgba(255, 255, 255, 0.035);
+  background-color: rgba(255, 255, 255, 0.04);
 }
 
 /* Scrollbars minimalistas */
@@ -837,5 +826,24 @@ table tbody tr {
   .dark[data-palette='obsidiana-pro'] body,
   .portal-main-view > * {
     animation: none !important;
+  }
+}
+
+
+/* ==========================================================================
+   DASHBOARD: INFORMACIÓN ORGANIZADA POR COLUMNAS EN CADA MÓDULO
+   ========================================================================== */
+@media (min-width: 640px) {
+  .dashboard-cards-grid > div .space-y-2,
+  .dashboard-cards-grid > div .space-y-1\.5 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+    gap: 0.5rem;
+    align-items: stretch;
+  }
+
+  .dashboard-cards-grid > div .space-y-2 > :not([hidden]) ~ :not([hidden]),
+  .dashboard-cards-grid > div .space-y-1\.5 > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 0 !important;
   }
 }

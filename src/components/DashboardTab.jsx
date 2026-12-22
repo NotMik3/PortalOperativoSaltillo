@@ -25,7 +25,6 @@ import {
   LayoutGrid,
   GripVertical,
 } from 'lucide-react';
-import { normalizeWowShift, computeEmployeeCompliancePct } from '../utils/wowMetrics';
 import {
   WORK_AREAS,
   DEFAULT_PERSONALIZATION,
@@ -1788,67 +1787,6 @@ export default function DashboardTab({
       );
     }
 
-    if (id === 'wow') {
-      let wowTeamPct = '0.0';
-      let wowCheckedCount = 0;
-      let wowTotalChecks = 0;
-      const isGeneralWow = Boolean(activeShift?.isGeneral);
-      const normShiftWow = (val) => {
-        const s = String(val || '').trim().toLowerCase();
-        if (s.includes('2do') || s.includes('segundo') || s === 't2') return '2do Turno';
-        if (s.includes('3er') || s.includes('tercer') || s === 't3') return '3er Turno';
-        return '1er Turno';
-      };
-      const targetWowShift = normShiftWow(activeShift?.id || '1er Turno');
-      if (wowEmployees.length > 0) {
-        const scopedWow = isGeneralWow
-          ? wowEmployees
-          : wowEmployees.filter((emp) => normalizeWowShift(emp.turnoWow || '1er Turno') === targetWowShift);
-        if (scopedWow.length > 0) {
-          const perEmp = scopedWow.map((emp) => {
-            const m = computeEmployeeCompliancePct(emp, config.wowConfig);
-            if (m.pctHabitos >= 100) wowCheckedCount += 1;
-            if (m.pctAgenda >= 100) wowCheckedCount += 1;
-            if (m.bbsCumplido) wowCheckedCount += 1;
-            wowTotalChecks += 3;
-            return m.cumplimientoPct;
-          });
-          wowTeamPct = (perEmp.reduce((acc, v) => acc + v, 0) / perEmp.length).toFixed(1);
-        }
-      }
-
-      return (
-        <div key={id} style={cardInlineStyle} className={wrapperClass} {...dragProps}>
-          {editHeaderBar}
-          <div
-            onClick={() => setSidebarTab('wow')}
-            className="cursor-pointer flex-1 flex flex-col justify-between"
-          >
-            <div className="flex items-center gap-1.5 pb-1.5 border-b border-slate-200/80 dark:border-slate-800/80">
-              <Award className="w-4 h-4 text-emerald-600 shrink-0 ico-beat" />
-              <span className="text-xs font-black uppercase tracking-wide text-slate-900 dark:text-white truncate">
-                Cumplimiento WOW
-              </span>
-            </div>
-
-            <div className="flex items-baseline justify-between my-auto">
-              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                {wowTotalChecks > 0 ? `${wowCheckedCount}/${wowTotalChecks} checks` : 'Hábitos · Agenda · BBS'}
-              </span>
-              <span className="text-3xl font-black tracking-tight text-emerald-600 dark:text-emerald-400">
-                {wowTeamPct}%
-              </span>
-            </div>
-
-            <div className="pt-1 border-t border-slate-200/60 dark:border-slate-800/60 flex items-center justify-end shrink-0">
-              {focusBottomBtn}
-            </div>
-          </div>
-          {resizeHandles}
-        </div>
-      );
-    }
-
     if (id === 'calendario') {
       return (
         <div key={id} style={cardInlineStyle} className={wrapperClass} {...dragProps}>
@@ -2172,7 +2110,7 @@ export default function DashboardTab({
       {/* Rejilla modular ordenada (grid-flow-row-dense mantiene acomodo compacto sin huecos) */}
       <div
         ref={gridRef}
-        className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 grid-flow-row-dense gap-2.5 items-stretch"
+        className="dashboard-cards-grid grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 grid-flow-row-dense gap-2.5 items-stretch"
       >
         {visibleModules.map((mod) => renderModuleCard(mod))}
       </div>

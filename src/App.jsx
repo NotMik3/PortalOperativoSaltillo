@@ -36,7 +36,6 @@ const StoresTab = lazy(() => import('./components/StoresTab'));
 const PlantillasTab = lazy(() => import('./components/PlantillasTab'));
 const ProductionTab = lazy(() => import('./components/ProductionTab'));
 const TendenciaProductividadTab = lazy(() => import('./components/TendenciaProductividadTab'));
-const CumplimientoWowTab = lazy(() => import('./components/CumplimientoWowTab'));
 const CanastillasTab = lazy(() => import('./components/CanastillasTab'));
 const RelevantesTab = lazy(() => import('./components/RelevantesTab'));
 const ReintegrosTab = lazy(() => import('./components/ReintegrosTab'));
@@ -84,7 +83,7 @@ export default function App() {
     manualDemandByShift, setManualDemandByShift, manualGoalsByShift, setManualGoalsByShift,
     storesData, setStoresData, storesUpdatedAt, setStoresUpdatedAt,
     productionData, setProductionData, productionFileName, setProductionFileName,
-    productionUpdatedAt, setProductionUpdatedAt, wowEmployees,
+    productionUpdatedAt, setProductionUpdatedAt,
   } = useAppData();
 
   const [plantillaArea, setPlantillaArea] = useState('Secos');
@@ -261,8 +260,6 @@ export default function App() {
       ? 'Asistencia'
       : sidebarTab === 'calendario'
       ? 'Calendario'
-      : sidebarTab === 'wow'
-      ? 'Cumplimiento WOW'
       : sidebarTab === 'tendencia_productividad'
       ? 'Tendencia productividad'
       : 'Configuración';
@@ -352,7 +349,7 @@ export default function App() {
       setBaseRecords(records);
       setFileName(file.name);
       setLneUpdatedAt(nowIso);
-      setActiveShift(detectedShift);
+      // Mantener el turno activo del usuario para filtrar por su horario
       setReports(generated);
       setActiveHistoryId(newEntryId);
       setHistory((prev) => [newHistoryEntry, ...prev].slice(0, MAX_HISTORY_ITEMS));
@@ -790,7 +787,14 @@ export default function App() {
     setActiveShift(found);
     if (activeHistoryId && !found.isGeneral) {
       setHistory((prev) =>
-        prev.map((item) => (item.id === activeHistoryId ? { ...item, shift: found } : item))
+        prev.map((item) => {
+          if (item.id !== activeHistoryId) return item;
+          const hasFileTime =
+            Boolean(item.shiftReports) ||
+            item.shift?.source === 'Archivo Excel' ||
+            item.shift?.source === 'Hora en archivo';
+          return hasFileTime ? item : { ...item, shift: found };
+        })
       );
     }
   };
@@ -805,6 +809,7 @@ export default function App() {
       if (picked?.report) {
         return reports ? withCommentsFrom(picked.report, reports) : picked.report;
       }
+      return { piezas: [], refri: [], cajas: [] };
     }
     return reports;
   }, [activeShift, reports, history, activeHistoryId, shiftsConfig]);
@@ -828,7 +833,7 @@ export default function App() {
         }}
       />
 
-      <header className="sticky top-0 z-40 bg-oxxoRed/95 backdrop-blur-md text-white shadow-sm border-b border-white/10 transition-all duration-300">
+      <header className="sticky top-0 z-40 bg-oxxoRed text-white shadow-md border-b border-white/10 transition-colors">
         <div className="w-full px-3.5 md:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 md:gap-3.5 min-w-0 flex-1">
             {/* Botón para abrir barra lateral en celular */}
@@ -1031,7 +1036,6 @@ export default function App() {
                 { id: 'asistencia', label: 'Asistencia' },
                 { id: 'calendario', label: 'Calendario' },
                 { id: 'tendencia_productividad', label: 'Tendencia productividad' },
-                { id: 'wow', label: 'Cumplimiento WOW' },
                 { id: 'faltante', label: 'Faltante operativo' },
                 { id: 'relevantes', label: 'Relevantes' },
                 { id: 'tiendas', label: 'Aperturas / tiendas cerradas' },
@@ -1051,7 +1055,6 @@ export default function App() {
                           produccion: 'avance',
                           tiendas: 'tiendas',
                           faltante: 'faltante',
-                          wow: 'wow',
                           tendencia_productividad: 'productividad',
                         };
                         setConfigInitialSection(sectionMap[sidebarTab] || 'cedis');
@@ -1160,7 +1163,6 @@ export default function App() {
                 </div>
               )}
               {[
-                { id: 'wow', label: 'Cumplimiento WOW', icon: Award },
                 { id: 'faltante', label: 'Faltante operativo', icon: Layers },
                 { id: 'relevantes', label: 'Relevantes', icon: Megaphone },
               ].map((m) => {
@@ -1257,7 +1259,6 @@ export default function App() {
                   produccion: 'avance',
                   tiendas: 'tiendas',
                   faltante: 'faltante',
-                  wow: 'wow',
                   tendencia_productividad: 'productividad',
                 };
                 setConfigInitialSection(sectionMap[sidebarTab] || 'cedis');
@@ -1315,7 +1316,6 @@ export default function App() {
               storesUpdatedAt={storesUpdatedAt}
               teamsByArea={teamsByArea}
               topFneStores={topFneStores}
-              wowEmployees={wowEmployees}
             />
           )}
 
@@ -1582,11 +1582,6 @@ export default function App() {
                 setStaffList((prev) => prev.filter((item) => item.id !== id))
               }
             />
-          )}
-
-          {/* Vista: Cumplimiento WOW */}
-          {sidebarTab === 'wow' && (
-            <CumplimientoWowTab activeShift={activeShift} wowConfig={config.wowConfig} />
           )}
 
           {/* Vista: CONFIGURACIÓN */}

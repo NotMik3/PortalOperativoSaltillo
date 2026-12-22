@@ -51,8 +51,7 @@ const CONFIG_GROUPS = [
   {
     groupLabel: 'Operación y Módulos',
     items: [
-      { id: 'wow', label: 'Cumplimiento WOW', desc: 'Días de Hábitos CS, Agenda y meta BBS', icon: Award },
-      { id: 'avance', label: 'Avance de producción', desc: 'Reglas de color y alerta por %', icon: Factory },
+          { id: 'avance', label: 'Avance de producción', desc: 'Reglas de color y alerta por %', icon: Factory },
       { id: 'tiendas', label: 'Aperturas / cerradas', desc: 'Catálogos de comentarios de tiendas', icon: Store },
       { id: 'faltante', label: 'Faltante operativo', desc: 'Pasillos, UDA5 y comentarios', icon: Layers },
       { id: 'productividad', label: 'Tendencia productividad', desc: 'Observaciones y umbrales por surtidor', icon: TrendingUp },
@@ -73,7 +72,6 @@ const DASHBOARD_CARD_LABELS = [
   { key: 'relevantes', label: 'Temas relevantes (Coordinación)' },
   { key: 'productividadTop', label: 'Tendencia productividad · TOP surtidores e incentivos' },
   { key: 'calendario', label: 'Calendario semanal y próximas vacaciones' },
-  { key: 'wow', label: 'Indicador Cumplimiento WOW' },
   { key: 'cerveza', label: 'Tiendas SAL sin cerveza' },
   { key: 'topFne', label: 'Tiendas TOP FNE' },
 ];

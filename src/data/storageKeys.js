@@ -35,7 +35,6 @@ export const KEYS = {
   dashboardCrew:       { key: 'portal_operaciones_dashboard_crew_v1', shared: true, codec: 'string' },
   manualDemand:        { key: 'portal_operaciones_manual_demand_v1', shared: true },
   manualGoals:         { key: 'portal_operaciones_manual_goals_v1', shared: true },
-  wowEmployees:        { key: 'portal_operaciones_cumplimiento_wow_v3', shared: true },
   leaveCalendar:       { key: 'portal_operaciones_shared_leave_calendar_v2', shared: true },
   productivityUploads: { key: 'portal_operaciones_tendencia_productividad_v1', shared: true },
   productivityObs:     { key: 'portal_operaciones_prod_observaciones_v1', shared: true },
