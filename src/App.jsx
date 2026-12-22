@@ -828,7 +828,7 @@ export default function App() {
         }}
       />
 
-      <header className="bg-oxxoRed text-white shadow-md transition-colors">
+      <header className="sticky top-0 z-40 bg-oxxoRed/95 backdrop-blur-md text-white shadow-sm border-b border-white/10 transition-all duration-300">
         <div className="w-full px-3.5 md:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 md:gap-3.5 min-w-0 flex-1">
             {/* Botón para abrir barra lateral en celular */}
@@ -998,7 +998,7 @@ export default function App() {
             onClick={() => setMobileDrawerOpen(false)}
             className="fixed inset-0 bg-black/50 backdrop-blur-[1px]"
           />
-          <aside className="relative w-64 max-w-[80vw] bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 h-full shadow-2xl p-4 flex flex-col justify-between overflow-y-auto z-10">
+          <aside className="relative w-64 max-w-[80vw] bg-slate-100/95 dark:bg-[#070a12]/95 backdrop-blur-xl text-slate-800 dark:text-slate-100 h-full shadow-2xl border-r border-slate-200/70 dark:border-white/[0.07] p-4 flex flex-col justify-between overflow-y-auto z-10">
             <div className="space-y-2">
               <div className="flex items-center justify-between pb-2.5 mb-2 border-b border-slate-200 dark:border-slate-800">
                 <span className="text-xs font-black uppercase tracking-wider text-oxxoRed">
@@ -1280,7 +1280,7 @@ export default function App() {
         </aside>
 
         {/* Contenido principal */}
-        <main className="flex-1 max-w-full w-full mx-auto px-3 md:px-4 py-2.5 space-y-3">
+        <main className="portal-main-view flex-1 max-w-full w-full mx-auto px-3 md:px-5 py-3 space-y-3.5">
           <Suspense fallback={<TabFallback />}>
           {/* Vista 1: DASHBOARD */}
           {sidebarTab === 'dashboard' && (

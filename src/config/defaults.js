@@ -44,6 +44,7 @@ export const DEFAULT_PERSONALIZATION = {
   dashboardLayout: DEFAULT_DASHBOARD_LAYOUT,
 };
 export const COLOR_PALETTES = [
+  { id: 'obsidiana-pro', name: 'Obsidiana Pro (Minimalista)', swatchA: '#090D16', swatchB: '#38BDF8', swatchC: '#E2E8F0' },
   { id: 'oxxo-clasico', name: 'OXXO Clásico', swatchA: '#E30613', swatchB: '#FBB017', swatchC: '#FFFFFF' },
   { id: 'carmesi-intenso', name: 'Carmesí Intenso', swatchA: '#B5040E', swatchB: '#FBB017', swatchC: '#FFFFFF' },
   { id: 'mono-negro-blanco', name: 'Monocromático N/B', swatchA: '#0F172A', swatchB: '#64748B', swatchC: '#E2E8F0' },
@@ -90,6 +91,7 @@ export const DEFAULT_INCENTIVE_TIERS = [
 ];
 
 export const PALETTE_BASE_COLORS = {
+  'obsidiana-pro':     { light: { primary: '#0f172a', secondary: '#0284c7', dark: '#090d16' }, dark: { primary: '#0b0f19', secondary: '#38bdf8', dark: '#05070b' } },
   'oxxo-clasico':      { light: { primary: '#E30613', secondary: '#FBB017', dark: '#373737' }, dark: { primary: '#C80511', secondary: '#FBB017', dark: '#181c26' } },
   'carmesi-intenso':   { light: { primary: '#B5040E', secondary: '#FBB017', dark: '#2B1215' }, dark: { primary: '#991B1B', secondary: '#F59E0B', dark: '#1f1014' } },
   'mono-negro-blanco': { light: { primary: '#0f172a', secondary: '#e2e8f0', dark: '#1e293b' }, dark: { primary: '#1e293b', secondary: '#e2e8f0', dark: '#0f172a' } },
