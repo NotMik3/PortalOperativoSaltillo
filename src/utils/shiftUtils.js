@@ -186,3 +186,62 @@ export function extractRecordDate(raw) {
   }
   return null;
 }
+
+/**
+ * Acumula reportes de Faltante Operativo (piezas, refri, cajas) a partir del historial
+ * y el reporte activo sin duplicar la entrada que coincide con activeHistoryId.
+ */
+export function buildAccumulatedReports(
+  history = [],
+  currentReports = null,
+  activeHistoryId = null
+) {
+  const mergeArea = (lists) => {
+    const map = new Map();
+    for (const list of lists) {
+      if (!Array.isArray(list)) continue;
+      for (const row of list) {
+        if (!row) continue;
+        const key = row.id ?? `${row.item || ''}_${row.producto || ''}`;
+        if (!map.has(key)) {
+          map.set(key, {
+            ...row,
+            sumaTotal: Number(row.sumaTotal) || 0,
+            rawRecords: Array.isArray(row.rawRecords) ? [...row.rawRecords] : [],
+          });
+        } else {
+          const existing = map.get(key);
+          existing.sumaTotal += Number(row.sumaTotal) || 0;
+          if (Array.isArray(row.rawRecords) && row.rawRecords.length > 0) {
+            existing.rawRecords = [...(existing.rawRecords || []), ...row.rawRecords];
+          }
+          if (!existing.comentario && row.comentario) {
+            existing.comentario = row.comentario;
+          }
+        }
+      }
+    }
+    return Array.from(map.values());
+  };
+
+  const sources = [];
+  const list = Array.isArray(history) ? history : [];
+
+  for (const entry of list) {
+    if (!entry?.reports) continue;
+    if (activeHistoryId && entry.id === activeHistoryId && currentReports) {
+      continue;
+    }
+    sources.push(entry.reports);
+  }
+
+  if (currentReports) {
+    sources.push(currentReports);
+  }
+
+  return {
+    piezas: mergeArea(sources.map((s) => s.piezas)),
+    refri: mergeArea(sources.map((s) => s.refri)),
+    cajas: mergeArea(sources.map((s) => s.cajas)),
+  };
+}
