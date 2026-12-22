@@ -1,60 +1,74 @@
 // Núcleo de la API de estado compartido (independiente de dónde se hospede).
 // Contrato:
-//   GET  /api/state                -> { versions: { [key]: number } }      (ligero, para sondeo)
-//   GET  /api/state?key=K          -> { key, value, version, updatedAt }   (404 si no existe)
-//   PUT  /api/state?key=K          -> body { value, clientId } => { key, version, updatedAt }
-//   DELETE /api/state?key=K        -> { key, deleted: true }
-// Estrategia de conflictos: "última escritura gana" (last-write-wins); la versión sólo
-// sirve para que los demás clientes detecten que hay algo nuevo que descargar.
-//
-// Un "store" es cualquier objeto con:
-//   async versions()            -> { [key]: number }
-//   async get(key)              -> { value, version, updatedAt } | null
-//   async set(key, value)       -> { version, updatedAt }
-//   async del(key)              -> void
+//   GET    /api/state          -> { versions: { [key]: number }, serverTime }
+//   GET    /api/state?key=K    -> { key, value, version, updatedAt } (404 si no existe)
+//   PUT    /api/state?key=K    -> body { value, clientId } => { key, version, updatedAt }
+//   POST   /api/state?key=K    -> igual que PUT
+//   DELETE /api/state?key=K    -> { key, deleted: true }
 
 export const KEY_PATTERN = /^[A-Za-z0-9_.:-]{1,120}$/;
 export const MAX_BODY_BYTES = 4 * 1024 * 1024; // 4 MB (límite de funciones de Vercel ≈ 4.5 MB)
 
 const json = (status, body) => ({ status, body });
 
+function isPlainObject(val) {
+  return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
+}
+
 export async function handleState({ method, query = {}, body }, store) {
   try {
-    const key = query.key;
+    const normalizedMethod = String(method || '').toUpperCase();
+    const rawKey = typeof query?.key === 'string' ? query.key.trim() : '';
 
-    if (method === 'GET' && !key) {
-      return json(200, { versions: await store.versions(), serverTime: new Date().toISOString() });
+    if (normalizedMethod === 'GET' && !rawKey) {
+      const versions = await store.versions();
+      return json(200, {
+        versions,
+        serverTime: new Date().toISOString(),
+      });
     }
 
-    if (!key || !KEY_PATTERN.test(key)) {
+    if (!rawKey || !KEY_PATTERN.test(rawKey)) {
       return json(400, { error: 'Parámetro "key" inválido.' });
     }
 
-    if (method === 'GET') {
-      const item = await store.get(key);
-      if (!item) return json(404, { error: 'No existe.' });
-      return json(200, { key, ...item });
+    if (normalizedMethod === 'GET') {
+      const item = await store.get(rawKey);
+      if (!item) {
+        return json(404, { error: 'No existe.' });
+      }
+      return json(200, { key: rawKey, ...item });
     }
 
-    if (method === 'PUT' || method === 'POST') {
-      if (!body || typeof body !== 'object' || !('value' in body)) {
-        return json(400, { error: 'Se esperaba { value }.' });
+    if (normalizedMethod === 'PUT' || normalizedMethod === 'POST') {
+      if (!isPlainObject(body) || !Object.prototype.hasOwnProperty.call(body, 'value')) {
+        return json(400, { error: 'Se esperaba un objeto con { value }.' });
       }
-      const size = Buffer.byteLength(JSON.stringify(body.value) ?? 'null');
+
+      const serialized = JSON.stringify(body.value);
+      if (serialized === undefined) {
+        return json(400, { error: 'El campo "value" no es serializable a JSON.' });
+      }
+
+      const size = Buffer.byteLength(serialized, 'utf8');
       if (size > MAX_BODY_BYTES) {
-        return json(413, { error: `Valor demasiado grande (${size} bytes).` });
+        return json(413, {
+          error: `Valor demasiado grande (${size} bytes; máximo ${MAX_BODY_BYTES} bytes).`,
+        });
       }
-      const saved = await store.set(key, body.value);
-      return json(200, { key, ...saved });
+
+      const saved = await store.set(rawKey, body.value);
+      return json(200, { key: rawKey, ...saved });
     }
 
-    if (method === 'DELETE') {
-      await store.del(key);
-      return json(200, { key, deleted: true });
+    if (normalizedMethod === 'DELETE') {
+      await store.del(rawKey);
+      return json(200, { key: rawKey, deleted: true });
     }
 
     return json(405, { error: 'Método no permitido.' });
   } catch (err) {
+    console.error('[handleState error]', err);
     return json(500, { error: String(err?.message || err) });
   }
 }
