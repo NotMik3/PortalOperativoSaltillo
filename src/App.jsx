@@ -24,6 +24,8 @@ import {
   Menu,
   X,
   ClipboardCheck,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import { pickExcelWithHandle, readFileFromSavedHandle, removeFileHandle, supportsFileSystemAccess } from './utils/fileHandleStore';
 import { useAppData } from './data/useAppData';
@@ -941,23 +943,32 @@ export default function App() {
           </div>
 
           <div className="hidden md:flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setPresentationMode((prev) => !prev)}
-              title="Alternar vista limpia / presentación para pantalla o proyector"
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-extrabold transition ${
-                presentationMode
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'bg-white/15 hover:bg-white/25 text-white'
-              }`}
-            >
-              <span>{presentationMode ? 'Salir vista limpia' : 'Vista limpia'}</span>
-            </button>
             {refreshNotice && (
               <span className="text-[11px] font-bold bg-emerald-600 text-white px-2.5 py-1.5 rounded-lg shadow-sm">
                 {refreshNotice}
               </span>
             )}
+
+            <button
+              type="button"
+              onClick={() => setPresentationMode((prev) => !prev)}
+              title={presentationMode ? 'Salir de vista limpia' : 'Vista limpia / presentación'}
+              aria-label={presentationMode ? 'Salir de vista limpia' : 'Vista limpia'}
+              className={`group inline-flex items-center gap-0 hover:gap-1.5 px-2.5 py-2 rounded-lg text-xs font-extrabold transition-all ${
+                presentationMode
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'bg-white/15 hover:bg-white/25 text-white'
+              }`}
+            >
+              {presentationMode ? (
+                <Minimize2 className="w-4 h-4 shrink-0" />
+              ) : (
+                <Maximize2 className="w-4 h-4 shrink-0" />
+              )}
+              <span className="max-w-0 overflow-hidden opacity-0 group-hover:max-w-xs group-hover:opacity-100 transition-all duration-200 whitespace-nowrap">
+                {presentationMode ? 'Salir vista limpia' : 'Vista limpia'}
+              </span>
+            </button>
 
             <SyncBadge />
 
@@ -966,10 +977,13 @@ export default function App() {
               onClick={handleRefreshAllFromDisk}
               disabled={refreshingAll}
               title="Actualizar archivos Excel desde las ubicaciones guardadas"
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-extrabold bg-oxxoYellow text-slate-900 hover:opacity-90 transition shadow-sm disabled:opacity-60"
+              aria-label="Actualizar archivos Excel"
+              className="group inline-flex items-center gap-0 hover:gap-1.5 px-2.5 py-2 rounded-lg text-xs font-extrabold bg-oxxoYellow text-slate-900 hover:opacity-90 transition-all shadow-sm disabled:opacity-60"
             >
-              <RefreshCw className={`w-4 h-4 ${refreshingAll ? 'animate-spin' : ''}`} />
-              <span>{refreshingAll ? 'Actualizando...' : 'Refresh'}</span>
+              <RefreshCw className={`w-4 h-4 shrink-0 ${refreshingAll ? 'animate-spin' : ''}`} />
+              <span className="max-w-0 overflow-hidden opacity-0 group-hover:max-w-xs group-hover:opacity-100 transition-all duration-200 whitespace-nowrap">
+                {refreshingAll ? 'Actualizando...' : 'Actualizar Excel'}
+              </span>
             </button>
 
             <button
@@ -977,17 +991,17 @@ export default function App() {
               onClick={() => setDarkMode((prev) => !prev)}
               title={darkMode ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
               aria-label="Cambiar modo oscuro o claro"
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-white/15 hover:bg-white/25 text-white transition"
+              className="group inline-flex items-center gap-0 hover:gap-1.5 px-2.5 py-2 rounded-lg text-xs font-bold bg-white/15 hover:bg-white/25 text-white transition-all"
             >
               {darkMode ? (
                 <>
-                  <Sun className="w-4 h-4 text-oxxoYellow" />
-                  <span>Claro</span>
+                  <Sun className="w-4 h-4 shrink-0 text-oxxoYellow" />
+                  <span className="max-w-0 overflow-hidden opacity-0 group-hover:max-w-xs group-hover:opacity-100 transition-all duration-200 whitespace-nowrap">Modo claro</span>
                 </>
               ) : (
                 <>
-                  <Moon className="w-4 h-4 text-white" />
-                  <span>Oscuro</span>
+                  <Moon className="w-4 h-4 shrink-0 text-white" />
+                  <span className="max-w-0 overflow-hidden opacity-0 group-hover:max-w-xs group-hover:opacity-100 transition-all duration-200 whitespace-nowrap">Modo oscuro</span>
                 </>
               )}
             </button>
@@ -998,14 +1012,18 @@ export default function App() {
                 onClick={() =>
                   setLneSubTab((prev) => (prev === 'history' ? 'piezas' : 'history'))
                 }
-                className={`inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-lg transition ${
+                title={`Ver histórico (${history.length})`}
+                aria-label="Ver histórico"
+                className={`group inline-flex items-center gap-0 hover:gap-1.5 text-xs font-bold px-2.5 py-2 rounded-lg transition-all ${
                   lneSubTab === 'history'
                     ? 'bg-oxxoYellow text-slate-900'
                     : 'bg-white/15 hover:bg-white/25 text-white'
                 }`}
               >
-                <History className="w-4 h-4" />
-                Histórico ({history.length})
+                <History className="w-4 h-4 shrink-0" />
+                <span className="max-w-0 overflow-hidden opacity-0 group-hover:max-w-xs group-hover:opacity-100 transition-all duration-200 whitespace-nowrap">
+                  Histórico ({history.length})
+                </span>
               </button>
             )}
           </div>

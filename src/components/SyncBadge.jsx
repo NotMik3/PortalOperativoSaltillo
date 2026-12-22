@@ -58,7 +58,7 @@ export default function SyncBadge() {
       aria-live="polite"
       aria-label={label}
       title={title}
-      className={`group inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-[11px] font-bold shadow-sm no-underline transition-all ${tone}`}
+      className={`group inline-flex items-center gap-0 hover:gap-1.5 px-2.5 py-2 rounded-lg text-[11px] font-bold shadow-sm no-underline transition-all ${tone}`}
     >
       <Icon className="w-4 h-4 shrink-0" />
       <span className="max-w-0 overflow-hidden opacity-0 group-hover:max-w-xs group-hover:opacity-100 transition-all duration-200 whitespace-nowrap">

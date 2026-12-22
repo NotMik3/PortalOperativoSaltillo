@@ -9,6 +9,7 @@ import {
   Users,
   BarChart3,
   AlertCircle,
+  CheckCircle2,
 } from 'lucide-react';
 import { useSyncedState } from '../data/useSyncedState';
 import { KEYS, opts } from '../data/storageKeys';
@@ -664,6 +665,59 @@ export default function TendenciaProductividadTab({
     return weeksList.find((w) => w.weekId === targetId) || weeksList[0];
   }, [weeksList, selectedWeekId, currentWeekId]);
 
+  // Evaluación semanal de archivos Excel cargados (corte de jueves a jueves: Vie → Jue, 7 días)
+  const weeklyExcelAudit = useMemo(() => {
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate()
+    ).padStart(2, '0')}`;
+    const targetWeek =
+      activeWeekObj && activeWeekObj.startStr
+        ? activeWeekObj
+        : getFridayToThursdayWeekKey(todayStr);
+
+    const startParts = String(targetWeek.startStr || '').split('-').map(Number);
+    if (startParts.length !== 3 || !startParts[0]) return null;
+
+    const uploadedDateSet = new Set(
+      (dailyUploads || []).map((u) => String(u.date || '').trim()).filter(Boolean)
+    );
+    const dayNames = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+    const startDt = new Date(startParts[0], startParts[1] - 1, startParts[2]);
+    const days = [];
+    for (let i = 0; i < 7; i++) {
+      const dt = new Date(startDt.getFullYear(), startDt.getMonth(), startDt.getDate() + i);
+      const iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(
+        dt.getDate()
+      ).padStart(2, '0')}`;
+      const uploaded = uploadedDateSet.has(iso);
+      const isFuture = iso > todayStr;
+      days.push({
+        iso,
+        shortDate: `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}`,
+        dayName: dayNames[dt.getDay()],
+        uploaded,
+        isFuture,
+      });
+    }
+
+    const totalUploaded = days.filter((d) => d.uploaded).length;
+    const missingUpToToday = days.filter((d) => !d.uploaded && !d.isFuture);
+    const missingAll = days.filter((d) => !d.uploaded);
+    const isComplete7 = totalUploaded === 7;
+    const isUpToDate = missingUpToToday.length === 0;
+
+    return {
+      label: targetWeek.label || `${targetWeek.startStr} → ${targetWeek.endStr}`,
+      days,
+      totalUploaded,
+      missingUpToToday,
+      missingAll,
+      isComplete7,
+      isUpToDate,
+    };
+  }, [activeWeekObj, dailyUploads]);
+
   const incentiveTiers = useMemo(() => {
     const raw =
       Array.isArray(productivityConfig?.incentiveTiers) &&
@@ -756,10 +810,12 @@ export default function TendenciaProductividadTab({
             <span>Tendencia productividad · Mesa de control</span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <label className="inline-flex items-center gap-1.5 bg-black/25 px-3 py-1.5 rounded-lg font-bold">
-              <Calendar className="w-3.5 h-3.5 text-oxxoYellow" />
-              <span>Fecha respaldo:</span>
+          <div className="hidden md:flex flex-wrap items-center gap-2 text-xs">
+            <label
+              title="Fecha de respaldo si el Excel no trae columna de fecha"
+              className="inline-flex items-center gap-1.5 bg-black/25 px-2.5 py-1.5 rounded-lg font-bold"
+            >
+              <Calendar className="w-3.5 h-3.5 text-oxxoYellow shrink-0" />
               <input
                 type="date"
                 value={fallbackDate}
@@ -771,10 +827,12 @@ export default function TendenciaProductividadTab({
             <button
               type="button"
               onClick={() => inputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 bg-white text-oxxoRed hover:bg-red-50 text-xs font-bold px-3.5 py-2 rounded-lg transition shadow-sm"
+              title="Subir archivo(s) Excel de productividad"
+              aria-label="Subir Excel"
+              className="group inline-flex items-center gap-0 hover:gap-1.5 bg-white text-oxxoRed hover:bg-red-50 text-xs font-bold px-2.5 py-2 rounded-lg transition-all shadow-sm"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5" />
-              Subir Excel(es)
+              <FileSpreadsheet className="w-4 h-4 shrink-0" />
+              <span className="max-w-0 overflow-hidden opacity-0 group-hover:max-w-xs group-hover:opacity-100 transition-all duration-200 whitespace-nowrap">Subir Excel(es)</span>
             </button>
 
             {dailyUploads.length > 0 && (
@@ -786,10 +844,11 @@ export default function TendenciaProductividadTab({
                   }
                 }}
                 title="Quitar el día seleccionado"
-                className="inline-flex items-center gap-1.5 bg-black/25 hover:bg-black/40 text-white text-xs font-bold px-3 py-2 rounded-lg transition"
+                aria-label="Quitar día"
+                className="group inline-flex items-center gap-0 hover:gap-1.5 bg-black/25 hover:bg-black/40 text-white text-xs font-bold px-2.5 py-2 rounded-lg transition-all"
               >
-                <Trash2 className="w-3.5 h-3.5" />
-                Quitar día
+                <Trash2 className="w-4 h-4 shrink-0" />
+                <span className="max-w-0 overflow-hidden opacity-0 group-hover:max-w-xs group-hover:opacity-100 transition-all duration-200 whitespace-nowrap">Quitar día</span>
               </button>
             )}
           </div>
@@ -800,10 +859,70 @@ export default function TendenciaProductividadTab({
             Días registrados: <strong className="text-oxxoYellow">{dailyUploads.length}</strong>
           </span>
           <span className="text-slate-300">
-            Semana operativa: <strong>Viernes (inicio) → Jueves (fin)</strong>
+            Evaluación semanal: <strong>Corte de Jueves a Jueves (Vie → Jue)</strong>
           </span>
         </div>
       </div>
+
+
+      {weeklyExcelAudit && (
+        <div
+          className={`rounded-xl border px-4 py-3 shadow-sm flex flex-col gap-2.5 ${
+            weeklyExcelAudit.isComplete7
+              ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/70 text-emerald-900 dark:text-emerald-100'
+              : weeklyExcelAudit.isUpToDate
+              ? 'bg-sky-50 dark:bg-sky-950/40 border-sky-200 dark:border-sky-800/70 text-sky-900 dark:text-sky-100'
+              : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-100'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 font-extrabold">
+              {weeklyExcelAudit.isComplete7 ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              )}
+              <span>
+                {weeklyExcelAudit.isComplete7
+                  ? `Semana completa: tienes los 7/7 archivos Excel (${weeklyExcelAudit.label})`
+                  : weeklyExcelAudit.isUpToDate
+                  ? `Al corriente hasta hoy (${weeklyExcelAudit.totalUploaded}/7 Excel cargados · corte el jueves · ${weeklyExcelAudit.label})`
+                  : `Faltan ${weeklyExcelAudit.missingUpToToday.length} archivo(s) Excel esta semana (${weeklyExcelAudit.totalUploaded}/7 · ${weeklyExcelAudit.label}): ${weeklyExcelAudit.missingUpToToday
+                      .map((d) => `${d.dayName} ${d.shortDate}`)
+                      .join(', ')}`}
+              </span>
+            </div>
+            <span className="font-mono font-bold text-[11px] opacity-80">
+              {weeklyExcelAudit.totalUploaded}/7 días
+            </span>
+          </div>
+
+          <div className="grid grid-cols-7 gap-1.5">
+            {weeklyExcelAudit.days.map((d) => (
+              <div
+                key={d.iso}
+                title={
+                  d.uploaded
+                    ? `${d.dayName} ${d.shortDate}: Excel cargado`
+                    : d.isFuture
+                    ? `${d.dayName} ${d.shortDate}: Día próximo`
+                    : `${d.dayName} ${d.shortDate}: Falta subir Excel`
+                }
+                className={`rounded-lg px-2 py-1.5 text-center border text-[11px] font-bold transition ${
+                  d.uploaded
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : d.isFuture
+                    ? 'bg-white/50 dark:bg-slate-900/40 text-slate-400 dark:text-slate-500 border-slate-200/70 dark:border-slate-800'
+                    : 'bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300 border-red-300 dark:border-red-800'
+                }`}
+              >
+                <div className="uppercase leading-tight">{d.dayName}</div>
+                <div className="text-[10px] font-mono opacity-90">{d.shortDate}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {error && (
         <div className="flex items-start gap-2.5 bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-200 px-4 py-3 rounded-lg text-xs font-semibold">
@@ -827,7 +946,7 @@ export default function TendenciaProductividadTab({
             }
           }}
           onClick={() => inputRef.current?.click()}
-          className={`cursor-pointer border-2 border-dashed rounded-xl p-6 text-center transition ${
+          className={`hidden md:block cursor-pointer border-2 border-dashed rounded-xl p-6 text-center transition ${
             dragging
               ? 'border-oxxoRed bg-red-50/70 dark:bg-red-950/30'
               : 'border-slate-300 dark:border-slate-700 hover:border-oxxoRed'

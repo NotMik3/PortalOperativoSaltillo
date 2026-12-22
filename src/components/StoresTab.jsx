@@ -355,52 +355,51 @@ export default function StoresTab({
                 <button
                   type="button"
                   onClick={() => setShowSummary((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 bg-white/15 hover:bg-white/25 text-white border border-white/40 text-xs font-bold px-3 py-2 rounded-lg transition"
+                  title={showSummary ? 'Ocultar Gráfica' : 'Ver Gráfica'}
+                  aria-label={showSummary ? 'Ocultar Gráfica' : 'Ver Gráfica'}
+                  className="group inline-flex items-center gap-0 hover:gap-1.5 bg-white/15 hover:bg-white/25 text-white border border-white/40 text-xs font-bold px-2.5 py-2 rounded-lg transition-all"
                 >
-                  <BarChart3 className="w-4 h-4" />
-                  {showSummary ? 'Ocultar Gráfica' : 'Ver Gráfica'}
+                  <BarChart3 className="w-4 h-4 shrink-0" />
+                  <span className="max-w-0 overflow-hidden opacity-0 group-hover:max-w-xs group-hover:opacity-100 transition-all duration-200 whitespace-nowrap">
+                    {showSummary ? 'Ocultar Gráfica' : 'Ver Gráfica'}
+                  </span>
                 </button>
 
                 {onRefreshFromDisk && (
                   <button
                     type="button"
                     onClick={() => onRefreshFromDisk(inputRef)}
-                    title="Releer archivo desde su última ubicación"
-                    className="inline-flex items-center gap-1.5 bg-oxxoYellow text-slate-900 hover:opacity-90 text-xs font-extrabold px-3 py-2 rounded-lg transition shadow-sm"
+                    title="Actualizar Excel desde su última ubicación"
+                    aria-label="Actualizar Excel"
+                    className="group hidden md:inline-flex items-center gap-0 hover:gap-1.5 bg-oxxoYellow text-slate-900 hover:opacity-90 text-xs font-extrabold px-2.5 py-2 rounded-lg transition-all shadow-sm"
                   >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    Refresh
+                    <RefreshCw className="w-4 h-4 shrink-0" />
+                    <span className="max-w-0 overflow-hidden opacity-0 group-hover:max-w-xs group-hover:opacity-100 transition-all duration-200 whitespace-nowrap">Actualizar</span>
                   </button>
                 )}
-
-                <button
-                  type="button"
-                  onClick={() => (onPickWithHandle ? onPickWithHandle(inputRef) : inputRef.current?.click())}
-                  className="inline-flex items-center gap-1.5 bg-white text-oxxoRed hover:bg-red-50 text-xs font-bold px-3 py-2 rounded-lg transition shadow-sm"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  Cambiar Excel
-                </button>
 
                 {onClearExcel && hasExcelData && (
                   <button
                     type="button"
                     onClick={onClearExcel}
-                    title="Reiniciar o quitar el Excel cargado"
-                    className="inline-flex items-center gap-1.5 bg-black/25 hover:bg-black/40 text-white text-xs font-bold px-3 py-2 rounded-lg transition"
+                    title="Quitar el Excel cargado"
+                    aria-label="Quitar Excel"
+                    className="group hidden md:inline-flex items-center gap-0 hover:gap-1.5 bg-black/25 hover:bg-black/40 text-white text-xs font-bold px-2.5 py-2 rounded-lg transition-all"
                   >
-                    <XCircle className="w-3.5 h-3.5" />
-                    Quitar Excel
+                    <XCircle className="w-4 h-4 shrink-0" />
+                    <span className="max-w-0 overflow-hidden opacity-0 group-hover:max-w-xs group-hover:opacity-100 transition-all duration-200 whitespace-nowrap">Quitar Excel</span>
                   </button>
                 )}
 
                 <button
                   type="button"
                   onClick={handleExportStoresExcel}
-                  className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-2 rounded-lg transition shadow-sm"
+                  title="Exportar tiendas a Excel"
+                  aria-label="Exportar Excel"
+                  className="group hidden md:inline-flex items-center gap-0 hover:gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-2.5 py-2 rounded-lg transition-all shadow-sm"
                 >
-                  <Download className="w-3.5 h-3.5" />
-                  Exportar Excel
+                  <Download className="w-4 h-4 shrink-0" />
+                  <span className="max-w-0 overflow-hidden opacity-0 group-hover:max-w-xs group-hover:opacity-100 transition-all duration-200 whitespace-nowrap">Exportar Excel</span>
                 </button>
               </div>
             </div>
@@ -609,6 +608,9 @@ export default function StoresTab({
 
           {!hasExcelData && subTab !== 'cerveza' && subTab !== 'top_fne' ? (
             <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 p-6">
+              <div className="md:hidden text-center py-6 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                Sin archivo de tiendas cargado. La carga de archivos Excel está disponible desde computadora.
+              </div>
               <div
                 onDragOver={(e) => {
                   e.preventDefault();
@@ -621,7 +623,7 @@ export default function StoresTab({
                   handleFiles(e.dataTransfer.files);
                 }}
                 onClick={() => (onPickWithHandle ? onPickWithHandle(inputRef) : inputRef.current?.click())}
-                className={`cursor-pointer border-2 border-dashed rounded-xl p-10 text-center transition ${
+                className={`hidden md:block cursor-pointer border-2 border-dashed rounded-xl p-10 text-center transition ${
                   dragging
                     ? 'border-oxxoRed bg-red-50/60 dark:bg-red-950/30'
                     : 'border-slate-300 dark:border-slate-700 hover:border-oxxoRed hover:bg-slate-50 dark:hover:bg-slate-800/60'

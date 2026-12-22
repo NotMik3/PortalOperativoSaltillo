@@ -41,6 +41,9 @@ export default function FileUploader({
         )}
       </div>
 
+      <div className="md:hidden text-center py-6 text-xs font-semibold text-slate-500 dark:text-slate-400">
+        Sin archivo de Faltante Operativo cargado. La carga de archivos Excel está disponible desde computadora.
+      </div>
       <div
         onDragOver={(e) => {
           e.preventDefault();
@@ -53,7 +56,7 @@ export default function FileUploader({
           handleFiles(e.dataTransfer.files);
         }}
         onClick={() => (onPickWithHandle ? onPickWithHandle() : inputRef.current?.click())}
-        className={`cursor-pointer border-2 border-dashed rounded-xl p-10 text-center transition ${
+        className={`hidden md:block cursor-pointer border-2 border-dashed rounded-xl p-10 text-center transition ${
           dragging
             ? 'border-oxxoRed bg-red-50/70 dark:bg-red-950/30'
             : 'border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-950/70 hover:border-oxxoRed dark:hover:border-oxxoYellow hover:bg-slate-50 dark:hover:bg-slate-900'
