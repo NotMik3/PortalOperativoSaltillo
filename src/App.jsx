@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
 import * as XLSX from 'xlsx';
 import {
   Settings,
@@ -31,13 +31,16 @@ import {
   supportsFileSystemAccess,
 } from './utils/fileHandleStore';
 import FileUploader from './components/FileUploader';
-import ConfigPanel, { DEFAULT_CEDIS_LIST, DEFAULT_AVANCE_RULES } from './components/ConfigPanel';
-import ReportTable from './components/ReportTable';
-import HistoryPanel from './components/HistoryPanel';
-import StoresTab from './components/StoresTab';
-import PlantillasTab, { WORK_AREAS, DEFAULT_TEAMS_BY_AREA, DEFAULT_STAFF } from './components/PlantillasTab';
-import ProductionTab from './components/ProductionTab';
-import PlanProduccionBuilderTab from './components/PlanProduccionBuilderTab';
+import SyncBadge from './components/SyncBadge';
+import { useAppData } from './data/useAppData';
+import { WORK_AREAS } from './config/defaults';
+const ConfigPanel = lazy(() => import('./components/ConfigPanel'));
+const ReportTable = lazy(() => import('./components/ReportTable'));
+const HistoryPanel = lazy(() => import('./components/HistoryPanel'));
+const StoresTab = lazy(() => import('./components/StoresTab'));
+const PlantillasTab = lazy(() => import('./components/PlantillasTab'));
+const ProductionTab = lazy(() => import('./components/ProductionTab'));
+const PlanProduccionBuilderTab = lazy(() => import('./components/PlanProduccionBuilderTab'));
 import {
   DEFAULT_CONFIG,
   extractConfigFromWorkbook,
@@ -58,22 +61,6 @@ import {
   buildAccumulatedReports,
 } from './utils/shiftUtils';
 
-const CONFIG_STORAGE_KEY = 'lne_cedis_saltillo_config_v2';
-const HISTORY_STORAGE_KEY = 'lne_cedis_saltillo_history_v2';
-const STORES_STORAGE_KEY = 'lne_cedis_saltillo_stores_v2';
-const PRODUCTION_STORAGE_KEY = 'portal_operaciones_production_v1';
-const CEDIS_STORAGE_KEY = 'portal_operaciones_cedis_v1';
-const CEDIS_LIST_STORAGE_KEY = 'portal_operaciones_cedis_list_v1';
-const SHIFTS_STORAGE_KEY = 'portal_operaciones_shifts_v1';
-const DARK_MODE_STORAGE_KEY = 'portal_operaciones_dark_mode_v1';
-const PALETTE_STORAGE_KEY = 'portal_operaciones_palette_v1';
-const AVANCE_RULES_STORAGE_KEY = 'portal_operaciones_avance_rules_v1';
-const TRANSLUCENT_MODE_STORAGE_KEY = 'portal_operaciones_translucent_mode_v1';
-const BEER_STORES_STORAGE_KEY = 'portal_operaciones_beer_stores_v1';
-const TOP_FNE_STORES_STORAGE_KEY = 'portal_operaciones_top_fne_stores_v4';
-const TEAMS_BY_AREA_STORAGE_KEY = 'portal_operaciones_teams_by_area_v4';
-const STAFF_STORAGE_KEY = 'portal_operaciones_staff_v4';
-const MANUAL_GOALS_STORAGE_KEY = 'portal_operaciones_manual_goals_v1';
 const MAX_HISTORY_ITEMS = 25;
 
 const EMPTY_SHIFT_GOALS = () => ({
@@ -81,24 +68,6 @@ const EMPTY_SHIFT_GOALS = () => ({
   '2do Turno': { cajas: 0, piezas: 0, refri: 0 },
   '3er Turno': { cajas: 0, piezas: 0, refri: 0 },
 });
-
-function readJsonStorage(key, fallback) {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw);
-  } catch {
-    return fallback;
-  }
-}
-
-function writeJsonStorage(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Ignorar errores de cuota o modo privado
-  }
-}
 
 function mergePreservedComments(oldList = [], newList = []) {
   const map = new Map(oldList.map((r) => [r.id, r.comentario]));
@@ -113,141 +82,35 @@ export default function App() {
   const noticeTimeoutRef = useRef(null);
   const lneFileInputRef = useRef(null);
 
-  const [cedisList, setCedisList] = useState(() => {
-    const parsed = readJsonStorage(CEDIS_LIST_STORAGE_KEY, DEFAULT_CEDIS_LIST);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_CEDIS_LIST;
-  });
-
-  const [cedisName, setCedisName] = useState(() => {
-    try {
-      const saved = localStorage.getItem(CEDIS_STORAGE_KEY);
-      return saved && saved.trim() ? saved.trim() : 'Saltillo';
-    } catch {
-      return 'Saltillo';
-    }
-  });
-
-  const [shiftsConfig, setShiftsConfig] = useState(() => {
-    const parsed = readJsonStorage(SHIFTS_STORAGE_KEY, DEFAULT_SHIFTS_CONFIG);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_SHIFTS_CONFIG;
-  });
-
-  const [avanceRules, setAvanceRules] = useState(() => {
-    const parsed = readJsonStorage(AVANCE_RULES_STORAGE_KEY, DEFAULT_AVANCE_RULES);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_AVANCE_RULES;
-  });
-
-  const [darkMode, setDarkMode] = useState(() => {
-    try {
-      return localStorage.getItem(DARK_MODE_STORAGE_KEY) === 'true';
-    } catch {
-      return false;
-    }
-  });
-
-  const [translucentMode, setTranslucentMode] = useState(() => {
-    try {
-      return localStorage.getItem(TRANSLUCENT_MODE_STORAGE_KEY) === 'true';
-    } catch {
-      return false;
-    }
-  });
-
-  const [paletteId, setPaletteId] = useState(() => {
-    try {
-      return localStorage.getItem(PALETTE_STORAGE_KEY) || 'mono-negro-blanco';
-    } catch {
-      return 'oxxo-clasico';
-    }
-  });
-
-  const [config, setConfig] = useState(() => {
-    const parsed = readJsonStorage(CONFIG_STORAGE_KEY, null);
-    if (!parsed) {
-      return {
-        ...DEFAULT_CONFIG,
-        storesCommentsCatalog: DEFAULT_STORES_COMMENTS_CATALOG,
-      };
-    }
-    return {
-      ...DEFAULT_CONFIG,
-      ...parsed,
-      commentsCatalog: Array.isArray(parsed.commentsCatalog) ? parsed.commentsCatalog : [],
-      storesCommentsCatalog: Array.isArray(parsed.storesCommentsCatalog)
-        ? parsed.storesCommentsCatalog
-        : [],
-    };
-  });
-
-  const [history, setHistory] = useState(() => {
-    const parsed = readJsonStorage(HISTORY_STORAGE_KEY, []);
-    return Array.isArray(parsed) ? parsed : [];
-  });
-
-  const [storesData, setStoresData] = useState(() => {
-    const parsed = readJsonStorage(STORES_STORAGE_KEY, null);
-    if (!parsed) return { closedStores: [], openingsStores: [], sourceFile: '' };
-    return {
-      closedStores: Array.isArray(parsed.closedStores) ? parsed.closedStores : [],
-      openingsStores: Array.isArray(parsed.openingsStores) ? parsed.openingsStores : [],
-      sourceFile: parsed.sourceFile || '',
-    };
-  });
-
-  const [beerStores, setBeerStores] = useState(() => {
-    const parsed = readJsonStorage(BEER_STORES_STORAGE_KEY, []);
-    return Array.isArray(parsed) ? parsed : [];
-  });
-
-  const [topFneStores, setTopFneStores] = useState(() => {
-    const parsed = readJsonStorage(TOP_FNE_STORES_STORAGE_KEY, []);
-    return Array.isArray(parsed) ? parsed : [];
-  });
-
-  const [teamsByArea, setTeamsByArea] = useState(() => {
-    const parsed = readJsonStorage(TEAMS_BY_AREA_STORAGE_KEY, DEFAULT_TEAMS_BY_AREA);
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return { ...DEFAULT_TEAMS_BY_AREA, ...parsed };
-    }
-    return DEFAULT_TEAMS_BY_AREA;
-  });
-
-  const [staffList, setStaffList] = useState(() => {
-    const parsed = readJsonStorage(STAFF_STORAGE_KEY, DEFAULT_STAFF);
-    return Array.isArray(parsed) ? parsed : DEFAULT_STAFF;
-  });
+  const {
+    darkMode, setDarkMode,
+    translucentMode, setTranslucentMode,
+    paletteId, setPaletteId,
+    cedisList, setCedisList,
+    cedisName, setCedisName,
+    shiftsConfig, setShiftsConfig,
+    avanceRules, setAvanceRules,
+    config, setConfig,
+    history, setHistory,
+    lneUpdatedAt, setLneUpdatedAt,
+    beerStores, setBeerStores,
+    topFneStores, setTopFneStores,
+    teamsByArea, setTeamsByArea,
+    staffList, setStaffList,
+    manualGoalsByShift, setManualGoalsByShift,
+    storesData, setStoresData,
+    storesUpdatedAt, setStoresUpdatedAt,
+    productionData, setProductionData,
+    productionFileName, setProductionFileName,
+    productionUpdatedAt, setProductionUpdatedAt,
+  } = useAppData();
 
   const [plantillaArea, setPlantillaArea] = useState('Secos');
   const [plantillaTurno, setPlantillaTurno] = useState('Tripulacion A');
 
-  const [manualGoalsByShift, setManualGoalsByShift] = useState(() => {
-    const parsed = readJsonStorage(MANUAL_GOALS_STORAGE_KEY, EMPTY_SHIFT_GOALS());
-    return parsed && typeof parsed === 'object' ? parsed : EMPTY_SHIFT_GOALS();
-  });
-
   const [showMorePlantillaDash, setShowMorePlantillaDash] = useState(false);
   const [showMoreUsersDash, setShowMoreUsersDash] = useState(false);
   const [showMoreDemandaDash, setShowMoreDemandaDash] = useState(false);
-
-  const savedProdInitial = useMemo(() => readJsonStorage(PRODUCTION_STORAGE_KEY, null), []);
-  const savedStoresInitial = useMemo(() => readJsonStorage(STORES_STORAGE_KEY, null), []);
-  const savedHistoryInitial = useMemo(() => readJsonStorage(HISTORY_STORAGE_KEY, []), []);
-
-  const [productionData, setProductionData] = useState(savedProdInitial);
-  const [productionFileName, setProductionFileName] = useState(
-    savedProdInitial?.sourceFile || ''
-  );
-  const [productionUpdatedAt, setProductionUpdatedAt] = useState(
-    savedProdInitial?.updatedAt || ''
-  );
-  const [storesUpdatedAt, setStoresUpdatedAt] = useState(
-    savedStoresInitial?.updatedAt || ''
-  );
-  const [lneUpdatedAt, setLneUpdatedAt] = useState(
-    Array.isArray(savedHistoryInitial) && savedHistoryInitial[0]?.uploadedAt
-      ? savedHistoryInitial[0].uploadedAt
-      : ''
-  );
 
   const [productionError, setProductionError] = useState('');
   const [refreshingAll, setRefreshingAll] = useState(false);
@@ -272,65 +135,15 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
-    try {
-      localStorage.setItem(DARK_MODE_STORAGE_KEY, String(darkMode));
-    } catch {
-      // Ignorar
-    }
   }, [darkMode]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('translucent', translucentMode);
-    try {
-      localStorage.setItem(TRANSLUCENT_MODE_STORAGE_KEY, String(translucentMode));
-    } catch {
-      // Ignorar
-    }
   }, [translucentMode]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-palette', paletteId);
-    try {
-      localStorage.setItem(PALETTE_STORAGE_KEY, paletteId);
-    } catch {
-      // Ignorar
-    }
   }, [paletteId]);
-
-  useEffect(() => writeJsonStorage(CEDIS_LIST_STORAGE_KEY, cedisList), [cedisList]);
-  useEffect(() => {
-    try {
-      localStorage.setItem(CEDIS_STORAGE_KEY, cedisName);
-    } catch {
-      // Ignorar
-    }
-  }, [cedisName]);
-  useEffect(() => writeJsonStorage(SHIFTS_STORAGE_KEY, shiftsConfig), [shiftsConfig]);
-  useEffect(() => writeJsonStorage(AVANCE_RULES_STORAGE_KEY, avanceRules), [avanceRules]);
-  useEffect(() => writeJsonStorage(CONFIG_STORAGE_KEY, config), [config]);
-  useEffect(() => writeJsonStorage(HISTORY_STORAGE_KEY, history), [history]);
-  useEffect(() => writeJsonStorage(BEER_STORES_STORAGE_KEY, beerStores), [beerStores]);
-  useEffect(() => writeJsonStorage(TOP_FNE_STORES_STORAGE_KEY, topFneStores), [topFneStores]);
-  useEffect(() => writeJsonStorage(TEAMS_BY_AREA_STORAGE_KEY, teamsByArea), [teamsByArea]);
-  useEffect(() => writeJsonStorage(STAFF_STORAGE_KEY, staffList), [staffList]);
-  useEffect(() => writeJsonStorage(MANUAL_GOALS_STORAGE_KEY, manualGoalsByShift), [manualGoalsByShift]);
-
-  useEffect(() => {
-    if (productionData) {
-      writeJsonStorage(PRODUCTION_STORAGE_KEY, {
-        ...productionData,
-        sourceFile: productionFileName,
-        updatedAt: productionUpdatedAt,
-      });
-    }
-  }, [productionData, productionFileName, productionUpdatedAt]);
-
-  useEffect(() => {
-    writeJsonStorage(STORES_STORAGE_KEY, {
-      ...storesData,
-      updatedAt: storesUpdatedAt,
-    });
-  }, [storesData, storesUpdatedAt]);
 
   useEffect(() => {
     return () => {
@@ -1231,6 +1044,8 @@ export default function App() {
                 {refreshNotice}
               </span>
             )}
+
+            <SyncBadge />
 
             <button
               type="button"
@@ -2193,6 +2008,13 @@ export default function App() {
             </section>
           )}
 
+          <Suspense
+            fallback={
+              <div className="flex items-center justify-center py-16 text-xs font-semibold text-slate-500">
+                Cargando módulo...
+              </div>
+            }
+          >
           {sidebarTab === 'faltante' && (
             <div className="space-y-6">
               {lneSubTab === 'history' && (
@@ -2404,6 +2226,7 @@ export default function App() {
               initialSection={configInitialSection}
             />
           )}
+          </Suspense>
         </main>
       </div>
     </div>
